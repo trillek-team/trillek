@@ -1,0 +1,22 @@
+# Build output
+build/
+builds/
+out/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# vcpkg installed packages (downloaded on build)
+vcpkg_installed/
+
+# Scratch files for agents and local tooling
+.scratch/
+imgui.ini

@@ -1,0 +1,285 @@
+# Trillek
+
+A multiplayer game built on the game framework as an imported library. Successor to the frozen legacy codebase in
+`D:\src\tec`. Framework vocabulary (Module, Scene, EngineContext, …) is defined by the framework's own glossary and not
+redefined here.
+
+## Language
+
+**Framework**:
+The data-driven Flecs/Raylib game engine library that Trillek imports. Owned and versioned separately from Trillek.
+_Avoid_: engine, base engine
+
+**Game**:
+An executable that links the Framework and has its own top-level Module. Trillek has two: the Client and the Dedicated
+Server.
+_Avoid_: Game Target (that term is for games inside the Framework's own repo), app, binary
+
+**Client**:
+The Game that renders, takes input, and predicts the simulation locally. It may also run an Integrated Server.
+_Avoid_: frontend
+
+**Server**:
+The authoritative simulation of a game, which owns the true simulation state, wherever it runs.
+_Avoid_: authority (as a noun), backend, host (as a noun)
+
+**Dedicated Server**:
+The headless Game that runs a Server alone, with no local Player.
+_Avoid_: server binary, headless client
+
+**Integrated Server**:
+A Server running inside a Client's process. Offline play is an Integrated Server that no other Client can join.
+_Avoid_: listen server, local server
+
+**Hosting**:
+A Client opening its Integrated Server so other Clients can join. "Host" is acceptable only as the verb.
+_Avoid_: listen server
+
+**Shared Module**:
+A Module under `shared/` that both Games import because both need it. A Module only one Game needs lives in that Game.
+_Avoid_: common, core
+
+**Server Module**:
+A Module that only a Server's world imports, in whichever Game that Server runs.
+_Avoid_: server-side module
+
+**Client Module**:
+A Module that only a Client's world imports, never a Server's.
+_Avoid_: client-side module
+
+## Time
+
+**Tick**:
+One fixed step of the simulation, at a fixed rate. Only Ticks advance simulation state, and commands and replicated
+state are stamped with the number of the Tick they belong to.
+_Avoid_: frame, step, update
+
+**Frame**:
+One pass of input and rendering. A Frame runs zero or more Ticks, and Frames and Ticks run at independent rates.
+_Avoid_: tick
+
+**Presentation**:
+What a Game shows or plays to its Player, derived from simulation state: animation, particles, the camera, a Screen's
+texture. It advances every Frame and never feeds back into simulation state. Anything gameplay reads is simulation
+state, not Presentation, even when it looks like animation.
+_Avoid_: visuals, cosmetic state
+
+## Players
+
+**User**:
+An account, known by its username, that can join a game as a Player, whether a person or a bot drives it. Accounts that never
+play, such as service accounts for tools, are not Users.
+_Avoid_: account, login
+
+**Player**:
+A User in a running game, controlling exactly one Avatar.
+_Avoid_: client (that is the Game), user (outside a game)
+
+**Avatar**:
+The in-world entity that represents one Player and that the Player moves only through commands. NPCs are not Avatars.
+_Avoid_: player entity, pawn, character
+
+**Spawn Point**:
+A place in a level where the Server puts a joining Player's new Avatar.
+_Avoid_: spawn, start position
+
+**Player Record**:
+What the Server remembers about a User's Player after they leave, so they come back as themselves when they join
+again. A Player who joined without choosing a username is a guest and leaves no Player Record.
+_Avoid_: profile, save, session
+
+**NPC**:
+An in-world character the game drives, with no Player behind it.
+_Avoid_: bot (a bot is a User driving a Player), mob, AI
+
+**Aim**:
+What a Player is looking at: the first thing straight ahead of their view, a Part (and which face of it) or the level.
+Using, placing and removing all act on the Aim, and only within Interaction Range. A Player never aims at their own
+Avatar.
+_Avoid_: target, focus (Focus is the typing state), crosshair (the crosshair only shows the Aim), hover
+
+**Interaction Range**:
+How far a Player can aim and still use, place or remove: the straight-line distance from the Avatar's eye to what it
+aims at. Each Avatar has one, tuned in level data.
+_Avoid_: reach, interaction radius, use distance, focus range
+
+## Building
+
+**Structure**:
+Something Players build out of Parts joined together: a ship, a station or a base. Ship, station and base are plain
+words for kinds of Structure, not separate things.
+_Avoid_: construct, grid, vehicle, build
+
+**Part**:
+One placeable piece of a Structure, such as a build block or a Device.
+_Avoid_: block, build block (as the general term), piece, module (that is the Framework's), component
+
+**Part type**:
+The kind of a Part, such as a cube, a wedge or a Computer. Every Part of one type looks, collides and connects the same
+way.
+_Avoid_: blueprint, proto, block type, schematic
+
+**Root Part**:
+The one Part a Structure grows out of, which fixes the Structure's cube grid. A Part belongs to a Structure only while
+it connects back to the Root Part through other Parts. Placing a Root Part is the only way to start a Structure, and
+the Root Part is removed last: removing it ends the Structure.
+_Avoid_: core, anchor, foundation, seed
+
+**Cell**:
+One 1 m cube of a Structure's grid. Every Part fills one or more whole Cells, and no two Parts share one.
+_Avoid_: voxel, slot (that is a Computer's), tile, block
+
+**Connection Point**:
+A place on a Part, facing outward in one direction, where another Part can join it. Two Parts join where their
+Connection Points meet facing each other.
+_Avoid_: attach node, socket, snap point, mount
+
+**Build mode**:
+The state a Player switches into to place and remove Parts. Outside it, nothing a Player does changes a Structure.
+_Avoid_: edit mode, construction mode, build tool
+
+**Wire mode**:
+The state a Player switches into to make and remove Wires and see every Wire drawn. It and Build mode exclude each
+other.
+_Avoid_: wiring tool, link mode, cable mode
+
+**Ghost**:
+A preview of the Part a Player in Build mode would place, shown where it would go. Every Player sees each other's
+Ghosts.
+_Avoid_: preview, hologram, placement marker, blueprint
+
+**Height Offset**:
+How far above the aimed ground a Player places a Root Part, so a Structure can start off the floor.
+_Avoid_: elevation, lift, hover height
+
+## Computers and Devices
+
+**Computer**:
+A Part that runs one CPU over its own memory and program, with numbered slots that Devices connect to. A
+Computer is not itself a Device.
+_Avoid_: virtual computer, vcomputer, VM, emulator
+
+**CPU**:
+The processor model a Computer runs, which fixes the instructions its program is written in (DCPU-16N or TR3200).
+_Avoid_: processor, core, architecture
+
+**Device**:
+A Part that a Computer can drive or read, once a Player connects it to the Computer with a Wire. It is an output
+device (the Computer writes) or an input device (the Computer reads).
+_Avoid_: peripheral, component
+
+**Screen**:
+An output Device: the in-world surface that shows a connected Computer's output, and a placeholder image while nothing
+drives it.
+_Avoid_: monitor, display, screen device
+
+**Keyboard**:
+An input Device that a Computer reads keystrokes from. It takes the Player's typing only while the Player has Focus on
+it.
+_Avoid_: terminal, input device
+
+**Wire**:
+A link a Player makes between two Parts of one Structure that each hold a Device or a Computer. A Wire between a
+Device and a Computer connects the Device to that Computer; any other Wire carries nothing yet.
+_Avoid_: cable, link, connection (Parts connect at Connection Points), bus
+
+**Focus**:
+The state of a Player whose typing goes to one Keyboard instead of moving their Avatar. A Player enters it on the
+Keyboard they aim at. The world keeps running and the Player can still look around, which doesn't change the Keyboard,
+but the Avatar stays where it is until the Player leaves Focus or the Keyboard is removed.
+_Avoid_: typing mode, terminal mode, interacting
+
+**Vidstand**:
+A Part type that bundles one Computer, one Screen and one Keyboard, already wired to each other and never rewired. More
+Devices can still be wired to its Computer.
+_Avoid_: terminal, console, kiosk
+
+## Replication
+
+**Local Component**:
+A component that exists in one Game only and is never sent over the wire. It is Server-local (e.g. user credentials) or
+Client-local (e.g. sound effects, camera). A Shared Module may register a component for both Games and still leave it local.
+_Avoid_: private component, unreplicated component
+
+**Replicated Component**:
+A component that has explicitly opted in to being sent from Server to Client. Replication only flows Server to Client;
+a Client reaches the Server only through commands.
+_Avoid_: networked component, synced component, shared component
+
+**Command**:
+A message from a Player's Client asking the Server to change simulation state on that Player's behalf. It is the
+Client's only way to reach the Server. The Server validates each one and may reject it. A Command is an Input Command
+or an Action Command.
+_Avoid_: request, RPC, message (the general wire term), user command
+
+**Input Command**:
+The Command a Client sends for each of its Ticks: a snapshot of what its Player is doing with the Avatar's controls
+(movement and where they look). A newer one supersedes a lost one, so they are sent unreliably, and the Client numbers
+each with its own Tick.
+_Avoid_: usercmd, move, input (alone: that is the Framework's raw device state)
+
+**Action Command**:
+A Command for a discrete event that must reach the Server exactly once and in order, such as entering or leaving Focus,
+a keystroke, or pausing.
+_Avoid_: event (Flecs' term), RPC, reliable command
+
+**Prediction**:
+The Client applying its own unacknowledged commands to its own entity before the Server confirms them.
+_Avoid_: client-side simulation
+
+**Reconciliation**:
+Correcting the Client's predicted state when the Server's state shows a Misprediction: taking the Server's value and
+reapplying the commands it hasn't acknowledged yet. The Server's value always wins, and the simulation takes the
+corrected state at once. Only Presentation smooths the change, unless the difference passes a configurable threshold,
+in which case the view snaps.
+_Avoid_: correction, rubber-banding
+
+**Misprediction**:
+The Server's state after a command differs from what the Client predicted for that command, by more than a
+configurable tolerance. It is what starts a Reconciliation.
+_Avoid_: desync (that is the Client and Server disagreeing with no way back), prediction error
+
+**Interpolation**:
+Rendering a remote entity between two received Server states, at the Playback Clock's time.
+_Avoid_: tweening
+
+**Playback Clock**:
+The Client's single clock for showing remote entities: a Server Tick that trails the newest received one by a
+configurable delay, so Interpolation always has two states to render between.
+_Avoid_: render time, interpolation time
+
+**Extrapolation**:
+Estimating a remote entity's state beyond the latest received Server state, for example from its last known velocity,
+when no newer update has arrived. It is limited by a configurable duration, after which the entity snaps back to its last
+known good state.
+_Avoid_: dead reckoning
+
+**Baseline**:
+The Replicated Component state the Server knows a given Client holds, which Delta Updates for that Client are computed
+against.
+_Avoid_: shadow state, snapshot cache
+
+**Delta Update**:
+A message carrying only the Replicated Component changes between a Client's Baseline and the current state.
+_Avoid_: diff, patch
+
+**Full Sync**:
+A message carrying all Replicated Component state for a Client, sent when it joins or reconnects and when it falls too
+far behind to receive a Delta Update.
+_Avoid_: resync, keyframe
+
+**Snapshot Replication**:
+Replicating a component's state unreliably, as Delta Updates against whichever state the Client last acknowledged, so a
+lost update is covered by the next. For state that changes continuously, such as where an Avatar is.
+_Avoid_: unreliable replication
+
+**Stream Replication**:
+Replicating a component's changes reliably and in order, so every change arrives and none is skipped. For state that
+changes rarely or in bursts, such as a Screen's output.
+_Avoid_: reliable replication, event replication
+
+**Network Id**:
+The number the Server gives a replicated entity, which both worlds use to name it on the wire. A level entity is matched
+to its Network Id by its place in the level; an entity the Server spawns is created on the Client when its Network Id
+first arrives.
+_Avoid_: entity id (that is Flecs' own, which differs per world), net id

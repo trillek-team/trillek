@@ -1,0 +1,44 @@
+{
+	"name": "trillek",
+	"version": "0.1.0",
+	"dependencies": [
+		{
+			"name": "angelscript",
+			"features": [
+				"addons"
+			]
+		},
+		"raylib",
+		"flecs",
+		"stb",
+		"glfw3",
+		"glm",
+		"gtest",
+		"imgui",
+		"nlohmann-json",
+		"spdlog",
+		{
+			"name": "joltphysics",
+			"features": [
+				"debugrenderer",
+				"rtti"
+			]
+		}
+	],
+	"builtin-baseline": "3d22b64585ca026e881728fd87e541c23a611a43",
+	"overrides": [
+		{
+			"$comment": "2.39.0's upstream tag archive no longer matches the port's SHA512 (vcpkg PR #54979). Drop once vcpkg fixes the hash.",
+			"name": "angelscript",
+			"version": "2.38.0"
+		},
+		{
+			"name": "flecs",
+			"version": "4.1.0"
+		},
+		{
+			"name": "raylib",
+			"version": "5.5"
+		}
+	]
+}

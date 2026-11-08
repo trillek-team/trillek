@@ -1,0 +1,46 @@
+name: Build
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-latest ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: $/.github/actions/setup-environment
+
+      - name: Configure, build and test
+        uses: lukka/run-cmake@v10
+        with:
+          configurePreset: desktop-test
+          buildPreset: desktop-test-release
+          testPreset: desktop-test-release
+          testPresetAdditionalArgs: "['--output-on-failure']"
+
+      # Upload artifacts for desktop builds
+      - name: Upload Desktop Build Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sandbox-${{ matrix.os }}-release
+          path: |
+            build/desktop-test/server/Release/
+            build/desktop-test/client/Release/
+          if-no-files-found: warn

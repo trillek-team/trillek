@@ -1,0 +1,80 @@
+# Porting assets from TEC
+
+How to bring a TEC asset into `assets/` and prove it loads before a scene uses it. ADR 0002 sets the policy: convert
+once, commit the result in its final form, keep no conversion script, and give the asset Trillek's names.
+
+## Steps
+
+1. **Convert** in your scratchpad, never in the repo. Python 3 with `numpy` and `pygltflib` in a venv covers glTF.
+   Read TEC's loader for the format (`D:\src\tec\client\resources\`) and reproduce its math rather than trusting a
+   third-party importer.
+2. **Name** the output per ADR 0002: snake_case files, and materials and objects named for what they are, not
+   Blender's `Material` or `Cube.001`. Keep the asset under `assets/models/` (or the matching folder for its type).
+3. **Validate** each `.glb` with the Khronos validator until it reports 0 errors. Explain any warning you keep in the
+   PR.
+4. **Load it in Raylib 5.5**, the loader the Framework uses, and check the counts the ticket gives (meshes, materials,
+   bones, animation frames, triangles).
+5. **Look at it** with backface culling on: Raylib for what the game will show, and Blender for a lit, spec-compliant
+   second opinion on skinned models. Save the screenshots for the PR.
+
+The step is done when the validator is clean, Raylib loads the asset with the expected counts and no new warnings, and
+the screenshots show it upright, textured, facing +Z, and (if skinned) animating without twisted joints.
+
+## Raylib 5.5 glTF constraints
+
+These come from `rmodels.c` (vcpkg's build tree, `raylib/src/5.5-*/src/rmodels.c`), not the glTF spec, and they decide
+whether a skinned model animates correctly:
+
+- Inverse bind matrices are ignored. The bind pose is the joint nodes' rest TRS, so the rest TRS must equal the mesh
+  bind pose. Still write correct IBMs for other viewers.
+- Every node above the root joint must be identity, and no node may have a scale. Bake scale into vertices and
+  translations.
+- Joints must be parent-first, one skin per file, at most 4 influences per vertex.
+- Write `JOINTS_0` as `UNSIGNED_BYTE`, indices as `UNSIGNED_SHORT`, and textures as PNG (JPEG is compiled out).
+- Animation is resampled every 17 ms, so `frameCount = int(duration * 1000 / 17) + 1`. A missing channel falls back
+  to the node's rest TRS, so translation and rotation channels are enough.
+- Only `baseColorTexture` is loaded. Set `metallicFactor: 0`, or spec-compliant viewers render the model as dark
+  metal.
+- Raylib meshes have no names, so code finds a submesh by material index. A part that needs its own texture (like the
+  vidstand screen) is easier as its own file.
+- `LoadOBJ` uploads each mesh twice and logs "Trying to re-load an already loaded mesh". It's harmless.
+
+## Tooling recipes
+
+All of this lives in the scratchpad. None of it is committed.
+
+**Validator.** The npm package `gltf-validator` is a library, not a CLI:
+
+```js
+// validate.js: node validate.js <file.glb>...
+const v = require('gltf-validator'), fs = require('fs'), path = require('path');
+(async () => { for (const f of process.argv.slice(2)) {
+  const r = await v.validateBytes(new Uint8Array(fs.readFileSync(f)), {uri: path.basename(f)});
+  console.log(f, r.issues.numErrors, 'errors', r.issues.numWarnings, 'warnings');
+  for (const m of r.issues.messages) console.log(' ', m.code, m.pointer || '', m.message);
+}})();
+```
+
+`IMAGE_FEATURES_UNSUPPORTED` on a PNG usually means Photoshop colour chunks (`gAMA`, `cHRM`, `iCCP`). Dropping those
+chunks when you embed the image clears it and leaves the pixels alone.
+
+**Raylib load check.** A small C program built with `clang` against the build's own Raylib, so it matches the game:
+
+```bash
+V=build/desktop-test/vcpkg_installed/x64-windows
+clang check.c -I$V/include -L$V/lib -lraylib -o check.exe && cp $V/bin/raylib.dll $V/bin/glfw3.dll .
+```
+
+In it, call `SetTraceLogLevel(LOG_WARNING)` and `SetConfigFlags(FLAG_WINDOW_HIDDEN)` before `InitWindow`. Then load
+with `LoadModel` and `LoadModelAnimations` and print the counts. For screenshots, draw into a `RenderTexture2D`,
+then `LoadImageFromTexture`, `ImageFlipVertical` and `ExportImage`. Pose with `UpdateModelAnimation(model, anim,
+frame)` at several frames across the loop.
+
+**Blender render.** Blender 4.5 is installed under `C:\Program Files\Blender Foundation\`. Run it headless with
+`blender -b --factory-startup --python shots.py -- <out-dir>`. In the script:
+- import with `bpy.ops.import_scene.gltf`;
+- use the `BLENDER_WORKBENCH` engine, with `display.shading.color_type = "TEXTURE"` and `show_backface_culling =
+  True`;
+- step frames with `scene.frame_set`.
+
+The importer maps glTF +Z (the model's front) to Blender -Y, so put the front camera on -Y.

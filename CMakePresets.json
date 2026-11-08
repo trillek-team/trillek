@@ -1,0 +1,89 @@
+{
+	"version": 8,
+	"cmakeMinimumRequired": {
+		"major": 3,
+		"minor": 30,
+		"patch": 0
+	},
+	"configurePresets": [
+		{
+			"name": "default",
+			"hidden": true,
+			"displayName": "Default",
+			"generator": "Ninja Multi-Config",
+			"binaryDir": "${sourceDir}/build/${presetName}",
+			"toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+			"cacheVariables": {
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+			}
+		},
+		{
+			"name": "desktop",
+			"displayName": "Desktop Build",
+			"inherits": "default"
+		},
+		{
+			"name": "desktop-test",
+			"displayName": "Desktop Test",
+			"inherits": "desktop",
+			"cacheVariables": {
+				"BUILD_TESTING": "ON"
+			}
+		}
+	],
+	"buildPresets": [
+		{
+			"name": "desktop-debug",
+			"displayName": "Desktop Debug",
+			"configurePreset": "desktop",
+			"configuration": "Debug"
+		},
+		{
+			"name": "desktop-release",
+			"displayName": "Desktop Release",
+			"configurePreset": "desktop",
+			"configuration": "Release"
+		},
+		{
+			"name": "desktop-test-debug",
+			"displayName": "Desktop Test Debug",
+			"configurePreset": "desktop-test",
+			"configuration": "Debug"
+		},
+		{
+			"name": "desktop-test-release",
+			"displayName": "Desktop Test Release",
+			"configurePreset": "desktop-test",
+			"configuration": "Release"
+		}
+	],
+	"testPresets": [
+		{
+			"name": "desktop-test-debug",
+			"displayName": "Desktop Tests (Debug)",
+			"configurePreset": "desktop-test",
+			"configuration": "Debug",
+			"output": {
+				"outputOnFailure": true,
+				"verbosity": "verbose"
+			},
+			"execution": {
+				"noTestsAction": "error",
+				"stopOnFailure": false
+			}
+		},
+		{
+			"name": "desktop-test-release",
+			"displayName": "Desktop Tests (Release)",
+			"configurePreset": "desktop-test",
+			"configuration": "Release",
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error",
+				"stopOnFailure": false
+			}
+		}
+	]
+}
