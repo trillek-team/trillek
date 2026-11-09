@@ -4,6 +4,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "client/client_module.hpp"
+#include "client/scenes/hangar_scene.hpp"
 #include "engine/app/app.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
@@ -34,6 +36,8 @@ int main() {
 
 	const engine::App app(context.get());
 	context->GetWorld()->import<trillek::shared::SharedModule>();
+	context->GetWorld()->import<trillek::client::ClientModule>();
+	engine::scene::ActivateScene<trillek::client::HangarSceneTag>(*context->GetWorld());
 	spdlog::info("Trillek client started");
 
 	while (!context->GetPlatform()->ShouldClose()) {

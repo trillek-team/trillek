@@ -1,0 +1,230 @@
+{
+	"singletons": {
+		"ambient_light": {
+			"color": [255, 255, 255, 255],
+			"intensity": 0.01
+		}
+	},
+	"entities": [
+		{
+			"name": "hangar",
+			"components": {
+				"transform": {
+					"position": [0.0, 0.0, 0.0]
+				},
+				"mesh": {
+					"path": "models/hangar.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"double_sided": true
+				},
+				"rigid_body": {
+					"motion_type": "static"
+				},
+				"collision_shape": {
+					"type": "mesh",
+					"mesh_path": "models/hangar.glb"
+				}
+			}
+		},
+		{
+			"name": "floor",
+			"components": {
+				"transform": {
+					"position": [0.0, -0.005, 0.0]
+				},
+				"quad": {
+					"size": [200.0, 200.0]
+				},
+				"material": {
+					"color": [77, 77, 82, 255]
+				},
+				"rigid_body": {
+					"motion_type": "static"
+				},
+				"collision_shape": {
+					"type": "box",
+					"box_half_extents": [100.0, 0.1, 100.0],
+					"offset": [0.0, -0.1, 0.0]
+				}
+			}
+		},
+		{
+			"name": "bob",
+			"components": {
+				"transform": {
+					"position": [0.0, 0.0, -5.0],
+					"rotation": [0.0, -1.5708, 0.0]
+				},
+				"mesh": {
+					"path": "models/bob.glb"
+				},
+				"skeletal_animation_set": {
+					"path": "models/bob.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255]
+				},
+				"animation": {},
+				"rigid_body": {
+					"motion_type": "static"
+				},
+				"collision_shape": {
+					"type": "capsule",
+					"capsule_radius": 0.5,
+					"capsule_height": 0.5,
+					"offset": [0.0, 0.75, 0.0]
+				}
+			}
+		},
+		{
+			"name": "vidstand_a",
+			"components": {
+				"transform": {
+					"position": [-5.0, 0.0, -2.0]
+				},
+				"mesh": {
+					"path": "models/vidstand/vidstand_body.obj"
+				},
+				"material": {
+					"color": [255, 255, 255, 255]
+				},
+				"rigid_body": {
+					"motion_type": "static"
+				},
+				"collision_shape": {
+					"type": "box",
+					"box_half_extents": [0.25, 0.55, 0.25],
+					"offset": [0.0, 0.55, 0.0]
+				}
+			},
+			"children": [
+				{
+					"name": "screen",
+					"components": {
+						"transform": {},
+						"mesh": {
+							"path": "models/vidstand/vidstand_screen.obj"
+						},
+						"material": {
+							"color": [255, 255, 255, 255]
+						},
+						"albedo": {
+							"path": "models/vidstand/vidstand_screen.png"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "vidstand_b",
+			"components": {
+				"transform": {
+					"position": [-4.0, 0.0, -1.0]
+				},
+				"mesh": {
+					"path": "models/vidstand/vidstand_body.obj"
+				},
+				"material": {
+					"color": [255, 255, 255, 255]
+				},
+				"rigid_body": {
+					"motion_type": "static"
+				},
+				"collision_shape": {
+					"type": "box",
+					"box_half_extents": [0.25, 0.55, 0.25],
+					"offset": [0.0, 0.55, 0.0]
+				}
+			},
+			"children": [
+				{
+					"name": "screen",
+					"components": {
+						"transform": {},
+						"mesh": {
+							"path": "models/vidstand/vidstand_screen.obj"
+						},
+						"material": {
+							"color": [255, 255, 255, 255]
+						},
+						"albedo": {
+							"path": "models/vidstand/vidstand_screen.png"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "player_spawn",
+			"components": {
+				"transform": {
+					"position": [-8.0, 0.0, -3.0],
+					"rotation": [0.0, -1.5708, 0.0]
+				}
+			}
+		},
+		{
+			"name": "avatar",
+			"components": {
+				"transform": {
+					"position": [-8.0, 0.0, -3.0],
+					"rotation": [0.0, -1.5708, 0.0]
+				}
+			},
+			"children": [
+				{
+					"name": "camera",
+					"components": {
+						"transform": {
+							"position": [0.0, 2.4, 0.0]
+						},
+						"camera": {
+							"fov": 45.0,
+							"near": 0.1,
+							"far": 200.0,
+							"aspect_ratio": 1.7777778
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "hangar_light",
+			"components": {
+				"transform": {
+					"position": [0.0, 1.1, 0.0]
+				},
+				"point_light": {
+					"color": [255, 115, 102, 255],
+					"intensity": 3.0,
+					"constant": 1.0,
+					"linear": 0.14,
+					"quadratic": 0.07
+				}
+			}
+		},
+		{
+			"name": "sun",
+			"components": {
+				"directional_light": {
+					"direction": [1.0, -0.3, 0.0],
+					"color": [128, 128, 128, 255],
+					"intensity": 0.125,
+					"casts_shadows": false
+				}
+			}
+		},
+		{
+			"name": "music",
+			"components": {
+				"music": {
+					"path": "audio/theme.ogg",
+					"loop": true,
+					"volume": 0.5
+				}
+			}
+		}
+	]
+}
