@@ -13,10 +13,10 @@ struct SimulationTick {
 };
 
 // Flecs module imported by both the Client and the Server: registers SimulationTick and the system that advances it
-// once per world progress step.
+// once per world progress step, and imports the Shared MovementModule.
 class SharedModule {
 public:
-	explicit SharedModule(const flecs::world& world);
+	explicit SharedModule(flecs::world& world);
 };
 
 } // namespace trillek::shared

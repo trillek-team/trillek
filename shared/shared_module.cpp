@@ -1,9 +1,12 @@
 #include "shared/shared_module.hpp"
 
+#include "shared/movement_module.hpp"
+
 namespace trillek::shared {
 
-SharedModule::SharedModule(const flecs::world& world) {
+SharedModule::SharedModule(flecs::world& world) {
 	world.module<SharedModule>();
+	world.import<MovementModule>();
 
 	world.component<SimulationTick>().member<std::uint64_t>("count");
 	world.set<SimulationTick>({});
