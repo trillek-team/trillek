@@ -20,6 +20,13 @@ once, commit the result in its final form, keep no conversion script, and give t
 The step is done when the validator is clean, Raylib loads the asset with the expected counts and no new warnings, and
 the screenshots show it upright, textured, facing +Z, and (if skinned) animating without twisted joints.
 
+## Ported assets that needed no conversion
+
+- **ROMs** (`assets/roms/type1.ffi`, `assets/roms/hello.ffi`): raw binary ROM images, at most 32 KiB, copied byte for
+  byte from TEC's `assets/asm/` (the `tec-assets` submodule at `598cf7f`, "Add DCPU computer stand and sample asm
+  files"; TEC at `fef5f94`). Their sources, `type1.asm` (TR3200) and `hello.asm` (DCPU-16N), stay in TEC.
+  `.gitattributes` marks `*.ffi` binary so line-ending conversion never touches them.
+
 ## Raylib 5.5 glTF constraints
 
 These come from `rmodels.c` (vcpkg's build tree, `raylib/src/5.5-*/src/rmodels.c`), not the glTF spec, and they decide

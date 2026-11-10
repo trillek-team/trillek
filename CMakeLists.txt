@@ -17,6 +17,23 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(game_framework)
 
+# ── vcomputer library (Phase 2 Computers) ────────────────────────────────────
+# Pinned to the commit TEC uses until upstream tags a release that includes it (the latest tag, v0.5.2, is 40 commits
+# older and misses TR3200 fixes). Only the static core builds. To work on it alongside Trillek, point
+# FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER at a local checkout.
+# Cache entries, because the library predates policy CMP0077 and its option() calls ignore plain variables.
+set(BUILD_STATIC_VCOMPUTER ON CACHE BOOL "" FORCE)
+set(BUILD_DYNAMIC_VCOMPUTER OFF CACHE BOOL "" FORCE)
+set(BUILD_TOOLS_VCOMPUTER OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTS_VCOMPUTER OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    trillek_vcomputer
+    GIT_REPOSITORY https://github.com/trillek-team/trillek-vcomputer-module.git
+    GIT_TAG 1c2ea949a36252622a3d664e36ecbd294f225569
+    GIT_SUBMODULES ""
+)
+FetchContent_MakeAvailable(trillek_vcomputer)
+
 include(cmake/trillek.cmake)
 
 if (BUILD_TESTING)

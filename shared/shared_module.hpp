@@ -13,7 +13,7 @@ struct SimulationTick {
 };
 
 // Flecs module imported by both the Client and the Server: registers SimulationTick and the system that advances it
-// once per world progress step, and imports the Shared MovementModule.
+// once per world progress step, and imports the Shared MovementModule and ComputerModule.
 class SharedModule {
 public:
 	explicit SharedModule(flecs::world& world);

@@ -101,20 +101,15 @@
 			},
 			"children": [
 				{
-					"name": "screen",
+					"name": "computer",
 					"components": {
-						"transform": {},
-						"mesh": {
-							"path": "models/vidstand/vidstand_screen.obj"
-						},
-						"material": {
-							"color": [255, 255, 255, 255]
-						},
-						"albedo": {
-							"path": "models/vidstand/vidstand_screen.png"
+						"computer": {
+							"cpu": "tr3200",
+							"rom": "roms/type1.ffi"
 						}
 					}
-				}
+				},
+				"@file:vidstand/screen.json"
 			]
 		},
 		{
@@ -140,20 +135,15 @@
 			},
 			"children": [
 				{
-					"name": "screen",
+					"name": "computer",
 					"components": {
-						"transform": {},
-						"mesh": {
-							"path": "models/vidstand/vidstand_screen.obj"
-						},
-						"material": {
-							"color": [255, 255, 255, 255]
-						},
-						"albedo": {
-							"path": "models/vidstand/vidstand_screen.png"
+						"computer": {
+							"cpu": "dcpu16n",
+							"rom": "roms/hello.ffi"
 						}
 					}
-				}
+				},
+				"@file:vidstand/screen.json"
 			]
 		},
 		{

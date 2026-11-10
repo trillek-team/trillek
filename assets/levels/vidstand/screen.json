@@ -1,0 +1,18 @@
+{
+	"name": "screen",
+	"components": {
+		"transform": {},
+		"mesh": {
+			"path": "models/vidstand/vidstand_screen.obj"
+		},
+		"material": {
+			"color": [255, 255, 255, 255]
+		},
+		"albedo": {
+			"path": "models/vidstand/vidstand_screen.png"
+		},
+		"screen": {},
+		"device_slot": 5,
+		"wired_to": "computer"
+	}
+}

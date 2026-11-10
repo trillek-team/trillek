@@ -39,6 +39,11 @@ cmake --build --preset desktop-test-release    # build
 ctest --preset desktop-test-release            # run tests
 ```
 
+The team's vcomputer library (`trillek-team/trillek-vcomputer-module`) comes in the same way, pinned to commit `1c2ea94`
+(the one TEC uses) until upstream tags a release that includes it. Only its static core builds; its tools, tests and
+shared library are switched off, and only `trillek_shared` links it. Override it with
+`FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER` to work on it alongside Trillek.
+
 To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
 at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
 `build/<preset>/_deps/game_framework-*` and configure again.
