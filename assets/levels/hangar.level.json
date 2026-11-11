@@ -109,7 +109,8 @@
 						}
 					}
 				},
-				"@file:vidstand/screen.json"
+				"@file:vidstand/screen.json",
+				"@file:vidstand/keyboard.json"
 			]
 		},
 		{
@@ -143,7 +144,8 @@
 						}
 					}
 				},
-				"@file:vidstand/screen.json"
+				"@file:vidstand/screen.json",
+				"@file:vidstand/keyboard.json"
 			]
 		},
 		{
@@ -173,6 +175,9 @@
 				},
 				"move_speeds": {},
 				"move_intent": {},
+				"interaction_range": {
+					"radius": 2.0
+				},
 				"view_angles": {
 					"yaw": -1.5708,
 					"pitch": 0.0

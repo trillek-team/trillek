@@ -1,0 +1,9 @@
+{
+	"name": "keyboard",
+	"components": {
+		"transform": {},
+		"keyboard": {},
+		"device_slot": 1,
+		"wired_to": "computer"
+	}
+}

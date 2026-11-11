@@ -9,13 +9,13 @@ constexpr float kLookSensitivity = 0.0025F;
 
 // Client-only Flecs module whose SampleAvatarInput system (PostLoad, after the Framework's InputPoll) turns the
 // Player's input into the Avatar's MoveIntent and ViewAngles, which the Shared ApplyMoveIntent system then acts on:
-// - WASD sets the move axes; opposite keys cancel.
-// - Right-click toggles the cursor lock and Esc releases it. The lock is read from the Platform every frame and never
-//   cached, because the browser can drop it on its own.
+// - WASD sets the move axes; opposite keys cancel. In Focus (see FocusModule, which it imports) they're zero.
+// - Right-click toggles the cursor lock and Esc releases it, unless UpdateFocus consumed that Esc to leave Focus.
+//   The lock is read from the Platform every frame and never cached, because the browser can drop it on its own.
 // - While locked, mouse motion turns (yaw) and pitches the view, and pitch goes to the Avatar's Camera child.
 class AvatarInputModule {
 public:
-	explicit AvatarInputModule(const flecs::world& world);
+	explicit AvatarInputModule(flecs::world& world);
 };
 
 } // namespace trillek::client

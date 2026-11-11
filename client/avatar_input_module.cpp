@@ -1,5 +1,6 @@
 #include "client/avatar_input_module.hpp"
 
+#include "client/focus_module.hpp"
 #include "engine/input/input_components.hpp"
 #include "engine/platform/platform.hpp"
 #include "engine/render/render_components.hpp"
@@ -36,12 +37,16 @@ void WritePitchToCamera(const flecs::entity avatar, const float pitch) {
 
 } // namespace
 
-AvatarInputModule::AvatarInputModule(const flecs::world& world) {
+AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.module<AvatarInputModule>();
+	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in PostLoad.
+	world.import<FocusModule>();
 
 	// A run() rather than each(), so the cursor lock toggles once per frame however many entities match.
 	world.system<shared::MoveIntent, shared::ViewAngles>("SampleAvatarInput")
 		.kind(flecs::PostLoad)
+		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first.
+		.read<Focus>(flecs::Wildcard)
 		.run([](flecs::iter& it) {
 			const auto world = it.world();
 			const auto& input = world.get<InputState>();
@@ -55,7 +60,8 @@ AvatarInputModule::AvatarInputModule(const flecs::world& world) {
 				auto intents = it.field<shared::MoveIntent>(0);
 				auto angles = it.field<shared::ViewAngles>(1);
 				for (const auto i : it) {
-					intents[i].axes = axes;
+					// In Focus the keys go to the Keyboard, so the Avatar stands still.
+					intents[i].axes = it.entity(i).has<Focus>(flecs::Wildcard) ? glm::vec2{0.0F} : axes;
 					if (locked) {
 						angles[i].yaw -= input.mouse.relative.x * kLookSensitivity;
 						angles[i].pitch -= input.mouse.relative.y * kLookSensitivity;

@@ -18,6 +18,7 @@
 #include "engine/platform/headless_platform.hpp"
 #include "engine/platform/platform.hpp"
 #include "shared/computer_module.hpp"
+#include "shared/keyboard.hpp"
 #include "shared/screen.hpp"
 #include "shared/shared_module.hpp"
 
@@ -27,6 +28,9 @@ using trillek::shared::ComputerRuntime;
 using trillek::shared::Cpu;
 using trillek::shared::CyclesForTick;
 using trillek::shared::DeviceSlot;
+using trillek::shared::Keyboard;
+using trillek::shared::KeyboardInput;
+using trillek::shared::Keystroke;
 using trillek::shared::RasterizeScreen;
 using trillek::shared::Screen;
 using trillek::shared::ScreenOutput;
@@ -355,4 +359,37 @@ TEST(ScreenRaster, cursor_is_drawn_in_its_cell_only_while_shown) {
 	EXPECT_NE(PixelAt(shown, 3 * 8, 2 * 8 + 6), PixelAt(hidden, 3 * 8, 2 * 8 + 6));
 	EXPECT_NE(PixelAt(shown, 3 * 8 + 7, 2 * 8 + 7), PixelAt(hidden, 3 * 8 + 7, 2 * 8 + 7));
 	EXPECT_EQ(PixelAt(shown, 4 * 8, 2 * 8 + 6), PixelAt(hidden, 4 * 8, 2 * 8 + 6)); // the next cell
+}
+
+// type1.asm polls its Keyboard and echoes each printable keycode at its cursor, which starts at row 0, column 0.
+TEST(KeyboardInputDrain, keystrokes_reach_the_program_in_order_and_the_queue_empties) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
+	const auto screen = w.MakeScreen(computer, 5);
+	const auto keyboard = w.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(computer);
+	w.Run(30);
+
+	keyboard.get_mut<KeyboardInput>().pending = {
+		Keystroke{.scancode = 'H', .keycode = 'h'},
+		Keystroke{.scancode = 'I', .keycode = 'I', .modifiers = 0x1},
+		Keystroke{.scancode = '1', .keycode = '!', .modifiers = 0x1},
+	};
+	w.Run(1);
+	EXPECT_TRUE(keyboard.get<KeyboardInput>().pending.empty());
+
+	w.Run(30);
+	EXPECT_EQ(TextAt(screen.get<ScreenOutput>(), 0, 0, 3), "hI!");
+}
+
+TEST(KeyboardInputDrain, a_keyboard_whose_computer_faulted_still_empties_its_queue) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::tr3200, "roms/missing.ffi");
+	const auto keyboard = w.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(computer);
+	w.Run(1);
+	ASSERT_TRUE(computer.has<ComputerFault>());
+
+	keyboard.get_mut<KeyboardInput>().pending = {Keystroke{.scancode = 'A', .keycode = 'a'}};
+	w.Run(1);
+
+	EXPECT_TRUE(keyboard.get<KeyboardInput>().pending.empty());
 }

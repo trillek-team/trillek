@@ -96,9 +96,9 @@ struct TickCycles {
 [[nodiscard]] TickCycles CyclesForTick(std::uint32_t rate, std::uint32_t carry);
 
 // Shared Module that boots each Computer's ROM, plugs in the Devices wired to it and steps it at its CPU's clock on its
-// own 60 Hz fixed tick. It registers the Computer and Device components and each Device type (the Screen), and reads
-// and writes only those, never Transform, render, input or Player components, so it runs headless. Imports core, and
-// registers its level loaders when the Framework's LevelModule is present.
+// own 60 Hz fixed tick. It registers the Computer and Device components and each Device type (the Screen and the
+// Keyboard), and reads and writes only those, never Transform, render, input or Player components, so it runs
+// headless. Imports core, and registers its level loaders when the Framework's LevelModule is present.
 class ComputerModule {
 public:
 	explicit ComputerModule(flecs::world& world);

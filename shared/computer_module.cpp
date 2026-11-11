@@ -18,6 +18,7 @@
 #include "engine/assets/assets_module.hpp"
 #include "engine/core/core_module.hpp"
 #include "engine/level/level_module.hpp"
+#include "shared/keyboard.hpp"
 #include "shared/screen.hpp"
 
 namespace trillek::shared {
@@ -289,6 +290,7 @@ ComputerModule::ComputerModule(flecs::world& world) {
 
 	// Device types. A new one is its own file and one line here; the Computer above never changes for it.
 	RegisterScreen(world);
+	RegisterKeyboard(world);
 }
 
 } // namespace trillek::shared
