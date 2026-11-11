@@ -1,6 +1,8 @@
 #include "shared/screen.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cstring>
 #include <memory>
 
 #include <devices/tda.hpp>
@@ -17,8 +19,17 @@ namespace tda = computer::tda;
 
 static_assert(kScreenColumns == tda::WIDTH_CHARS && kScreenRows == tda::HEIGHT_CHARS);
 static_assert(kScreenFontBytes == tda::FONT_BUFFER_SIZE);
+// RasterizeScreen copies the library's 0xAABBGGRR pixels byte for byte as RGBA.
+static_assert(std::endian::native == std::endian::little);
 
-ScreenOutput Snapshot(const tda::TDADev& tdaDevice) {
+// A blinking cursor is on for this many fixed ticks' worth of base-clock cycles, then off for as many.
+constexpr std::uint64_t kCursorBlinkTicks = 8;
+constexpr std::uint64_t kCursorBlinkHalfPeriodCycles = std::uint64_t{computer::BaseClock} * kCursorBlinkTicks /
+													   ComputerClock{}.rate;
+// The library's rasterizer draws the cursor while its frame counter is below this.
+constexpr unsigned kLibraryCursorOnFrames = 8;
+
+ScreenOutput Snapshot(const tda::TDADev& tdaDevice, const std::uint64_t baseCycles) {
 	tda::TDAState state{};
 	std::size_t stateSize = sizeof(state);
 	tdaDevice.GetState(&state, stateSize);
@@ -36,11 +47,38 @@ ScreenOutput Snapshot(const tda::TDADev& tdaDevice) {
 	out.cursorColor = screen.cur_color;
 	out.cursorStart = screen.cur_start;
 	out.cursorEnd = screen.cur_end;
+	out.cursorShown = out.cursor && (!out.cursorBlink || (baseCycles / kCursorBlinkHalfPeriodCycles) % 2 == 0);
 	out.driven = state.buffer_ptr != 0;
 	return out;
 }
 
+tda::TDAScreen ToLibraryScreen(const ScreenOutput& output) {
+	tda::TDAScreen screen;
+	std::copy(output.text.begin(), output.text.end(), screen.txt_buffer);
+	std::copy(output.font.begin(), output.font.end(), screen.font_buffer);
+	screen.user_font = output.userFont;
+	screen.cursor = output.cursor;
+	screen.cursor_blink = output.cursorBlink;
+	screen.cur_col = output.cursorColumn;
+	screen.cur_row = output.cursorRow;
+	screen.cur_color = output.cursorColor;
+	screen.cur_start = output.cursorStart;
+	screen.cur_end = output.cursorEnd;
+	return screen;
+}
+
 } // namespace
+
+std::vector<std::uint8_t> RasterizeScreen(const ScreenOutput& output) {
+	// The library blinks by a frame counter of its own. Starting it at 0 or at kLibraryCursorOnFrames hands it the blink
+	// phase the snapshot already decided.
+	unsigned frames = output.cursorShown ? 0U : kLibraryCursorOnFrames;
+	std::vector<trillek::DWord> pixels(std::size_t{kScreenWidth} * kScreenHeight);
+	tda::TDAtoRGBATexture(ToLibraryScreen(output), pixels.data(), frames);
+	std::vector<std::uint8_t> rgba(pixels.size() * sizeof(trillek::DWord));
+	std::memcpy(rgba.data(), pixels.data(), rgba.size());
+	return rgba;
+}
 
 void RegisterScreen(flecs::world& world) {
 	world.component<Screen>();
@@ -75,7 +113,7 @@ void RegisterScreen(flecs::world& world) {
 			}
 			auto& tdaDevice = static_cast<tda::TDADev&>(*runtime.device);
 			tdaDevice.DoVSync();
-			ScreenOutput next = Snapshot(tdaDevice);
+			ScreenOutput next = Snapshot(tdaDevice, computer.baseCycles);
 			next.revision = output.revision;
 			if (next != output) {
 				++next.revision;

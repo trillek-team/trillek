@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,7 @@ using trillek::shared::ComputerRuntime;
 using trillek::shared::Cpu;
 using trillek::shared::CyclesForTick;
 using trillek::shared::DeviceSlot;
+using trillek::shared::RasterizeScreen;
 using trillek::shared::Screen;
 using trillek::shared::ScreenOutput;
 using trillek::shared::WiredTo;
@@ -288,4 +291,68 @@ TEST(ComputerTeardown, destroying_a_computer_or_its_screen_first_is_safe) {
 		(computerFirst ? screen : computer).destruct();
 		w.Run(10);
 	}
+}
+
+
+namespace {
+
+using Pixel = std::array<std::uint8_t, 4>;
+constexpr unsigned kCell = trillek::shared::kScreenCellPixels;
+
+Pixel PixelAt(const std::vector<std::uint8_t>& rgba, const unsigned x, const unsigned y) {
+	const std::size_t at = (std::size_t{y} * trillek::shared::kScreenWidth + x) * 4;
+	return {rgba.at(at), rgba.at(at + 1), rgba.at(at + 2), rgba.at(at + 3)};
+}
+
+// The distinct colors in the 8 x 8 pixels of the cell at `row`, `column`.
+std::set<Pixel> CellColors(const std::vector<std::uint8_t>& rgba, const unsigned row, const unsigned column) {
+	std::set<Pixel> colors;
+	for (unsigned y = 0; y < kCell; ++y) {
+		for (unsigned x = 0; x < kCell; ++x) {
+			colors.insert(PixelAt(rgba, column * kCell + x, row * kCell + y));
+		}
+	}
+	return colors;
+}
+
+} // namespace
+
+TEST(ScreenRaster, hello_world_rasterizes_to_320_by_240_opaque_rgba_with_glyphs_where_the_rom_wrote_them) {
+	ComputerWorld w;
+	const auto screen = w.MakeScreen(w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi"), 5);
+	w.Run(60);
+
+	const auto rgba = RasterizeScreen(screen.get<ScreenOutput>());
+
+	ASSERT_EQ(rgba.size(), 320U * 240U * 4U);
+	for (std::size_t i = 3; i < rgba.size(); i += 4) {
+		ASSERT_EQ(rgba[i], 255U) << "pixel " << i / 4 << " isn't opaque";
+	}
+	// The "H" of "Hello World!" (row 15, column 13) has ink and paper; the space after "Hello" has paper only.
+	EXPECT_EQ(CellColors(rgba, 15, 13).size(), 2U);
+	EXPECT_EQ(CellColors(rgba, 15, 18).size(), 1U);
+}
+
+// Neither ROM in hand turns the cursor on, so the snapshot is built by hand: a cursor at row 2, column 3 covering the
+// cell's scanlines 6 and 7 in palette color 15, over a blank screen.
+TEST(ScreenRaster, cursor_is_drawn_in_its_cell_only_while_shown) {
+	ScreenOutput output;
+	output.cursor = true;
+	output.cursorBlink = true;
+	output.cursorRow = 2;
+	output.cursorColumn = 3;
+	output.cursorStart = 6;
+	output.cursorEnd = 7;
+	output.cursorColor = 15;
+
+	output.cursorShown = false;
+	const auto hidden = RasterizeScreen(output);
+	output.cursorShown = true;
+	const auto shown = RasterizeScreen(output);
+
+	EXPECT_EQ(CellColors(hidden, 2, 3).size(), 1U);
+	EXPECT_EQ(PixelAt(shown, 3 * 8, 2 * 8 + 5), PixelAt(hidden, 3 * 8, 2 * 8 + 5)); // above the cursor's scanlines
+	EXPECT_NE(PixelAt(shown, 3 * 8, 2 * 8 + 6), PixelAt(hidden, 3 * 8, 2 * 8 + 6));
+	EXPECT_NE(PixelAt(shown, 3 * 8 + 7, 2 * 8 + 7), PixelAt(hidden, 3 * 8 + 7, 2 * 8 + 7));
+	EXPECT_EQ(PixelAt(shown, 4 * 8, 2 * 8 + 6), PixelAt(hidden, 4 * 8, 2 * 8 + 6)); // the next cell
 }

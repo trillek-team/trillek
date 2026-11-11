@@ -6,7 +6,8 @@
 			"path": "models/vidstand/vidstand_screen.obj"
 		},
 		"material": {
-			"color": [255, 255, 255, 255]
+			"color": [255, 255, 255, 255],
+			"unlit": true
 		},
 		"albedo": {
 			"path": "models/vidstand/vidstand_screen.png"
