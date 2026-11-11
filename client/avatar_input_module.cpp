@@ -27,12 +27,21 @@ void UpdateCursorLock(const InputState& input, engine::platform::Platform& platf
 	}
 }
 
-void WritePitchToCamera(const flecs::entity avatar, const float pitch) {
-	avatar.children([pitch](const flecs::entity child) {
+// The camera child's rotation: the view's pitch, and in Focus its yaw relative to the Avatar.
+void WriteLookToCamera(const flecs::entity avatar, const float pitch, const float yawOffset) {
+	avatar.children([pitch, yawOffset](const flecs::entity child) {
 		if (child.has<engine::render::Camera>() && child.has<engine::spatial::Transform>()) {
-			child.get_mut<engine::spatial::Transform>().rotation.x = pitch;
+			auto& rotation = child.get_mut<engine::spatial::Transform>().rotation;
+			rotation.x = pitch;
+			rotation.y = yawOffset;
 		}
 	});
+}
+
+// The Avatar's Focus pair, or null out of Focus.
+Focus* TryGetFocus(const flecs::entity avatar) {
+	const flecs::entity keyboard = avatar.target<Focus>();
+	return keyboard ? avatar.try_get_mut<Focus>(keyboard) : nullptr;
 }
 
 } // namespace
@@ -45,8 +54,9 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	// A run() rather than each(), so the cursor lock toggles once per frame however many entities match.
 	world.system<shared::MoveIntent, shared::ViewAngles>("SampleAvatarInput")
 		.kind(flecs::PostLoad)
-		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first.
-		.read<Focus>(flecs::Wildcard)
+		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first, and writes
+		// its yaw offset.
+		.write<Focus>(flecs::Wildcard)
 		.run([](flecs::iter& it) {
 			const auto world = it.world();
 			const auto& input = world.get<InputState>();
@@ -60,14 +70,23 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 				auto intents = it.field<shared::MoveIntent>(0);
 				auto angles = it.field<shared::ViewAngles>(1);
 				for (const auto i : it) {
-					// In Focus the keys go to the Keyboard, so the Avatar stands still.
-					intents[i].axes = it.entity(i).has<Focus>(flecs::Wildcard) ? glm::vec2{0.0F} : axes;
+					// In Focus the keys go to the Keyboard, so the Avatar stands still, and look turns only the camera:
+					// its yaw goes to the Focus pair's offset instead of ViewAngles.
+					Focus* focus = TryGetFocus(it.entity(i));
+					const bool inFocus = focus != nullptr;
+
+					intents[i].axes = inFocus ? glm::vec2{0.0F} : axes;
 					if (locked) {
-						angles[i].yaw -= input.mouse.relative.x * kLookSensitivity;
+						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
+						if (inFocus) {
+							focus->yawOffset += yawDelta;
+						} else {
+							angles[i].yaw += yawDelta;
+						}
 						angles[i].pitch -= input.mouse.relative.y * kLookSensitivity;
 						angles[i] = shared::ClampViewAngles(angles[i]);
 					}
-					WritePitchToCamera(it.entity(i), angles[i].pitch);
+					WriteLookToCamera(it.entity(i), angles[i].pitch, inFocus ? focus->yawOffset : 0.0F);
 				}
 			}
 		});

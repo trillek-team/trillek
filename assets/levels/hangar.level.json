@@ -235,6 +235,23 @@
 					"volume": 0.5
 				}
 			}
+		},
+		{
+			"name": "focus_hint",
+			"components": {
+				"focus_hint": {},
+				"ui_rect": {
+					"w": 320.0,
+					"h": 40.0
+				},
+				"ui_element": {
+					"visible": false
+				},
+				"label": {
+					"font_size": 28.0,
+					"outline": 2.0
+				}
+			}
 		}
 	]
 }

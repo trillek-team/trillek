@@ -5,6 +5,7 @@
 
 #include <flecs.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/constants.hpp>
 
 #include "client/avatar_input_module.hpp"
 #include "client/focus_module.hpp"
@@ -12,6 +13,7 @@
 #include "engine/input/input_components.hpp"
 #include "engine/platform/headless_platform.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/render/render_components.hpp"
 #include "engine/spatial/spatial_components.hpp"
 #include "engine/ui/ui_components.hpp"
 #include "shared/keyboard.hpp"
@@ -22,22 +24,26 @@ using engine::input::InputState;
 using engine::input::TypedText;
 using engine::spatial::Transform;
 using trillek::client::Focus;
+using trillek::client::FocusHint;
 using trillek::client::InteractionRange;
 using trillek::shared::Keyboard;
 using trillek::shared::KeyboardInput;
 using trillek::shared::Keystroke;
 using trillek::shared::MoveIntent;
+using trillek::shared::ViewAngles;
 namespace KeyCode = engine::input::KeyCode;
 
 namespace {
 
 // A headless Client world: the Shared Module and the Client's avatar input and Focus modules over the Framework's
 // HeadlessPlatform, with InputState and TypedText written directly each frame instead of polled. The Avatar stands at the
-// origin with the default 2 m Interaction Range.
+// origin, facing yaw 0, with the default 2 m Interaction Range and a Camera child, and the hint label waits hidden.
 struct FocusWorld {
 	engine::platform::HeadlessPlatform platform;
 	flecs::world world;
 	flecs::entity avatar;
+	flecs::entity camera;
+	flecs::entity hint;
 
 	FocusWorld() {
 		world.set<engine::platform::PlatformRef>({&platform});
@@ -53,6 +59,12 @@ struct FocusWorld {
 					 .set<trillek::shared::ViewAngles>({})
 					 .set<trillek::shared::MoveSpeeds>({})
 					 .set<InteractionRange>({});
+		camera = world.entity().child_of(avatar).set<Transform>({}).set<engine::render::Camera>({});
+		hint = world.entity()
+				   .add<FocusHint>()
+				   .set<engine::ui::UIRect>({{.w = 200.0F, .h = 40.0F}})
+				   .set<engine::ui::UIElement>({.visible = false})
+				   .set<engine::ui::Label>({});
 	}
 
 	flecs::entity MakeKeyboard(const glm::vec3 position) const {
@@ -83,8 +95,26 @@ struct FocusWorld {
 
 	void PressE() { Frame({KeyCode::E}, {}, "e"); }
 
+	// One frame of mouse motion with the cursor locked, `dx` pixels to the right.
+	void Look(const float dx) {
+		platform.SetCursorLocked(true);
+		world.get_mut<InputState>().mouse.relative = {.x = dx, .y = 0.0F};
+		Frame();
+		world.get_mut<InputState>().mouse.relative = {};
+	}
+
+	[[nodiscard]] float CameraYaw() const { return camera.get<Transform>().rotation.y; }
+	[[nodiscard]] float AvatarYaw() const { return avatar.get<ViewAngles>().yaw; }
+	[[nodiscard]] bool HintVisible() const { return hint.get<engine::ui::UIElement>().visible; }
+	[[nodiscard]] std::string HintText() const { return hint.get<engine::ui::Label>().text; }
+
 	[[nodiscard]] flecs::entity FocusTarget() const { return avatar.target<Focus>(); }
 };
+
+// 100 pixels of mouse motion to the left, at kLookSensitivity (0.0025 rad/px): a quarter radian to the left, which
+// is a positive yaw.
+constexpr float kMouse100PxLeft = -100.0F;
+constexpr float kQuarterTurnLeft = 0.25F;
 
 std::vector<Keystroke> Pending(const flecs::entity keyboard) {
 	return keyboard.get<KeyboardInput>().pending;
@@ -230,4 +260,119 @@ TEST(LeaveFocus, moving_out_of_range_ends_focus) {
 	w.Frame();
 
 	EXPECT_FALSE(w.FocusTarget());
+}
+
+TEST(LookInFocus, out_of_focus_mouse_motion_turns_the_avatar) {
+	FocusWorld w;
+	w.Look(kMouse100PxLeft);
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), kQuarterTurnLeft);
+	EXPECT_FLOAT_EQ(w.CameraYaw(), 0.0F);
+}
+
+TEST(LookInFocus, in_focus_mouse_motion_turns_only_the_camera) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Look(kMouse100PxLeft);
+
+	EXPECT_FLOAT_EQ(w.CameraYaw(), kQuarterTurnLeft);
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), 0.0F);
+	EXPECT_FLOAT_EQ(w.avatar.get<Transform>().rotation.y, 0.0F);
+}
+
+TEST(LookInFocus, leaving_with_esc_turns_the_avatar_to_where_the_camera_looked) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Look(kMouse100PxLeft);
+
+	w.Frame({KeyCode::Escape});
+
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), kQuarterTurnLeft);
+	EXPECT_FLOAT_EQ(w.CameraYaw(), 0.0F);
+}
+
+TEST(LookInFocus, the_keyboard_going_away_also_hands_the_camera_yaw_to_the_avatar) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Look(kMouse100PxLeft);
+
+	keyboard.destruct();
+	w.Frame();
+
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), kQuarterTurnLeft);
+	EXPECT_FLOAT_EQ(w.CameraYaw(), 0.0F);
+}
+
+TEST(LookInFocus, the_handed_over_yaw_wraps_like_any_view_angle) {
+	FocusWorld w;
+	w.avatar.set<ViewAngles>({.yaw = 3.0F});
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Look(kMouse100PxLeft);
+
+	w.Frame({KeyCode::Escape});
+
+	// 3.25 rad wraps into [-pi, pi).
+	EXPECT_NEAR(w.AvatarYaw(), 3.25F - 2.0F * glm::pi<float>(), 1e-5F);
+}
+
+TEST(Hint, reads_e_use_with_a_keyboard_in_range) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.Frame();
+	EXPECT_TRUE(w.HintVisible());
+	EXPECT_EQ(w.HintText(), "E: use");
+}
+
+TEST(Hint, reads_esc_leave_in_focus) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	EXPECT_TRUE(w.HintVisible());
+	EXPECT_EQ(w.HintText(), "Esc: leave");
+}
+
+TEST(Hint, is_hidden_out_of_range_and_again_after_leaving_range) {
+	FocusWorld w;
+	w.MakeKeyboard({2.5F, 0.0F, 0.0F});
+	w.Frame();
+	EXPECT_FALSE(w.HintVisible());
+
+	w.avatar.set<Transform>({.position = {1.0F, 0.0F, 0.0F}});
+	w.Frame();
+	w.Frame();
+	EXPECT_TRUE(w.HintVisible());
+
+	w.avatar.set<Transform>({.position = {-1.5F, 0.0F, 0.0F}});
+	w.Frame();
+	w.Frame();
+	EXPECT_FALSE(w.HintVisible());
+}
+
+TEST(Hint, sits_at_the_bottom_center_of_the_window) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.Frame();
+	const auto rect = w.hint.get<engine::ui::UIRect>().rect;
+	// HeadlessPlatform's canvas is 1280x720.
+	EXPECT_FLOAT_EQ(rect.x + rect.w / 2.0F, 640.0F);
+	EXPECT_GT(rect.y, 720.0F / 2.0F);
+	EXPECT_LE(rect.y + rect.h, 720.0F);
+}
+
+TEST(LookInFocus, leaving_range_also_hands_the_camera_yaw_to_the_avatar) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Look(kMouse100PxLeft);
+
+	w.avatar.set<Transform>({.position = {-1.5F, 0.0F, 0.0F}});
+	w.Frame();
+	w.Frame();
+
+	ASSERT_FALSE(w.FocusTarget());
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), kQuarterTurnLeft);
+	EXPECT_FLOAT_EQ(w.CameraYaw(), 0.0F);
 }
