@@ -1,23 +1,10 @@
 #include "netcode/conditioner_flags.hpp"
 
-#include <charconv>
 #include <format>
-#include <optional>
+
+#include "netcode/flag_number.hpp"
 
 namespace trillek::netcode {
-namespace {
-
-template <typename Number>
-std::optional<Number> ParseNumber(const std::string_view text, const Number lowest, const Number highest) {
-	Number value{};
-	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-	if (error != std::errc{} || end != text.data() + text.size() || !(value >= lowest && value <= highest)) {
-		return std::nullopt;
-	}
-	return value;
-}
-
-} // namespace
 
 std::expected<ConditionerSettings, std::string> ParseConditionerFlags(const std::span<const std::string_view> arguments) {
 	ConditionerSettings settings;

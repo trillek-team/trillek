@@ -23,6 +23,8 @@ codebase at `D:\src\tec`, which is reference only.
 Code is organized by feature (ADR 0006):
 
 - `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`, `netcode/`)
+- `src/netcode/server/`: the `Server` class, which owns a headless world with the hangar loaded. The Client steps one
+  beside its own world as its Integrated Server, and the Dedicated Server is one stepped alone
 - `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root
 - `src/<feature>/tests/` (or `server/tests/`, `client/tests/`): GTest, next to the code they cover
 - `apps/client/` and `apps/dedicated_server/`: the two thin executables
@@ -68,18 +70,21 @@ works through the `flecs_*` MCP tools (configured in `.mcp.json`) or `node tools
 confirm that a new scene or gameplay loop works at runtime, since a passing build doesn't catch crashes or broken
 interactions. Run the Debug build, because Flecs asserts only fire there.
 
-Each Game has its own port, so a Client and a Dedicated Server can run side by side. The ports also stay clear of the
-Framework's default, 27750, which its Sandbox serves on, so a Framework session can run at the same time:
+Each world has its own port, so a Client and a Dedicated Server can run side by side, and a Client's world and its
+Integrated Server's can be read separately. The ports also stay clear of the Framework's default, 27750, which its
+Sandbox serves on, so a Framework session can run at the same time:
 
-| Game             | Port  | MCP server     | CLI                                                 |
-|------------------|-------|----------------|-----------------------------------------------------|
-| Client           | 27760 | `flecs-client` | `node tools/flecs-api.js ...` (the default)         |
-| Dedicated Server | 27761 | `flecs-server` | `FLECS_REST_PORT=27761 node tools/flecs-api.js ...` |
+| World                           | Port  | MCP server         | CLI                                                 |
+|---------------------------------|-------|--------------------|-----------------------------------------------------|
+| Client                          | 27760 | `flecs-client`     | `node tools/flecs-api.js ...` (the default)         |
+| Dedicated Server                | 27761 | `flecs-server`     | `FLECS_REST_PORT=27761 node tools/flecs-api.js ...` |
+| Integrated Server (in a Client) | 27762 | `flecs-integrated` | `FLECS_REST_PORT=27762 node tools/flecs-api.js ...` |
 
-Each Game's `main` passes its port as the default to `InitializeRemoteAPI(world, port)`, and `FLECS_REST_PORT` on
-launch still overrides it, for example to run a second instance of either Game. If you override a port, give the tools
-the same `FLECS_REST_PORT`. After launching, `wait <Leaf>` with a component only that Game registers confirms the server
-on the port is the process you started.
+Each Game's `main` gives its port as the default for `InitializeRemoteAPI(world, port)`, and `FLECS_REST_PORT` on
+launch still overrides it, for example to run a second instance of either Game. The Integrated Server always serves
+two ports above its Client, wherever `FLECS_REST_PORT` put the Client, and ignores the variable itself. If you override
+a port, give the tools the same `FLECS_REST_PORT`. After launching, `wait <Leaf>` with a component only that world
+registers confirms the server on the port is the process you started.
 
 For launching and stopping a Game by PID, screenshots (`tools/screenshot.ps1`) and logs, see
 `docs/guides/debugging-toolbelt.md`.

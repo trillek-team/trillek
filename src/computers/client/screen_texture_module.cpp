@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include <spdlog/spdlog.h>
 
 #include "computers/screen.hpp"
 #include "engine/engine.hpp"
@@ -26,7 +25,8 @@ void SwapInScreenTexture(const flecs::entity screen, const ScreenOutput& output)
 	);
 	screen.set<ScreenTexture>({.handle = handle, .revision = output.revision});
 	if (handle < 0) {
-		spdlog::warn("[ScreenTexture] upload failed for {}; it keeps its placeholder", screen.path().c_str());
+		engine::ecs::WorldLog(screen.world())
+			.warn("[ScreenTexture] upload failed for {}; it keeps its placeholder", screen.path().c_str());
 		return;
 	}
 	screen.remove<AlbedoMap>();

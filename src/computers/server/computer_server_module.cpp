@@ -7,7 +7,6 @@
 #include <fstream>
 
 #include <dcpu16n/dcpu16n.hpp>
-#include <spdlog/spdlog.h>
 #include <tr3200/tr3200.hpp>
 #include <vcomputer.hpp>
 
@@ -98,7 +97,7 @@ void PlugInDevices(
 		.set_var("computer", computerEntity)
 		.each([&](const flecs::entity device, const DeviceSlot& slot, const DeviceRuntime& runtime) {
 			if (slot.slot >= computer::MAX_N_DEVICES) {
-				spdlog::error(
+				engine::ecs::WorldLog(world).error(
 					"[Computer] Device '{}' wants slot {} of '{}', which has slots 0 to {} — skipping it",
 					EntityPath(device),
 					slot.slot,
@@ -108,7 +107,7 @@ void PlugInDevices(
 				return;
 			}
 			if (occupant[slot.slot]) {
-				spdlog::error(
+				engine::ecs::WorldLog(world).error(
 					"[Computer] Device '{}' wants slot {} of '{}', which '{}' already has — skipping it",
 					EntityPath(device),
 					slot.slot,
@@ -126,7 +125,7 @@ void PlugInDevices(
 void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::entity e, const Computer& computer) {
 	auto rom = ReadRom(world, computer.rom);
 	if (!rom) {
-		spdlog::error("[Computer] '{}' failed to boot: {}", EntityPath(e), rom.error());
+		engine::ecs::WorldLog(world).error("[Computer] '{}' failed to boot: {}", EntityPath(e), rom.error());
 		e.set<ComputerFault>({rom.error()});
 		return;
 	}

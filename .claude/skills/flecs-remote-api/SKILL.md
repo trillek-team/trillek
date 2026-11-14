@@ -15,12 +15,13 @@ state without modifying code.
 
 ## Setup
 
-- **Port:** the Client serves on `27760` and the Server on `27761` (see `AGENTS.md`), and `FLECS_REST_PORT=<port>` on
-  a Game's launch overrides its port. Set the same `FLECS_REST_PORT` for `flecs-api.js` and `flecs-mcp.js`, so you can
-  run your instance beside the user's. After launch, `wait <Leaf>` confirms the server on that port is the game you
-  started.
+- **Port:** the Client serves on `27760`, the Dedicated Server on `27761` and a Client's Integrated Server on the
+  Client's port + 2, `27762` (see `AGENTS.md`), and `FLECS_REST_PORT=<port>` on a Game's launch overrides its port.
+  Set the same `FLECS_REST_PORT` for `flecs-api.js` and `flecs-mcp.js`, so you can run your instance beside the
+  user's. After launch, `wait <Leaf>` confirms the server on that port is the game you started.
 - **Explorer UI:** https://flecs.dev/explorer — it auto-connects to `localhost:27750`, the Framework's default port
-  (the Sandbox's), not a Trillek Game. Point it at `27760` for the Client or `27761` for the Server.
+  (the Sandbox's), not a Trillek Game. Point it at `27760` for the Client, `27761` for the Dedicated Server or
+  `27762` for a Client's Integrated Server.
 - **Script helper:** `tools/flecs-api.js` — Node.js wrapper (no dependencies) for querying and mutating the running
   game. Full usage is documented in the file header.
 - **MCP tools:** `tools/flecs-mcp.js` exposes the same capabilities as `flecs_*` MCP tools (`flecs_switch_scene`,
@@ -82,10 +83,11 @@ jump directly.
 
 - **Run the game from the Debug build.** Flecs asserts only fire there, so a Release run can look clean while a bad
   Flecs call goes unnoticed. Grep the log for `assert` and `fatal`.
-- **The Client and the Server use different ports.** The Client serves on `27760` and the Server on `27761`, and
-  only one process can hold a port. Use the `flecs-client` or `flecs-server` MCP tools to pick which Game you are
-  talking to. With the CLI, set `FLECS_REST_PORT=27761` for the Server. Overriding a Game's port with
-  `FLECS_REST_PORT` on launch means giving the tools the same value. See `AGENTS.md`.
+- **Each world has its own port.** The Client serves on `27760`, the Dedicated Server on `27761` and the Integrated
+  Server inside a running Client on `27762`, and only one process can hold a port. Use the `flecs-client`,
+  `flecs-server` or `flecs-integrated` MCP tools to pick which world you are talking to. With the CLI, set
+  `FLECS_REST_PORT=27761` for the Dedicated Server or `27762` for the Integrated Server. Overriding a Game's port
+  with `FLECS_REST_PORT` on launch means giving the tools the same value. See `AGENTS.md`.
 - **Scene entity IDs are runtime-assigned.** Always discover them on each game launch via `list-scenes`; never hardcode
   them.
 - **When MCP tools are available**, prefer `flecs_*` tools over shelling out to the CLI script.

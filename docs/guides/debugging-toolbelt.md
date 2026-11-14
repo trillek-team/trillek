@@ -18,11 +18,16 @@ The tools for checking a running Game, and when to use each. `AGENTS.md` points 
 
 The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
 
-- **After launching, `wait <Leaf>`** with a component only that Game registers: `wait HangarSceneTag` for the Client.
-  The Server registers no component of its own yet, so plain `wait` is all it supports. The leaf is a component, not
-  an entity such as `HangarSceneRoot`. If the timeout says no server answered, the Game didn't start; if it says the
-  server is up without the component, someone else's instance holds the port, so relaunch yours with a free
-  `FLECS_REST_PORT` and give the tools the same value.
+- **Three worlds, three ports.** The Client's world serves on 27760 and the Dedicated Server's on 27761. A running
+  Client also holds its Integrated Server's world, on the Client's port + 2 (27762), so
+  `FLECS_REST_PORT=27762 node tools/flecs-api.js ...` reads what the Server believes while 27760 shows what the Client
+  shows. A Client launched with `FLECS_REST_PORT=27763` has its Integrated Server on 27765.
+- **After launching, `wait <Leaf>`** with a component only that world registers: `wait ScreenTexture` for the Client.
+  A Server's world registers no component of its own yet (the Client's world still imports the Computers' Server
+  half), so use `wait ComputerRuntime` there and tell a Server's world from a Client's by `find ScreenTexture`
+  printing `[]`. The leaf is a component, not an entity such as `HangarSceneRoot`. If the timeout says no server
+  answered, the Game didn't start; if it says the server is up without the component, someone else's instance holds
+  the port, so relaunch yours with a free `FLECS_REST_PORT` and give the tools the same value.
 - **Run `flecs-api.js` from Bash.** PowerShell mangles the quotes in `set`'s JSON argument. Launch the Game with
   PowerShell's `Start-Process -PassThru` for its PID, then drive it from Bash.
 - **Query by full dot-path.** `find <Leaf>` prints it (`find Transform` gives `engine.spatial.SpatialModule.Transform`).
@@ -55,3 +60,11 @@ with one just past 0. Then `resume`.
 Each Game writes its log to the directory it was launched from: `trillek_client.log` and `trillek_server.log`. The
 file is flushed on every line, so it is readable while the Game runs. Flecs asserts and errors go there too, tagged
 `[Flecs]`; grep for `assert` and `fatal`. Raylib's own lines (`FILEIO`, `MODEL`) go to stdout only.
+
+Each line names the world that wrote it after the timestamp: `[client]` or `[server]`. A Client's log holds both,
+since its Integrated Server writes to the same file. Lines from code with no world in reach, which is most of the
+Framework's for now and all of Flecs', say `[default]`.
+
+A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Failed to load asset` for
+each model, texture and sound (a headless Platform loads none), `Unknown component` for the level keys only Client
+Modules register (`interaction_range`, `focus_hint`), and bob's unbound `AnimationPlayer`.

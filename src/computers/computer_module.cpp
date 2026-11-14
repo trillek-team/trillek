@@ -3,7 +3,6 @@
 #include <optional>
 
 #include <nlohmann/json.hpp>
-#include <spdlog/spdlog.h>
 
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
@@ -33,7 +32,7 @@ void RegisterLevelLoaders(const flecs::world& world) {
 		const auto cpuName = j.value("cpu", std::string{"tr3200"});
 		const auto cpu = ParseCpu(cpuName);
 		if (!cpu) {
-			spdlog::error(
+			engine::ecs::WorldLog(e.world()).error(
 				"[Computer] '{}' names an unknown cpu '{}' — skipping its computer",
 				e.name().c_str(),
 				cpuName
@@ -59,7 +58,7 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 	const flecs::entity parent = device.parent();
 	const flecs::entity target = parent ? parent.lookup(wired.name.c_str()) : world.lookup(wired.name.c_str());
 	if (!target) {
-		spdlog::error(
+		engine::ecs::WorldLog(world).error(
 			"[Computer] Device '{}' is wired to '{}', which isn't its sibling — it stays unplugged",
 			EntityPath(device),
 			wired.name
@@ -69,7 +68,7 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 	// Wired either way, so the pair shows in the Explorer; a target with no Computer never boots to plug it in.
 	device.add<WiredTo>(target);
 	if (!target.has<Computer>()) {
-		spdlog::error(
+		engine::ecs::WorldLog(world).error(
 			"[Computer] Device '{}' is wired to '{}', which has no Computer — it stays unplugged",
 			EntityPath(device),
 			EntityPath(target)
@@ -81,6 +80,9 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 
 ComputerModule::ComputerModule(flecs::world& world) {
 	world.import<engine::core::CoreModule>();
+	// The Computer code logs through WorldLog from systems and observers; a bare world (a test) has no EngineContext to
+	// register the singleton first.
+	world.component<engine::ecs::WorldLogger>();
 	world.module<ComputerModule>();
 
 	world.component<Cpu>().constant("tr3200", Cpu::tr3200).constant("dcpu16n", Cpu::dcpu16n);

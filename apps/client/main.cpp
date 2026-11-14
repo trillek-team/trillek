@@ -17,6 +17,7 @@
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/conditioner_flags.hpp"
+#include "netcode/server/server.hpp"
 
 namespace {
 
@@ -24,8 +25,11 @@ constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 constexpr const char* kWindowTitle = "Trillek";
 
-// Flecs Remote API port; the Server uses 27761 (see AGENTS.md).
+// Flecs Remote API port; the Dedicated Server uses 27761 (see AGENTS.md).
 constexpr int kRestPort = 27760;
+
+// The Integrated Server's world serves this many ports above the Client's, wherever FLECS_REST_PORT put the Client.
+constexpr int kIntegratedServerPortOffset = 2;
 
 // Frames per second. A separate lever from the Tick rate (FixedStepConfig): it changes how often the Client renders,
 // never how fast it simulates.
@@ -53,19 +57,33 @@ int main(int argc, char** argv) {
 	platform->SetFrameRate({.mode = engine::platform::FrameRateMode::Capped, .cap = kFrameRate});
 
 	const auto context = std::make_unique<engine::EngineContext>(std::move(platform));
+	engine::ecs::SetWorldLogger(*context->GetWorld(), "client");
 	engine::ecs::InitializeRemoteAPI(*context->GetWorld(), kRestPort);
 
 	const engine::App app(context.get());
-	// The Modules for both worlds, then the Server Module that runs the Computers (no Server exists yet, so the Client
-	// runs them itself), then the Client Modules.
+	// The Modules for both worlds, then the Server Module that runs the Computers (nothing replicates from the
+	// Integrated Server yet, so the Client still runs its own), then the Client Modules.
 	context->GetWorld()->import<trillek::movement::MovementModule>();
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
 	context->GetWorld()->import<trillek::computers::ComputerServerModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
 	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());
-	spdlog::info("Trillek client started");
+
+	// The Integrated Server: a second world in this process, stepped on this thread. Nothing connects the two worlds
+	// yet. Declared after the Client's context, so it is torn down first.
+	const int clientRestPort = context->GetWorld()->get<flecs::Rest>().port;
+	trillek::netcode::Server server(
+		context->GetPlatform()->AssetDirectory(),
+		trillek::netcode::RestApi{
+			.port = clientRestPort + kIntegratedServerPortOffset,
+			.portEnv = engine::ecs::RestPortEnv::Ignore,
+		}
+	);
+	engine::ecs::WorldLog(*context->GetWorld()).info("Trillek client started");
 
 	while (!context->GetPlatform()->ShouldClose()) {
+		// Each Frame steps the Server's world, then the Client's, with the same dt.
+		server.Step(context->GetPlatform()->DeltaTime());
 		app.Tick();
 		app.PostTick();
 		engine::profiling::MarkFrame();
