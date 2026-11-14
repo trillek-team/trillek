@@ -1,4 +1,4 @@
-// The encoding seam: every Replicated Component and every message survives a trip through it.
+// The encoding seam: every Replicated Component, every Command and every message survives a trip through it.
 
 #include <cstdint>
 #include <functional>
@@ -11,7 +11,9 @@
 #include <gtest/gtest.h>
 
 #include "engine/engine.hpp"
+#include "movement/input_command.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/server/server.hpp"
@@ -86,6 +88,79 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_and_view_angles) {
 			"trillek.movement.MovementModule.ViewAngles",
 		})
 	);
+}
+
+// A value for each Command that differs from its default in every field. An empty Command needs none. A Command that
+// joins the registry needs a sample here, which the sweep below insists on.
+const std::map<std::string, std::string>& CommandSamples() {
+	static const std::map<std::string, std::string> samples{
+		{"input", R"({"axes":{"x":-1, "y":0.5}, "yaw":-1.5708, "pitch":0.3})"},
+	};
+	return samples;
+}
+
+// The Server's world registers every Command, so its registry is the game's.
+TEST(Encoding, every_command_round_trips) {
+	Server server(TRILLEK_ASSET_DIR);
+	flecs::world& world = server.World();
+	const auto& commands = world.get<CommandRegistry>().byName;
+	ASSERT_FALSE(commands.empty());
+
+	for (const auto& [name, type] : commands) {
+		const flecs::entity holder = world.entity();
+		void* value = holder.ensure(type.type);
+		if (value == nullptr) {
+			EXPECT_FALSE(CommandSamples().contains(name)) << name << " is empty, so its sample is never used";
+			continue;
+		}
+		const auto sample = CommandSamples().find(name);
+		ASSERT_NE(sample, CommandSamples().end()) << name << " is a Command with no sample in this test";
+		ASSERT_TRUE(DecodeValue(world, type.type, value, sample->second).has_value()) << name;
+		const std::string encoded = EncodeValue(world, type.type, value);
+
+		const flecs::entity target = world.entity();
+		const auto decoded = DecodeValue(world, type.type, target.ensure(type.type), encoded);
+
+		ASSERT_TRUE(decoded.has_value()) << name << ": " << decoded.error();
+		EXPECT_EQ(EncodeValue(world, type.type, target.try_get(type.type)), encoded) << name;
+		EXPECT_NE(encoded, EncodeValue(world, type.type, world.entity().ensure(type.type)))
+			<< name << "'s sample is its default";
+	}
+}
+
+TEST(Encoding, the_command_registry_is_input_pause_and_resume) {
+	Server server(TRILLEK_ASSET_DIR);
+
+	std::map<std::string, CommandKind> kinds;
+	for (const auto& [name, type] : server.World().get<CommandRegistry>().byName) {
+		kinds[name] = type.kind;
+	}
+
+	EXPECT_EQ(
+		kinds,
+		(std::map<std::string, CommandKind>{
+			{"input", CommandKind::Input},
+			{"pause", CommandKind::Action},
+			{"resume", CommandKind::Action},
+		})
+	);
+}
+
+TEST(Encoding, a_stamped_input_command_decodes_to_what_was_sent) {
+	flecs::world world;
+	world.import<movement::MovementModule>();
+	const movement::InputCommand sent{.axes = {1.0F, -0.5F}, .yaw = 2.0F, .pitch = -0.75F};
+
+	const StampedCommand stamped = Stamp(world, 77, sent);
+	movement::InputCommand received;
+	const auto decoded = DecodeValue(world, world.component<movement::InputCommand>().id(), &received, stamped.value);
+
+	EXPECT_EQ(stamped.tick, 77U);
+	EXPECT_EQ(stamped.command, "input");
+	ASSERT_TRUE(decoded.has_value()) << decoded.error();
+	EXPECT_EQ(received.axes, sent.axes);
+	EXPECT_EQ(received.yaw, sent.yaw);
+	EXPECT_EQ(received.pitch, sent.pitch);
 }
 
 TEST(Encoding, a_decoded_component_holds_the_values_that_were_encoded) {
@@ -195,9 +270,42 @@ TEST(Encoding, the_replication_messages_round_trip) {
 		.id = {22},
 		.components = {{.component = "trillek.movement.MovementModule.ViewAngles", .value = "{\"pitch\":0,\"yaw\":1}"}},
 	};
-	const SnapshotUpdate update = RoundTrip(SnapshotUpdate{.serverTick = 42, .entities = {entity}});
+	const EntityState changed{
+		.id = {23},
+		.components = {},
+		.removed = {"trillek.movement.MovementModule.ViewAngles"},
+		.destroyed = false,
+	};
+	const EntityState destroyed{.id = {24}, .components = {}, .removed = {}, .destroyed = true};
+	const SnapshotUpdate update = RoundTrip(SnapshotUpdate{
+		.serverTick = 42,
+		.baselineTick = 40,
+		.part = 1,
+		.parts = 3,
+		.lastInputCommand = 1234,
+		.entities = {entity, changed, destroyed},
+	});
 	EXPECT_EQ(update.serverTick, 42U);
-	EXPECT_EQ(update.entities, std::vector{entity});
+	EXPECT_EQ(update.baselineTick, 40U);
+	EXPECT_EQ(update.part, 1U);
+	EXPECT_EQ(update.parts, 3U);
+	EXPECT_EQ(update.lastInputCommand, 1234U);
+	EXPECT_EQ(update.entities, (std::vector{entity, changed, destroyed}));
+
+	const SnapshotUpdate fullSync = RoundTrip(SnapshotUpdate{.serverTick = 2});
+	EXPECT_EQ(fullSync.baselineTick, std::nullopt);
+	EXPECT_EQ(fullSync.lastInputCommand, std::nullopt);
+}
+
+TEST(Encoding, the_command_messages_round_trip) {
+	const StampedCommand input{.tick = 9, .command = "input", .value = R"({"axes":{"x":1,"y":0},"pitch":0,"yaw":1})"};
+	const InputCommands commands = RoundTrip(InputCommands{.acknowledged = 64, .commands = {input, input}});
+	EXPECT_EQ(commands.acknowledged, 64U);
+	EXPECT_EQ(commands.commands, (std::vector{input, input}));
+	EXPECT_EQ(RoundTrip(InputCommands{}).acknowledged, std::nullopt);
+
+	const StampedCommand pause{.tick = 10, .command = "pause", .value = "{}"};
+	EXPECT_EQ(RoundTrip(ActionCommand{pause}).command, pause);
 }
 
 TEST(Encoding, bytes_that_are_not_a_message_are_an_error) {

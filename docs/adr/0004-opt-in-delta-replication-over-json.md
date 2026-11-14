@@ -75,6 +75,16 @@ received. The Server computes that Client's next Delta Update against the state 
 Replication needs no acknowledgement. The library does not tell the application that an unreliable message arrived,
 so the Client saying so is the only way the Server learns it.
 
+Two details make that sound (added with the first Commands slice):
+
+- **A split send is acknowledged only whole.** One send split across messages shares a Tick, so each message also
+  carries its part number and the count, and the Client acknowledges the Tick only once every part has arrived.
+  Otherwise the Server would compute against state the Client never fully had.
+- **Each Delta Update names its Baseline's Tick**, and the Client keeps its own ring of the states it rebuilt, applying
+  each Delta Update to the one it names. Applying it to whatever the Client holds instead would miss a value that
+  changed in a send the Server never learned arrived and then changed back. The Client then writes to its world only
+  what differs from what it holds.
+
 ## Full Syncs
 
 For Snapshot Replication, a Full Sync is a Delta Update against the Baseline a Client starts with. That Baseline is

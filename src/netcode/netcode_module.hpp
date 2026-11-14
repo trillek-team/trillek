@@ -35,8 +35,8 @@ struct ReplicatedComponent {
 	std::string name;
 };
 
-// Flecs module for both worlds: registers the components above and the byte-buffer type the encoding seam sends as
-// base64 (see encoding.hpp).
+// Flecs module for both worlds: registers the components above, the byte-buffer type the encoding seam sends as
+// base64 (see encoding.hpp), and the Command registry with the session's Pause and Resume (see commands.hpp).
 class NetcodeModule {
 public:
 	explicit NetcodeModule(flecs::world& world);

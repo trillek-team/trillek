@@ -2,7 +2,10 @@
 
 #include "computers/client/focus_module.hpp"
 #include "engine/engine.hpp"
+#include "movement/input_command.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/client/netcode_client_module.hpp"
+#include "netcode/client/prediction.hpp"
 
 namespace trillek::movement {
 
@@ -48,6 +51,7 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.module<AvatarInputModule>();
 	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in the Frame sample.
 	world.import<computers::FocusModule>();
+	world.import<netcode::NetcodeClientModule>();
 	world.component<OwnAvatar>();
 
 	// A run() rather than each(), so the cursor lock toggles once per Frame however many entities match. A FrameSample
@@ -93,6 +97,23 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 			}
 		})
 		.add<engine::ecs::FrameSample>();
+
+	// On the Tick, as it starts: what this Tick applies to the own Avatar becomes its Input Command, numbered by the
+	// Tick, so the Server applies the same on its own Tick. Only once the Avatar has taken the Server's state: before
+	// that it holds the prefab's view, which would turn the Server's Avatar away from its Spawn Point.
+	world.system<const MoveIntent, const ViewAngles>("RecordInputCommand")
+		.kind(flecs::OnLoad)
+		.with<OwnAvatar>()
+		.with<netcode::OwnAvatarStateTaken>()
+		.each([](const flecs::entity avatar, const MoveIntent& intent, const ViewAngles& angles) {
+			const flecs::world world = avatar.world();
+			netcode::QueueInputCommand(
+				world,
+				world.get<engine::fixed_step::FixedStepState>().tick,
+				InputCommand{.axes = intent.axes, .yaw = angles.yaw, .pitch = angles.pitch}
+			);
+		})
+		.add<engine::ecs::FixedStep>();
 }
 
 } // namespace trillek::movement

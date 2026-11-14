@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -62,21 +63,57 @@ struct ComponentState {
 	[[nodiscard]] bool operator==(const ComponentState&) const = default;
 };
 
-// The Replicated Components of one entity that a message carries, whole.
+// One entity's part of a Delta Update: the Replicated Components it gained or that changed, whole, and the names of
+// those it lost. A destroyed entity carries nothing else. An entity the Baseline doesn't hold is created by its first
+// one.
 struct EntityState {
 	NetworkId id;
 	std::vector<ComponentState> components;
+	std::vector<std::string> removed;
+	bool destroyed{false};
 
 	[[nodiscard]] bool operator==(const EntityState&) const = default;
 };
 
-// Snapshot Replication's message, on the unreliable lane: a Delta Update as of `serverTick`. One send may be split
-// across several of these with the same Tick, each small enough for the transport and each carrying whole entities.
+// Snapshot Replication's message, on the unreliable lane: a Delta Update as of `serverTick` against the state the
+// Client acknowledged at `baselineTick`, or a Full Sync when it names none. One send may be split across several of
+// these, `part` 0 to `parts` - 1, sharing the Tick and the header, each small enough for the transport and each
+// carrying whole entities. The Client acknowledges a Tick only once every part has arrived.
 struct SnapshotUpdate {
 	std::uint64_t serverTick{0};
+	std::optional<std::uint64_t> baselineTick;
+	std::uint32_t part{0};
+	std::uint32_t parts{1};
+	// For the recipient only: the number of the last Input Command the Server applied for its Player, if any.
+	std::optional<std::uint64_t> lastInputCommand;
 	std::vector<EntityState> entities;
 };
 
-using Message = std::variant<Hello, Welcome, Reject, LevelBindings, Spawn, SnapshotUpdate>;
+// One Command as the encoding seam encoded it, stamped with the Client Tick it belongs to. `command` is its name in
+// the Command registry (commands.hpp). A Command never names a Player: the Server knows whose it is from the
+// connection it arrived on.
+struct StampedCommand {
+	std::uint64_t tick{0};
+	std::string command;
+	std::string value;
+
+	[[nodiscard]] bool operator==(const StampedCommand&) const = default;
+};
+
+// The Client's unreliable message, once per Frame: every Input Command the Server hasn't yet said it applied, up to
+// CommandConfig::redundancy of the newest, and the acknowledgement, the Server Tick of the newest Snapshot send the
+// Client received whole.
+struct InputCommands {
+	std::optional<std::uint64_t> acknowledged;
+	std::vector<StampedCommand> commands;
+};
+
+// One Action Command, on the reliable lane, so it arrives exactly once and in order.
+struct ActionCommand {
+	StampedCommand command;
+};
+
+using Message =
+	std::variant<Hello, Welcome, Reject, LevelBindings, Spawn, SnapshotUpdate, InputCommands, ActionCommand>;
 
 } // namespace trillek::netcode

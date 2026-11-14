@@ -10,6 +10,8 @@
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "movement/movement_module.hpp"
+#include "movement/server/movement_server_module.hpp"
+#include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 
 namespace trillek::netcode {
@@ -37,8 +39,8 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	world.import<avatar::AvatarModule>();
 	world.import<computers::ComputerModule>();
 	world.import<computers::ComputerServerModule>();
-	world.component<ReplicationConfig>().member("sendIntervalTicks", &ReplicationConfig::sendIntervalTicks);
-	world.set<ReplicationConfig>({});
+	world.import<NetcodeServerModule>();
+	world.import<movement::MovementServerModule>();
 	if (const auto prefab = avatar::DefineAvatarPrefab(world); !prefab) {
 		engine::ecs::WorldLog(world).error("[Server] {}", prefab.error());
 	}
@@ -49,10 +51,6 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(world);
 	engine::ecs::WorldLog(world).info("[Server] Hangar loaded");
 
-	flecs::entity found;
-	world.query_builder().with(flecs::System).build().each([&](flecs::entity e) {
-		if (e.name().c_str() && std::string_view{e.name().c_str()} == "Render3DBegin") { found = e; }
-	});
 	// After every Module that marks a Replicated Component, and with the level as it loaded.
 	replication_ = std::make_unique<Replication>(world);
 	replication_->BindLevel();
@@ -67,6 +65,7 @@ void Server::Step(const float dt) {
 			Handle(*transport, event);
 		}
 	}
+	ApplyDueActions(World());
 	engine::fixed_step::RunFrame(*context_->GetWorld(), dt);
 	context_->GetDeferredTaskQueue().ProcessTasks();
 	SendReplication();
@@ -113,8 +112,52 @@ void Server::HandleMessage(const ConnectionId id, Connection& connection, const 
 		}
 		return;
 	}
-	// Nothing else is a Client's to send yet. Commands will land here, and are dropped before Welcome.
+	if (!connection.welcomed) {
+		return;
+	}
+	if (const auto* commands = std::get_if<InputCommands>(&message)) {
+		ReceiveCommands(connection, *commands);
+		return;
+	}
+	if (const auto* action = std::get_if<ActionCommand>(&message)) {
+		ReceiveAction(connection, *action);
+		return;
+	}
 	engine::ecs::WorldLog(World()).debug("[Server] Dropping a message the Server doesn't take from a Client");
+}
+
+void Server::ReceiveCommands(Connection& connection, const InputCommands& message) {
+	// The unreliable lane can reorder, so an older acknowledgement never replaces a newer one.
+	if (message.acknowledged && (!connection.acknowledged || *message.acknowledged > *connection.acknowledged)) {
+		connection.acknowledged = message.acknowledged;
+	}
+	PlayerCommands* commands = QueueOf(connection);
+	if (commands == nullptr) {
+		return;
+	}
+	for (const auto& command : message.commands) {
+		const CommandType* type = FindCommand(World(), command.command);
+		if (type == nullptr || type->kind != CommandKind::Input) {
+			engine::ecs::WorldLog(World()).warn("[Server] Dropping '{}': not an Input Command", command.command);
+			continue;
+		}
+		commands->queue.ReceiveInput(command);
+	}
+}
+
+void Server::ReceiveAction(const Connection& connection, const ActionCommand& message) {
+	PlayerCommands* commands = QueueOf(connection);
+	const CommandType* type = FindCommand(World(), message.command.command);
+	if (commands == nullptr || type == nullptr || type->kind != CommandKind::Action) {
+		engine::ecs::WorldLog(World()).warn("[Server] Dropping '{}': not an Action Command", message.command.command);
+		return;
+	}
+	commands->queue.ReceiveAction(message.command);
+}
+
+PlayerCommands* Server::QueueOf(const Connection& connection) const {
+	const flecs::entity avatar = replication_->Find(connection.avatar);
+	return avatar ? avatar.try_get_mut<PlayerCommands>() : nullptr;
 }
 
 void Server::Join(const ConnectionId id, Connection& connection, const Hello& hello) {
@@ -140,6 +183,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 	connection.username = hello.username.empty() ? GuestName() : hello.username;
 	connection.avatar = replication_->Spawn(*avatar, avatar::kAvatarPrefab);
 	connection.welcomed = true;
+	avatar->set<PlayerCommands>({CommandQueue(world.get<CommandConfig>().queueCapacity)});
 	engine::ecs::WorldLog(world).info(
 		"[Server] {} joined as Avatar {}",
 		connection.username,
@@ -213,20 +257,49 @@ void Server::SendReplication() {
 	const std::uint64_t interval = std::max<std::uint64_t>(world.get<ReplicationConfig>().sendIntervalTicks, 1);
 	nextSendTick_ = (tick / interval + 1) * interval;
 
-	// Every Client gets the same Full Sync until acknowledgements arrive, so it is built once for each message size.
-	std::map<std::size_t, std::vector<std::vector<std::byte>>> bySize;
-	for (const auto& [id, connection] : connections_) {
-		if (!connection.welcomed) {
-			continue;
+	// Encoded once, and each Client's Delta Update compares against it.
+	const auto current = std::make_shared<const EntityStates>(replication_->Capture());
+	for (auto& [id, connection] : connections_) {
+		if (connection.welcomed) {
+			SendSnapshot(id, connection, tick, current);
 		}
-		const std::size_t largest = connection.transport->LargestUnreliableMessage();
-		auto built = bySize.find(largest);
-		if (built == bySize.end()) {
-			built = bySize.emplace(largest, replication_->FullSync(tick, largest)).first;
-		}
-		for (const auto& message : built->second) {
-			connection.transport->Send(id, Lane::Unreliable, message);
-		}
+	}
+}
+
+void Server::SendSnapshot(
+	const ConnectionId id,
+	Connection& connection,
+	const std::uint64_t tick,
+	const std::shared_ptr<const EntityStates>& current
+) {
+	const auto& config = World().get<ReplicationConfig>();
+	const auto acknowledged =
+		connection.acknowledged ? connection.ring.find(*connection.acknowledged) : connection.ring.end();
+	const bool fullSyncDue = config.fullSyncIntervalTicks > 0
+		&& (!connection.lastFullSync || tick - *connection.lastFullSync >= config.fullSyncIntervalTicks);
+
+	// A Full Sync until the Client acknowledges a send the ring still holds.
+	SnapshotUpdate header{.serverTick = tick};
+	const EntityStates* baseline = &replication_->LevelBaseline();
+	if (acknowledged != connection.ring.end() && !fullSyncDue) {
+		header.baselineTick = acknowledged->first;
+		baseline = acknowledged->second.get();
+	}
+	else {
+		connection.lastFullSync = tick;
+	}
+	if (const PlayerCommands* commands = QueueOf(connection)) {
+		header.lastInputCommand = commands->queue.LastApplied();
+	}
+
+	const std::size_t largest = connection.transport->LargestUnreliableMessage();
+	for (const auto& message : replication_->Pack(header, ComputeDelta(*current, *baseline), largest)) {
+		connection.transport->Send(id, Lane::Unreliable, message);
+	}
+
+	connection.ring[tick] = current;
+	while (connection.ring.size() > std::max<std::uint32_t>(config.ringSize, 1)) {
+		connection.ring.erase(connection.ring.begin());
 	}
 }
 

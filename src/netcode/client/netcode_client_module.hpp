@@ -1,14 +1,20 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <map>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include <flecs.h>
 
+#include "netcode/commands.hpp"
 #include "netcode/messages.hpp"
 #include "netcode/netcode_module.hpp"
+#include "netcode/snapshot.hpp"
 
 namespace trillek::netcode {
 
@@ -25,17 +31,51 @@ struct ReplicatedEntities {
 	// This world's Replicated Components by their name on the wire. The wire never names anything else into being
 	// written.
 	std::unordered_map<std::string, flecs::id_t> components;
-	// The Server Tick of the newest Snapshot update applied. An older one arriving late is dropped.
-	std::uint64_t newestServerTick{0};
 };
 
-// Client Module: the apply side of Replication. Its ApplyReceivedReplication system runs first in every Tick and
-// applies what ReceivedReplication holds, in the order it arrived, so a Tick never sees half an update:
-// - LevelBindings give level entities, found by their path under the level's root, their Network Ids.
+// Client-local singleton: Snapshot Replication as the Client has received it. It rebuilds the Server's state from
+// each send, against the Baseline the send names, and keeps the recent ones so the next Delta Update finds its
+// Baseline. Reset per connection.
+struct SnapshotHistory {
+	// The level's state as this Client loaded it, which a Full Sync is a Delta Update against. Taken when the level's
+	// bindings arrive.
+	EntityStates levelBaseline;
+	// Parts of sends not yet whole, by Server Tick.
+	std::map<std::uint64_t, std::vector<SnapshotUpdate>> parts;
+	// Whole sends rebuilt, by Server Tick, the newest `capacity` kept.
+	std::map<std::uint64_t, EntityStates> received;
+	std::size_t capacity{32};
+	// What this world holds now, as written from the newest send: the state the next one is compared against to find
+	// what to write. An entity the Client couldn't place yet is left out, so it is written once it can be.
+	EntityStates applied;
+	// The acknowledgement: the Server Tick of the newest send received whole and applied. An older one arriving late
+	// is dropped.
+	std::optional<std::uint64_t> newestServerTick;
+	// From that send's header: the number of the last Input Command the Server applied for this Client's Player.
+	std::optional<std::uint64_t> lastInputCommand;
+};
+
+// Client-local singleton: Commands waiting to go to the Server. ServerConnection::Flush sends them once per Frame
+// after the Frame's Ticks. Reset per connection.
+struct OutgoingCommands {
+	// Input Commands the Server hasn't said it applied, oldest first. Each Frame's message carries the newest of them.
+	std::deque<StampedCommand> inputs;
+	// Action Commands not yet sent.
+	std::vector<StampedCommand> actions;
+};
+
+// Client Module: the apply side of Replication, and the outbox for Commands. Its ApplyReceivedReplication system runs
+// first in every Tick and applies what ReceivedReplication holds, in the order it arrived, so a Tick never sees half
+// an update:
+// - LevelBindings give level entities, found by their path under the level's root, their Network Ids, and their
+//   state as loaded becomes the Baseline for Full Syncs.
 // - A Spawn instantiates this world's prefab of that name as `<prefab>_<id>`. The one the Welcome named becomes the
 //   Client's own Avatar (avatar::MakeOwnAvatar).
-// - A Snapshot update writes each entity's Replicated Components, except the own Avatar's, which go to Prediction
-//   (prediction.hpp). State for a Network Id the Client can't place yet is skipped; the Server sends it again.
+// - A Snapshot message is held until every part of its send has arrived. The whole send is applied to the Baseline it
+//   names, which rebuilds the Server's state as of its Tick, and whatever differs from what the world holds is
+//   written: components set or removed, entities destroyed. The own Avatar's state goes to Prediction instead
+//   (prediction.hpp). State for a Network Id the Client can't place yet waits until it can. A send whose Baseline
+//   the Client no longer holds, or older than one applied, is dropped.
 // Nothing else in a Client's world writes a Replicated Component from the wire.
 class NetcodeClientModule {
 public:
@@ -44,6 +84,19 @@ public:
 
 // The Client's entity for `id`, or a null entity.
 [[nodiscard]] flecs::entity FindReplicated(const flecs::world& world, NetworkId id);
+
+// Queues the Input Command for Client Tick `tick`, for the next Flush to send.
+template<typename Command>
+void QueueInputCommand(const flecs::world& world, const std::uint64_t tick, const Command& command) {
+	world.get_mut<OutgoingCommands>().inputs.push_back(Stamp(world, tick, command));
+}
+
+// Queues an Action Command issued at Client Tick `tick` (the Tick counter as it was issued, so the Server applies it
+// before that Tick's Input Command), for the next Flush to send.
+template<typename Command>
+void QueueActionCommand(const flecs::world& world, const std::uint64_t tick, const Command& command) {
+	world.get_mut<OutgoingCommands>().actions.push_back(Stamp(world, tick, command));
+}
 
 // Writes the Replicated Components `state` carries onto `entity`. A component this world doesn't replicate, or a
 // value that doesn't decode, is skipped with a warning.

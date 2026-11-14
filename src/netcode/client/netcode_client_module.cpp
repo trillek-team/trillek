@@ -48,6 +48,16 @@ void Apply(flecs::world& world, const LevelBindings& message) {
 		entity.set<NetworkId>(id);
 		entities.byId[id.value] = entity.id();
 	}
+
+	// The level as this Client loaded it is what a Full Sync's level entities are compared against on the Server.
+	auto& history = world.get_mut<SnapshotHistory>();
+	const auto snapshotComponents = FindReplicatedComponents<Snapshot>(world);
+	for (const auto& [path, id] : message.bindings) {
+		if (const flecs::entity entity = FindReplicated(world, id)) {
+			history.levelBaseline[id] = CaptureEntity(world, entity, snapshotComponents);
+		}
+	}
+	history.applied = history.levelBaseline;
 }
 
 void Apply(flecs::world& world, const Spawn& spawn) {
@@ -73,31 +83,107 @@ void Apply(flecs::world& world, const Spawn& spawn) {
 	}
 }
 
-void Apply(flecs::world& world, const SnapshotUpdate& update) {
+const ComponentState* FindState(const std::vector<ComponentState>& components, const std::string& name) {
+	const auto found = std::ranges::find(components, name, &ComponentState::component);
+	return found == components.end() ? nullptr : &*found;
+}
+
+// Makes the world hold `state`, the Server's as of a whole send, writing only what differs from `applied`, and
+// returns what it now holds.
+EntityStates WriteSnapshot(flecs::world& world, const EntityStates& state, const EntityStates& applied) {
 	auto& entities = world.get_mut<ReplicatedEntities>();
-	// The unreliable lane can deliver out of order. Messages of one send share a Tick, so only older ones go.
-	if (update.serverTick < entities.newestServerTick) {
-		return;
-	}
-	entities.newestServerTick = update.serverTick;
-	for (const auto& state : update.entities) {
-		const flecs::entity entity = FindReplicated(world, state.id);
+	EntityStates written;
+	for (const auto& [id, components] : state) {
+		const flecs::entity entity = FindReplicated(world, id);
 		if (!entity) {
 			continue;
 		}
+		written[id] = components;
 		if (entity.has<movement::OwnAvatar>()) {
-			ReceiveOwnAvatarState(world, entity, state);
+			ReceiveOwnAvatarState(world, entity, {.id = id, .components = components, .removed = {}, .destroyed = false});
+			continue;
 		}
-		else {
-			WriteReplicatedState(world, entity, state);
+		const auto before = applied.find(id);
+		EntityState changed{.id = id, .components = {}, .removed = {}, .destroyed = false};
+		for (const auto& component : components) {
+			const ComponentState* old = before == applied.end() ? nullptr : FindState(before->second, component.component);
+			if (old == nullptr || old->value != component.value) {
+				changed.components.push_back(component);
+			}
+		}
+		WriteReplicatedState(world, entity, changed);
+		if (before == applied.end()) {
+			continue;
+		}
+		for (const auto& old : before->second) {
+			const auto component = entities.components.find(old.component);
+			if (FindState(components, old.component) == nullptr && component != entities.components.end()) {
+				entity.remove(component->second);
+			}
 		}
 	}
+	for (const auto& [id, components] : applied) {
+		if (state.contains(id)) {
+			continue;
+		}
+		if (const flecs::entity entity = FindReplicated(world, id)) {
+			entity.destruct();
+		}
+		entities.byId.erase(id.value);
+	}
+	return written;
+}
+
+void Apply(flecs::world& world, const SnapshotUpdate& update) {
+	auto& history = world.get_mut<SnapshotHistory>();
+	// The unreliable lane can deliver out of order: a send older than the newest applied is stale.
+	if (history.newestServerTick && update.serverTick <= *history.newestServerTick) {
+		return;
+	}
+	auto& parts = history.parts[update.serverTick];
+	if (std::ranges::none_of(parts, [&](const SnapshotUpdate& held) { return held.part == update.part; })) {
+		parts.push_back(update);
+	}
+	if (parts.size() < update.parts) {
+		return;
+	}
+
+	std::vector<EntityState> delta;
+	for (const auto& part : parts) {
+		delta.insert(delta.end(), part.entities.begin(), part.entities.end());
+	}
+	history.parts.erase(history.parts.begin(), history.parts.upper_bound(update.serverTick));
+	const EntityStates* baseline = &history.levelBaseline;
+	if (update.baselineTick) {
+		const auto found = history.received.find(*update.baselineTick);
+		if (found == history.received.end()) {
+			engine::ecs::WorldLog(world).debug(
+				"[Replication] Dropping the send of Server Tick {}: its Baseline, Tick {}, is gone",
+				update.serverTick,
+				*update.baselineTick
+			);
+			return;
+		}
+		baseline = &found->second;
+	}
+
+	EntityStates state = ApplyDelta(*baseline, delta);
+	history.applied = WriteSnapshot(world, state, history.applied);
+	history.received[update.serverTick] = std::move(state);
+	while (history.received.size() > history.capacity) {
+		history.received.erase(history.received.begin());
+	}
+	history.newestServerTick = update.serverTick;
+	history.lastInputCommand = update.lastInputCommand;
 }
 
 // The handshake's messages never reach the buffer.
 void Apply(flecs::world&, const Hello&) {}
 void Apply(flecs::world&, const Welcome&) {}
 void Apply(flecs::world&, const Reject&) {}
+// Nor do the Client's own.
+void Apply(flecs::world&, const InputCommands&) {}
+void Apply(flecs::world&, const ActionCommand&) {}
 
 } // namespace
 
@@ -112,8 +198,12 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 		.member("avatar", &Welcome::avatar)
 		.member("serverTick", &Welcome::serverTick);
 	world.component<OwnAvatarStateTaken>();
+	world.component<SnapshotHistory>();
+	world.component<OutgoingCommands>();
 	world.set<ReceivedReplication>({});
 	world.set<ReplicatedEntities>({});
+	world.set<SnapshotHistory>({});
+	world.set<OutgoingCommands>({});
 
 	// Immediate, with deferral suspended: a spawn must exist before the state behind it in the same batch is
 	// written, so each message is applied to the world as it is read.

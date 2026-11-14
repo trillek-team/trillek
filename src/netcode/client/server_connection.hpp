@@ -35,9 +35,11 @@ enum class JoinState : std::uint8_t {
 
 // A Client's connection to its Server, whichever kind: the Integrated Server through its pair, or one across a
 // network. It connects on the transport it is given, says Hello, and from then on hands the Client's world what the
-// Server sends. The world needs NetcodeClientModule imported and must outlive this. Destroying it leaves the Server.
+// Server sends, and sends the Server the world's Commands. The world needs NetcodeClientModule imported and must
+// outlive this. Destroying it leaves the Server.
 //
-// Single-threaded: call Poll() once per Frame, before the world's Frame runs, from the thread that owns the world.
+// Single-threaded: call Poll() once per Frame before the world's Frame runs, and Flush() once after it, from the
+// thread that owns the world.
 class ServerConnection {
 public:
 	ServerConnection(flecs::world& world, std::unique_ptr<Transport> transport, JoinRequest request);
@@ -48,8 +50,14 @@ public:
 
 	// Polls the transport. The handshake is answered at once: Welcome sets the world's Welcome singleton. Replication
 	// messages are only buffered, in the world's ReceivedReplication, for the next Tick to apply; anything arriving
-	// before Welcome is dropped.
+	// before Welcome is dropped. Offline, it also queues Pause when the world has paused (scene::Paused) since the last
+	// Poll and Resume when it has resumed, so the Integrated Server stops and starts with it.
 	void Poll();
+
+	// Sends what the Frame queued in OutgoingCommands, once joined. Action Commands go on the reliable lane. Then one
+	// unreliable message carries the newest CommandConfig::redundancy Input Commands the Server hasn't said it
+	// applied, and the acknowledgement.
+	void Flush();
 
 	[[nodiscard]] JoinState State() const { return state; }
 
@@ -61,6 +69,7 @@ public:
 
 private:
 	void Handle(const Message& message);
+	void QueuePauseChange();
 
 	flecs::world& world;
 	std::unique_ptr<Transport> transport;
@@ -68,6 +77,8 @@ private:
 	ConnectionId connection{};
 	JoinState state = JoinState::Joining;
 	std::string reason;
+	// Whether the last Pause or Resume sent was Pause.
+	bool pauseSent = false;
 };
 
 } // namespace trillek::netcode

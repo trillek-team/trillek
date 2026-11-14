@@ -11,13 +11,18 @@
 
 #include "netcode/messages.hpp"
 #include "netcode/netcode_module.hpp"
+#include "netcode/snapshot.hpp"
 
 namespace trillek::netcode {
 
-// Server-local singleton: how often the Server sends replicated state. Configuration.
+// Server-local singleton: how the Server sends replicated state. Configuration.
 struct ReplicationConfig {
 	// A Snapshot send goes out every this many Ticks: 2 is 30 Hz at the 60 Hz Tick.
 	std::uint32_t sendIntervalTicks{2};
+	// How many sent states the Server keeps per Client. An acknowledgement older than the ring gets a Full Sync.
+	std::uint32_t ringSize{32};
+	// A Full Sync goes to each Client at least every this many Ticks whatever it acknowledged. 0 is off.
+	std::uint32_t fullSyncIntervalTicks{0};
 };
 
 // The Server's send side of Replication: it hands out Network Ids and turns the world's Replicated Components into
@@ -52,19 +57,22 @@ public:
 	// The Spawn message for one spawned entity, for the Clients already playing when it appears.
 	[[nodiscard]] netcode::Spawn SpawnMessage(NetworkId id) const;
 
-	// Snapshot Replication's Full Sync as of `serverTick`: a Delta Update against the Baseline a Client starts with,
-	// which is empty for spawned entities and the level's Baseline for level entities. Encoded for the unreliable
-	// lane and split so no message is larger than `largestMessage` bytes, each carrying whole entities. An entity
-	// too large to fit a message alone is left out, with an error logged.
+	// Every replicated entity's Snapshot components as they stand, encoded once for every Client this send goes to.
+	[[nodiscard]] EntityStates Capture() const;
+
+	// The Baseline a Full Sync is computed against: empty for spawned entities and the level's state as it loaded
+	// for level entities, which a Client holds already because it loaded the same level.
+	[[nodiscard]] const EntityStates& LevelBaseline() const { return levelBaseline; }
+
+	// The Delta Update `delta` as Snapshot messages under `header`, encoded for the unreliable lane and split so no
+	// message is larger than `largestMessage` bytes, each carrying whole entities and numbered as parts of one send.
+	// There is always at least one, so a send with nothing to say is still acknowledged. An entity too large to fit
+	// a message alone is left out, with an error logged.
 	[[nodiscard]] std::vector<std::vector<std::byte>>
-	FullSync(std::uint64_t serverTick, std::size_t largestMessage) const;
+	Pack(const SnapshotUpdate& header, std::vector<EntityState> delta, std::size_t largestMessage) const;
 
 private:
-	// Each replicated entity's Snapshot components, encoded.
-	using EntityStates = std::map<NetworkId, std::vector<ComponentState>>;
-
 	[[nodiscard]] NetworkId NextId();
-	[[nodiscard]] EntityStates Capture() const;
 
 	flecs::world& world;
 	std::vector<ReplicatedComponent> snapshotComponents;

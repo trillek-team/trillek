@@ -35,8 +35,12 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   the world's root, `<id>` being its Network Id (`avatar_18`, with the Client's own camera at `avatar_18.camera`).
   To find them, query `trillek.avatar.AvatarModule.Avatar, trillek.netcode.NetcodeModule.NetworkId` on either port;
   on the Client, add `trillek.movement.AvatarInputModule.OwnAvatar` for the one its Player controls, and read the
-  `trillek.netcode.NetcodeClientModule.Welcome` singleton for the username and Avatar the Server gave it. Offline,
-  the Client moves its own Avatar locally, so the two worlds' copies part ways as soon as it walks.
+  `trillek.netcode.NetcodeClientModule.Welcome` singleton for the username and Avatar the Server gave it. The
+  Client moves its own Avatar locally and sends the same input to the Server as Input Commands, so the Server's copy
+  walks in step. Nothing corrects the Client's copy yet, so a `set` on its `Transform` moves only that world's, and
+  the two copies stay apart from then on.
+- **Pausing the Client pauses its Integrated Server too**: `pause` on 27760 sends `Pause`, and `resume` sends
+  `Resume`. Pausing 27762 directly pauses only the Server.
 - **`PlaceholderCamera`** at a world's root is a workaround for a Framework bug (see `levels/level.hpp`): a Server's
   world keeps it, and a Client's has it until its own Avatar arrives.
 - **`set` can report `applied: false` when the value did land.** Confirm with a `query` or `entity` read.

@@ -37,20 +37,8 @@ flecs::entity LevelRoot(const flecs::world& world) {
 	return root;
 }
 
-// The components of `current` that `baseline` doesn't hold with the same bytes.
-std::vector<ComponentState>
-ChangedComponents(const std::vector<ComponentState>& current, const std::vector<ComponentState>* baseline) {
-	if (baseline == nullptr) {
-		return current;
-	}
-	std::vector<ComponentState> changed;
-	for (const auto& state : current) {
-		if (std::ranges::find(*baseline, state) == baseline->end()) {
-			changed.push_back(state);
-		}
-	}
-	return changed;
-}
+// Part numbers as wide as any send will have, so a message packed with them only shrinks when the real ones go in.
+constexpr std::uint32_t kWidestPartNumber = 9999;
 
 } // namespace
 
@@ -107,65 +95,61 @@ std::vector<Message> Replication::Introduction() const {
 
 netcode::Spawn Replication::SpawnMessage(const NetworkId id) const { return {.id = id, .prefab = spawned.at(id)}; }
 
-std::vector<std::vector<std::byte>>
-Replication::FullSync(const std::uint64_t serverTick, const std::size_t largestMessage) const {
-	std::vector<std::vector<std::byte>> messages;
-	SnapshotUpdate update{.serverTick = serverTick, .entities = {}};
-	std::vector<std::byte> encoded;
+std::vector<std::vector<std::byte>> Replication::Pack(
+	const SnapshotUpdate& header, std::vector<EntityState> delta, const std::size_t largestMessage
+) const {
+	std::vector<SnapshotUpdate> parts;
+	SnapshotUpdate update = header;
+	update.part = kWidestPartNumber;
+	update.parts = kWidestPartNumber;
+	update.entities.clear();
 	const auto flush = [&] {
-		if (!update.entities.empty()) {
-			messages.push_back(std::move(encoded));
-			update.entities.clear();
-		}
+		parts.push_back(update);
+		update.entities.clear();
 	};
 
-	for (const auto& [id, components] : Capture()) {
-		const auto baseline = levelBaseline.find(id);
-		auto changed = ChangedComponents(components, baseline == levelBaseline.end() ? nullptr : &baseline->second);
-		if (changed.empty()) {
-			continue;
-		}
+	for (auto& entity : delta) {
 		// Whole entities, packed greedily: when this one doesn't fit, the message so far goes and it starts the next.
-		update.entities.push_back({.id = id, .components = std::move(changed)});
-		auto grown = EncodeMessage(update);
-		if (grown.size() > largestMessage && update.entities.size() > 1) {
-			EntityState entity = std::move(update.entities.back());
+		update.entities.push_back(std::move(entity));
+		std::size_t size = EncodeMessage(update).size();
+		if (size > largestMessage && update.entities.size() > 1) {
+			EntityState last = std::move(update.entities.back());
 			update.entities.pop_back();
 			flush();
-			update.entities.push_back(std::move(entity));
-			grown = EncodeMessage(update);
+			update.entities.push_back(std::move(last));
+			size = EncodeMessage(update).size();
 		}
-		if (grown.size() > largestMessage) {
+		if (size > largestMessage) {
 			engine::ecs::WorldLog(world).error(
 				"[Replication] Entity {} needs {} bytes, more than the transport's largest unreliable message ({}); "
 				"its state isn't sent",
-				id.value,
-				grown.size(),
+				update.entities.back().id.value,
+				size,
 				largestMessage
 			);
 			update.entities.pop_back();
-			continue;
 		}
-		encoded = std::move(grown);
 	}
-	flush();
+	if (!update.entities.empty() || parts.empty()) {
+		flush();
+	}
+
+	std::vector<std::vector<std::byte>> messages;
+	for (std::size_t i = 0; i < parts.size(); ++i) {
+		parts[i].part = static_cast<std::uint32_t>(i);
+		parts[i].parts = static_cast<std::uint32_t>(parts.size());
+		messages.push_back(EncodeMessage(parts[i]));
+	}
 	return messages;
 }
 
 NetworkId Replication::NextId() { return {++lastId}; }
 
-Replication::EntityStates Replication::Capture() const {
+EntityStates Replication::Capture() const {
 	EntityStates states;
 	replicated.each([&](const flecs::entity entity, const NetworkId& id) {
-		std::vector<ComponentState> components;
-		for (const auto& [component, name] : snapshotComponents) {
-			if (const void* value = entity.try_get(component)) {
-				components.push_back({.component = name, .value = EncodeValue(world, component, value)});
-			}
-		}
-		if (!components.empty()) {
-			states.emplace(id, std::move(components));
-		}
+		// Held even with none, so an entity leaves the state only when it is destroyed.
+		states.emplace(id, CaptureEntity(world, entity, snapshotComponents));
 	});
 	return states;
 }

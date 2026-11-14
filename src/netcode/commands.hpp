@@ -1,0 +1,127 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <map>
+#include <string>
+#include <string_view>
+#include <type_traits>
+
+#include <flecs.h>
+
+#include "netcode/encoding.hpp"
+#include "netcode/messages.hpp"
+
+// The Command registry: the one list of what a Client may ask of the Server. Each Command type is a plain reflected
+// struct, declared with its feature and registered by name in that feature's Module for both worlds; the Server
+// gives it a handler in a Server Module. Commands travel through the encoding seam, stamped with the Client Tick
+// they belong to.
+namespace trillek::netcode {
+
+// How a Command travels and when the Server applies it.
+enum class CommandKind : std::uint8_t {
+	// One per Client Tick, sent redundantly on the unreliable lane. The Server's queue applies one per Tick.
+	Input,
+	// A discrete event, exactly once and in order on the reliable lane. The Server applies it just before the Input
+	// Command with the same number, or at the start of the next Tick if that one is already applied.
+	Action,
+};
+
+// Configuration both worlds read.
+struct CommandConfig {
+	// How many of the newest unacknowledged Input Commands each Frame's message carries.
+	std::uint32_t redundancy{4};
+	// How many Input Commands the Server's queue holds for a Player before it drops the oldest.
+	std::uint32_t queueCapacity{4};
+};
+
+// What the Server does with a Command for the Player whose Avatar is `avatar`. The value is undecoded until the
+// handler is set, so an error means it didn't decode.
+using CommandHandler = std::function<std::expected<void, std::string>(flecs::entity avatar, const std::string& value)>;
+
+struct CommandType {
+	flecs::id_t type{0};
+	CommandKind kind{CommandKind::Action};
+	// Empty in a Client's world, and in a Server's until a Server Module handles it.
+	CommandHandler handler;
+};
+
+// World singleton, set by NetcodeModule: every registered Command type by its name on the wire.
+struct CommandRegistry {
+	std::map<std::string, CommandType, std::less<>> byName;
+};
+
+// The Command type `name` names, or null.
+[[nodiscard]] const CommandType* FindCommand(const flecs::world& world, std::string_view name);
+
+// Applies `command` for the Player whose Avatar is `avatar`. An error for a Command that isn't registered, has no
+// handler or doesn't decode; the caller logs it and goes on.
+std::expected<void, std::string> DispatchCommand(flecs::entity avatar, const StampedCommand& command);
+
+// Registers `Command`, already reflected unless it is an empty struct, as the Command named `name`. Call it in a
+// Module constructor for both worlds, after importing NetcodeModule.
+template<typename Command>
+void RegisterCommand(flecs::world& world, std::string name, const CommandKind kind) {
+	world.get_mut<CommandRegistry>().byName[std::move(name)] = {
+		.type = world.component<Command>().id(),
+		.kind = kind,
+		.handler = {},
+	};
+}
+
+// The name `Command` is registered under. It must be registered.
+template<typename Command>
+[[nodiscard]] const std::string& CommandName(const flecs::world& world) {
+	const flecs::id_t type = world.component<Command>().id();
+	for (const auto& [name, entry] : world.get<CommandRegistry>().byName) {
+		if (entry.type == type) {
+			return name;
+		}
+	}
+	static const std::string none;
+	return none;
+}
+
+// Gives the registered `Command` its handler. Call it in a Server Module constructor.
+template<typename Command>
+void HandleCommand(flecs::world& world, std::function<void(flecs::entity avatar, const Command&)> handler) {
+	auto& registry = world.get_mut<CommandRegistry>();
+	const auto entry = registry.byName.find(CommandName<Command>(world));
+	if (entry == registry.byName.end()) {
+		return;
+	}
+	const flecs::id_t type = entry->second.type;
+	entry->second.handler = [type, handler = std::move(handler)](
+		const flecs::entity avatar, const std::string& value
+	) -> std::expected<void, std::string> {
+		Command command{};
+		if constexpr (std::is_empty_v<Command>) {
+			// An empty Command has nothing to decode.
+			static_cast<void>(type);
+			static_cast<void>(value);
+		}
+		else if (auto decoded = DecodeValue(avatar.world(), type, &command, value); !decoded) {
+			return decoded;
+		}
+		handler(avatar, command);
+		return {};
+	};
+}
+
+// `command` stamped with Client Tick `tick`, encoded for the wire.
+template<typename Command>
+[[nodiscard]] StampedCommand Stamp(const flecs::world& world, const std::uint64_t tick, const Command& command) {
+	std::string value = "{}";
+	if constexpr (!std::is_empty_v<Command>) {
+		value = EncodeValue(world, world.component<Command>().id(), &command);
+	}
+	return {.tick = tick, .command = CommandName<Command>(world), .value = std::move(value)};
+}
+
+// The session's Action Commands. Offline, the Client sends Pause as it stops its own fixed step and Resume as it
+// restarts it, and the Server pauses and resumes its own world with it.
+struct Pause {};
+struct Resume {};
+
+} // namespace trillek::netcode

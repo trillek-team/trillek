@@ -12,6 +12,7 @@
 #include "avatar/server/avatar_spawner.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "netcode/messages.hpp"
+#include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/replication.hpp"
 #include "netcode/transport.hpp"
 
@@ -35,8 +36,12 @@ struct RestApi {
 //
 // A Client joins by connecting on one of the transports and saying Hello. The Server answers Welcome, having spawned
 // the Player's Avatar at a Spawn Point, or Reject, and closes the connection. A welcomed Client is sent the level's
-// bindings and every spawn on the reliable lane, then Snapshot Replication's Full Sync on the unreliable lane every
-// ReplicationConfig::sendIntervalTicks Ticks.
+// bindings and every spawn on the reliable lane, then Snapshot Replication on the unreliable lane every
+// ReplicationConfig::sendIntervalTicks Ticks: a Delta Update against the state it last acknowledged, or a Full Sync
+// until it has acknowledged one, or once what it acknowledged has left its ring.
+//
+// From then on the Client's Commands go into its Player's queue (PlayerCommands on the Avatar), which applies them
+// on the Tick; each Snapshot message tells the Client the last Input Command applied.
 //
 // Single-threaded: construct it, step it and destroy it on one thread.
 class Server {
@@ -50,8 +55,9 @@ public:
 	Server(const Server&) = delete;
 	Server& operator=(const Server&) = delete;
 
-	// Runs one Frame of the Server, `dt` seconds after the last: polls every transport and answers what arrived, runs
-	// the world's fixed step, which runs the Ticks that `dt` owes, then sends replicated state if a send is due.
+	// Runs one Frame of the Server, `dt` seconds after the last: polls every transport and answers what arrived,
+	// applies the Action Commands due, runs the world's fixed step, which runs the Ticks that `dt` owes, then sends
+	// replicated state if a send is due.
 	void Step(float dt);
 
 	// Hands the Server one end of a transport to poll, such as the listening end of the Integrated Server's pair.
@@ -71,6 +77,11 @@ private:
 		bool welcomed{false};
 		std::string username;
 		NetworkId avatar;
+		// The Server Tick of the newest Snapshot send the Client says it received whole.
+		std::optional<std::uint64_t> acknowledged;
+		// What each recent send told the Client the state was, by Server Tick: the Baselines a Delta Update can use.
+		std::map<std::uint64_t, std::shared_ptr<const EntityStates>> ring;
+		std::optional<std::uint64_t> lastFullSync;
 	};
 
 	void Handle(Transport& transport, const TransportEvent& event);
@@ -78,9 +89,15 @@ private:
 	void Join(ConnectionId id, Connection& connection, const Hello& hello);
 	void Refuse(ConnectionId id, Connection& connection, const std::string& reason);
 	void Leave(ConnectionId id);
+	void ReceiveCommands(Connection& connection, const InputCommands& message);
+	void ReceiveAction(const Connection& connection, const ActionCommand& message);
+	[[nodiscard]] PlayerCommands* QueueOf(const Connection& connection) const;
 	// "Player N", N the lowest number from 1 that no connected Player holds.
 	[[nodiscard]] std::string GuestName() const;
 	void SendReplication();
+	void SendSnapshot(
+		ConnectionId id, Connection& connection, std::uint64_t tick, const std::shared_ptr<const EntityStates>& current
+	);
 
 	// Declared first so it is destroyed last: the transports go before the world they deliver into.
 	std::unique_ptr<engine::EngineContext> context_;

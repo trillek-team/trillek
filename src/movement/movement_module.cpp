@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/engine.hpp"
+#include "movement/input_command.hpp"
+#include "netcode/commands.hpp"
 #include "netcode/netcode_module.hpp"
 
 namespace trillek::movement {
@@ -81,6 +83,12 @@ MovementModule::MovementModule(flecs::world& world) {
 	// entity's only travels if it moves away from where the level put it.
 	netcode::MarkReplicated<engine::spatial::Transform, netcode::Snapshot>(world);
 	netcode::MarkReplicated<ViewAngles, netcode::Snapshot>(world);
+
+	world.component<InputCommand>()
+		.member("axes", &InputCommand::axes)
+		.member("yaw", &InputCommand::yaw)
+		.member("pitch", &InputCommand::pitch);
+	netcode::RegisterCommand<InputCommand>(world, "input", netcode::CommandKind::Input);
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
 	RegisterLevelLoaders(world);

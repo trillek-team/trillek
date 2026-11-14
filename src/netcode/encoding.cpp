@@ -20,21 +20,65 @@ int Base64Value(const char character) {
 	return index == std::string_view::npos ? -1 : static_cast<int>(index);
 }
 
-// A component value sits in a message as JSON, not as a string of JSON, so a message reads as one document.
+// A component value sits in a message as JSON, not as a string of JSON, so a message reads as one document. Only
+// what an entity's part of a Delta Update says is written: a destroy, removals and components when it has them.
 json ToJson(const EntityState& entity) {
+	json document{{"id", entity.id.value}};
+	if (entity.destroyed) {
+		document["destroyed"] = true;
+		return document;
+	}
 	json components = json::object();
 	for (const auto& [component, value] : entity.components) {
 		components[component] = json::parse(value);
 	}
-	return {{"id", entity.id.value}, {"components", std::move(components)}};
+	document["components"] = std::move(components);
+	if (!entity.removed.empty()) {
+		document["removed"] = entity.removed;
+	}
+	return document;
 }
 
 EntityState EntityFromJson(const json& document) {
-	EntityState entity{.id = {document.at("id").get<std::uint32_t>()}, .components = {}};
+	EntityState entity{
+		.id = {document.at("id").get<std::uint32_t>()},
+		.components = {},
+		.removed = {},
+		.destroyed = document.value("destroyed", false),
+	};
+	if (entity.destroyed) {
+		return entity;
+	}
 	for (const auto& [component, value] : document.at("components").items()) {
 		entity.components.push_back({.component = component, .value = value.dump()});
 	}
+	if (const auto removed = document.find("removed"); removed != document.end()) {
+		entity.removed = removed->get<std::vector<std::string>>();
+	}
 	return entity;
+}
+
+// An absent optional travels as null.
+json ToJson(const std::optional<std::uint64_t>& number) { return number ? json(*number) : json(nullptr); }
+
+std::optional<std::uint64_t> OptionalFromJson(const json& document, const char* key) {
+	const json& value = document.at(key);
+	if (value.is_null()) {
+		return std::nullopt;
+	}
+	return value.get<std::uint64_t>();
+}
+
+json ToJson(const StampedCommand& command) {
+	return {{"tick", command.tick}, {"command", command.command}, {"value", json::parse(command.value)}};
+}
+
+StampedCommand CommandFromJson(const json& document) {
+	return {
+		.tick = document.at("tick").get<std::uint64_t>(),
+		.command = document.at("command").get<std::string>(),
+		.value = document.at("value").dump(),
+	};
 }
 
 json ToJson(const Hello& hello) {
@@ -67,8 +111,26 @@ json ToJson(const SnapshotUpdate& snapshot) {
 	for (const auto& entity : snapshot.entities) {
 		entities.push_back(ToJson(entity));
 	}
-	return {{"type", "snapshot"}, {"server_tick", snapshot.serverTick}, {"entities", std::move(entities)}};
+	return {
+		{"type", "snapshot"},
+		{"server_tick", snapshot.serverTick},
+		{"baseline_tick", ToJson(snapshot.baselineTick)},
+		{"part", snapshot.part},
+		{"parts", snapshot.parts},
+		{"last_input_command", ToJson(snapshot.lastInputCommand)},
+		{"entities", std::move(entities)},
+	};
 }
+
+json ToJson(const InputCommands& message) {
+	json commands = json::array();
+	for (const auto& command : message.commands) {
+		commands.push_back(ToJson(command));
+	}
+	return {{"type", "input"}, {"acknowledged", ToJson(message.acknowledged)}, {"commands", std::move(commands)}};
+}
+
+json ToJson(const ActionCommand& message) { return {{"type", "action"}, {"command", ToJson(message.command)}}; }
 
 Message MessageFromJson(const json& document) {
 	const auto type = document.at("type").get<std::string>();
@@ -104,11 +166,28 @@ Message MessageFromJson(const json& document) {
 		};
 	}
 	if (type == "snapshot") {
-		SnapshotUpdate snapshot{.serverTick = document.at("server_tick").get<std::uint64_t>(), .entities = {}};
+		SnapshotUpdate snapshot{
+			.serverTick = document.at("server_tick").get<std::uint64_t>(),
+			.baselineTick = OptionalFromJson(document, "baseline_tick"),
+			.part = document.at("part").get<std::uint32_t>(),
+			.parts = document.at("parts").get<std::uint32_t>(),
+			.lastInputCommand = OptionalFromJson(document, "last_input_command"),
+			.entities = {},
+		};
 		for (const auto& entity : document.at("entities")) {
 			snapshot.entities.push_back(EntityFromJson(entity));
 		}
 		return snapshot;
+	}
+	if (type == "input") {
+		InputCommands message{.acknowledged = OptionalFromJson(document, "acknowledged"), .commands = {}};
+		for (const auto& command : document.at("commands")) {
+			message.commands.push_back(CommandFromJson(command));
+		}
+		return message;
+	}
+	if (type == "action") {
+		return ActionCommand{CommandFromJson(document.at("command"))};
 	}
 	throw std::runtime_error(std::format("unknown message type '{}'", type));
 }

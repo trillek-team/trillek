@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 
 namespace trillek::netcode {
@@ -15,6 +16,15 @@ NetcodeModule::NetcodeModule(flecs::world& world) {
 	world.component<Snapshot>();
 	world.component<Stream>();
 	RegisterByteBuffer(world);
+
+	world.component<CommandConfig>()
+		.member("redundancy", &CommandConfig::redundancy)
+		.member("queueCapacity", &CommandConfig::queueCapacity);
+	world.set<CommandConfig>({});
+	world.component<CommandRegistry>();
+	world.set<CommandRegistry>({});
+	RegisterCommand<Pause>(world, "pause", CommandKind::Action);
+	RegisterCommand<Resume>(world, "resume", CommandKind::Action);
 }
 
 std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, const flecs::id_t mode) {

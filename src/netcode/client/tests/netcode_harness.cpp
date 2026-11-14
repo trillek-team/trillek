@@ -9,6 +9,7 @@
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "netcode/encoding.hpp"
 
 namespace trillek::netcode {
 
@@ -16,16 +17,20 @@ namespace {
 
 constexpr float kFrameSeconds = 1.0F / 60.0F;
 
-// Passes everything through, noting the largest unreliable message that arrives.
-class SizeRecorder final : public Transport {
+// Passes everything through, noting what the Server's unreliable messages say, and drops what the Client sends on
+// the unreliable lane while the harness asks.
+class Recorder final : public Transport {
 public:
-	SizeRecorder(std::unique_ptr<Transport> inner, std::shared_ptr<std::size_t> largest) :
-			inner(std::move(inner)), largest(std::move(largest)) {}
+	Recorder(std::unique_ptr<Transport> inner, std::shared_ptr<HarnessClient::Record> record) :
+			inner(std::move(inner)), record(std::move(record)) {}
 
 	std::expected<ConnectionId, std::string> Connect(const std::string_view address) override {
 		return inner->Connect(address);
 	}
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
+		if (lane == Lane::Unreliable && record->blockUnreliableSends) {
+			return;
+		}
 		inner->Send(connection, lane, payload);
 	}
 	void Disconnect(const ConnectionId connection, const std::string_view reason) override {
@@ -36,8 +41,13 @@ public:
 		auto events = inner->Poll();
 		for (const auto& event : events) {
 			const auto* received = std::get_if<Received>(&event);
-			if (received != nullptr && received->lane == Lane::Unreliable) {
-				*largest = std::max(*largest, received->payload.size());
+			if (received == nullptr || received->lane != Lane::Unreliable) {
+				continue;
+			}
+			record->largestUnreliable = std::max(record->largestUnreliable, received->payload.size());
+			const auto message = DecodeMessage(received->payload);
+			if (const auto* update = message ? std::get_if<SnapshotUpdate>(&*message) : nullptr) {
+				record->snapshots.push_back({.serverTick = update->serverTick, .fullSync = !update->baselineTick});
 			}
 		}
 		return events;
@@ -45,7 +55,7 @@ public:
 
 private:
 	std::unique_ptr<Transport> inner;
-	std::shared_ptr<std::size_t> largest;
+	std::shared_ptr<HarnessClient::Record> record;
 };
 
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers.
@@ -89,7 +99,7 @@ HarnessClient& NetcodeHarness::AddClient(HarnessClientOptions options) {
 	);
 	client->connection = std::make_unique<ServerConnection>(
 		client->World(),
-		std::make_unique<SizeRecorder>(std::move(conditioned), client->largestUnreliableReceived),
+		std::make_unique<Recorder>(std::move(conditioned), client->record),
 		std::move(options.join)
 	);
 	clients.push_back(std::move(client));
@@ -104,6 +114,7 @@ void NetcodeHarness::Step(const int frames) {
 			client->connection->Poll();
 			engine::fixed_step::RunFrame(client->World(), kFrameSeconds);
 			client->context->GetDeferredTaskQueue().ProcessTasks();
+			client->connection->Flush();
 		}
 	}
 }

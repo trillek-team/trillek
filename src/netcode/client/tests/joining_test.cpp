@@ -160,11 +160,12 @@ TEST_F(Joining, another_players_avatar_follows_the_servers_state) {
 	StepUntilAnswered(second);
 	const NetworkId secondId = second.World().get<Welcome>().avatar;
 
+	// Where it stands is the Server's to say; where it looks comes from its Player's Input Commands.
 	const glm::vec3 moved{-6.0F, 0.0F, 2.0F};
 	const flecs::entity served = AvatarNamed(TheServer().World(), secondId);
 	ASSERT_TRUE(served);
 	served.set<Transform>({.position = moved});
-	served.set<ViewAngles>({.yaw = 0.5F, .pitch = -0.25F});
+	second.Connection().OwnAvatar().set<ViewAngles>({.yaw = 0.5F, .pitch = -0.25F});
 	Step(10);
 
 	const flecs::entity seen = AvatarNamed(first.World(), secondId);

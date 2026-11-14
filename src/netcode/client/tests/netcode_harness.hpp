@@ -30,10 +30,28 @@ struct HarnessClientOptions {
 // its connection to the harness's Server.
 class HarnessClient {
 public:
+	// A Snapshot message as it arrived.
+	struct SnapshotReceived {
+		std::uint64_t serverTick;
+		bool fullSync;
+	};
+
+	// What the harness noted on this Client's connection, and what it was told to do to it.
+	struct Record {
+		std::size_t largestUnreliable = 0;
+		std::vector<SnapshotReceived> snapshots;
+		bool blockUnreliableSends = false;
+	};
+
 	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
 	[[nodiscard]] ServerConnection& Connection() { return *connection; }
 	// The largest unreliable message the Server has sent this Client, in bytes.
-	[[nodiscard]] std::size_t LargestUnreliableReceived() const { return *largestUnreliableReceived; }
+	[[nodiscard]] std::size_t LargestUnreliableReceived() const { return record->largestUnreliable; }
+	// Every Snapshot message the Server's sends delivered, in the order they arrived.
+	[[nodiscard]] const std::vector<SnapshotReceived>& SnapshotsReceived() const { return record->snapshots; }
+	// While set, nothing the Client sends on the unreliable lane reaches the Server: no Input Commands and no
+	// acknowledgements.
+	void BlockUnreliableSends(const bool blocked) { record->blockUnreliableSends = blocked; }
 
 private:
 	friend class NetcodeHarness;
@@ -41,7 +59,7 @@ private:
 	// Declared first so it is destroyed last: the connection goes before the world it delivers into.
 	std::unique_ptr<engine::EngineContext> context;
 	std::unique_ptr<ServerConnection> connection;
-	std::shared_ptr<std::size_t> largestUnreliableReceived = std::make_shared<std::size_t>(0);
+	std::shared_ptr<Record> record = std::make_shared<Record>();
 };
 
 // The Netcode Harness: one Server and any number of headless Client worlds in one process, joined over in-memory

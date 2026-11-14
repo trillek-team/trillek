@@ -22,6 +22,9 @@ struct OwnAvatar {};
 // - While locked, mouse motion turns (yaw) and pitches the view, and pitch goes to the Avatar's Camera child. In Focus
 //   the yaw goes to the Focus pair's yawOffset instead, which the Camera child takes as its own yaw, so the Avatar's
 //   rotation stays frozen.
+// Its RecordInputCommand system runs on the Tick and queues the own Avatar's Input Command (input_command.hpp) for
+// the Server, numbered by the Tick, once the Avatar has taken its first Server state, so it imports
+// NetcodeClientModule.
 class AvatarInputModule {
 public:
 	explicit AvatarInputModule(flecs::world& world);

@@ -120,10 +120,11 @@ int main(int argc, char** argv) {
 
 	while (!context->GetPlatform()->ShouldClose()) {
 		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server
-		// sent before its own Frame, whose first Tick applies it.
+		// sent before its own Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks.
 		server.Step(context->GetPlatform()->DeltaTime());
 		connection.Poll();
 		app.Tick();
+		connection.Flush();
 		app.PostTick();
 		engine::profiling::MarkFrame();
 	}
