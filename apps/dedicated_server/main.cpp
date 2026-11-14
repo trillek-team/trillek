@@ -1,7 +1,9 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <string_view>
 #include <thread>
+#include <vector>
 
 #include <flecs.h>
 #include <spdlog/spdlog.h>
@@ -12,6 +14,7 @@
 #include "engine/fixed_step/fixed_step.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/conditioner_flags.hpp"
 
 namespace {
 
@@ -33,8 +36,19 @@ void HandleSignal(int /*signal*/) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
 	trillek::logging::InitLogging("trillek_server.log");
+	// Parsed now so a bad flag fails at launch; the transport they wrap arrives with the Server.
+	const std::vector<std::string_view> arguments(argv, argv + argc);
+	const auto conditioner = trillek::netcode::ParseConditionerFlags(arguments);
+	if (!conditioner) {
+		spdlog::error("{}", conditioner.error());
+		return 1;
+	}
+	if (!conditioner->IsOff()) {
+		spdlog::info("Network Conditioner: {} ms lag, {} ms jitter, {}% loss (no transport to wrap yet)",
+				conditioner->lag.count(), conditioner->jitter.count(), conditioner->lossPercent);
+	}
 	std::signal(SIGINT, HandleSignal);
 	std::signal(SIGTERM, HandleSignal);
 

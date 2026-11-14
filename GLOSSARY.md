@@ -195,6 +195,25 @@ A Part type that bundles one Computer, one Screen and one Keyboard, already wire
 Devices can still be wired to its Computer.
 _Avoid_: terminal, console, kiosk
 
+## Network
+
+**Transport**:
+Whatever moves messages between a Client and a Server, behind the transport seam in `netcode/` (ADR 0007): GNS, its
+socket pair, the in-memory transport, or a Network Conditioner around one of them. It carries whole messages on two
+Lanes, between connections named by Trillek's own ids.
+_Avoid_: socket, network layer, connection (that is one link the Transport carries)
+
+**Lane**:
+One of a Transport's two ways to send a message. On the reliable lane every message arrives once and in order; on the
+unreliable lane a message arrives once or not at all, possibly out of order, and is no larger than the Transport's
+largest unreliable message.
+_Avoid_: channel
+
+**Network Conditioner**:
+A Transport that wraps another to make a worse network: it delays messages by a lag and jitter, and loses and reorders
+unreliable ones, from a seed so a run repeats. Set in a Game with `--net-lag`, `--net-jitter` and `--net-loss`.
+_Avoid_: network simulator, fake lag
+
 ## Replication
 
 **Local Component**:

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.30)
-project(trillek VERSION 0.1.0 LANGUAGES CXX)
+# C as well as CXX: GameNetworkingSockets' exported target requires the c_std_99 compile feature.
+project(trillek VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

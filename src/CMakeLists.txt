@@ -28,6 +28,17 @@ target_include_directories(trillek_game SYSTEM PRIVATE ${trillek_vcomputer_SOURC
 target_link_libraries(trillek_game PRIVATE VCOMPUTER_STATIC)
 target_compile_options(VCOMPUTER_STATIC PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
 
+# GameNetworkingSockets carries netcode/'s GNS transport. It is PRIVATE so no header past the transport seam can see
+# a GNS header. Its DLL hides protobuf and Abseil, but the exported target still links them into every consumer, and
+# Abseil's MSVC-built config adds the MSVC-only linker flag -ignore:4221, which clang++'s GNU driver rejects. So keep
+# only its system libraries; vcpkg's applocal step still copies protobuf and Abseil by walking the DLL's imports.
+find_package(GameNetworkingSockets CONFIG REQUIRED)
+if (WIN32)
+    set_target_properties(GameNetworkingSockets::GameNetworkingSockets PROPERTIES
+        INTERFACE_LINK_LIBRARIES "ws2_32;crypt32;winmm;Iphlpapi")
+endif ()
+target_link_libraries(trillek_game PRIVATE GameNetworkingSockets::shared)
+
 # ── trillek_client: the Client halves ────────────────────────────────────────
 add_library(trillek_client STATIC ${TRILLEK_CLIENT_SOURCES})
 target_link_libraries(trillek_client PUBLIC trillek_game)

@@ -22,7 +22,7 @@ codebase at `D:\src\tec`, which is reference only.
 
 Code is organized by feature (ADR 0006):
 
-- `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`)
+- `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`, `netcode/`)
 - `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root
 - `src/<feature>/tests/` (or `server/tests/`, `client/tests/`): GTest, next to the code they cover
 - `apps/client/` and `apps/dedicated_server/`: the two thin executables
@@ -49,6 +49,10 @@ The team's vcomputer library (`trillek-team/trillek-vcomputer-module`) comes in 
 (the one TEC uses) until upstream tags a release that includes it. Only its static core builds; its tools, tests and
 shared library are switched off, and only `trillek_game` links it. Override it with
 `FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER` to work on it alongside Trillek.
+
+GameNetworkingSockets comes from vcpkg and links privately into `trillek_game`, so only `src/netcode/gns_transport.cpp`
+can include its headers (ADR 0007). On a cold vcpkg cache it adds several minutes to the first configure, building
+OpenSSL, protobuf and Abseil.
 
 To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
 at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
