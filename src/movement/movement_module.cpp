@@ -5,14 +5,7 @@
 #include <glm/gtc/constants.hpp>
 #include <nlohmann/json.hpp>
 
-#include "engine/core/core_module.hpp"
-#include "engine/core/json_util.hpp"
-#include "engine/ecs/pipelines.hpp"
-#include "engine/level/level_module.hpp"
-#include "engine/physics/physics_components.hpp"
-#include "engine/physics/physics_module.hpp"
-#include "engine/spatial/spatial_components.hpp"
-#include "engine/spatial/spatial_module.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::movement {
 

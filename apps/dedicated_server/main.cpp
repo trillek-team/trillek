@@ -11,7 +11,7 @@
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/ecs/flecs_remote.hpp"
-#include "engine/fixed_step/fixed_step.hpp"
+#include "engine/engine.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/conditioner_flags.hpp"
@@ -30,9 +30,7 @@ constexpr auto kFrameLength = std::chrono::duration<double>(1.0 / kFramesPerSeco
 
 std::atomic<bool> g_running{true};
 
-void HandleSignal(int /*signal*/) {
-	g_running = false;
-}
+void HandleSignal(int /*signal*/) { g_running = false; }
 
 } // namespace
 
@@ -46,8 +44,12 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 	if (!conditioner->IsOff()) {
-		spdlog::info("Network Conditioner: {} ms lag, {} ms jitter, {}% loss (no transport to wrap yet)",
-				conditioner->lag.count(), conditioner->jitter.count(), conditioner->lossPercent);
+		spdlog::info(
+			"Network Conditioner: {} ms lag, {} ms jitter, {}% loss (no transport to wrap yet)",
+			conditioner->lag.count(),
+			conditioner->jitter.count(),
+			conditioner->lossPercent
+		);
 	}
 	std::signal(SIGINT, HandleSignal);
 	std::signal(SIGTERM, HandleSignal);

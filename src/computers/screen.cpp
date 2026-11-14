@@ -7,7 +7,7 @@
 #include <devices/tda.hpp>
 #include <vcomputer.hpp>
 
-#include "engine/level/level_module.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::computers {
 
@@ -53,9 +53,7 @@ std::vector<std::uint8_t> RasterizeScreen(const ScreenOutput& output) {
 
 void RegisterScreen(flecs::world& world) {
 	world.component<Screen>();
-	world.component<ScreenOutput>()
-		.member("driven", &ScreenOutput::driven)
-		.member("revision", &ScreenOutput::revision);
+	world.component<ScreenOutput>().member("driven", &ScreenOutput::driven).member("revision", &ScreenOutput::revision);
 	engine::level::RegisterTag<Screen>(world, "screen");
 }
 

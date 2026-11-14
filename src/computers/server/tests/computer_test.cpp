@@ -17,11 +17,7 @@
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "computers/server/computer_server_module.hpp"
-#include "engine/fixed_step/fixed_step.hpp"
-#include "engine/level/level_module.hpp"
-#include "engine/platform/headless_platform.hpp"
-#include "engine/platform/platform.hpp"
-#include "engine/scene/scene.hpp"
+#include "engine/engine.hpp"
 
 using trillek::computers::Computer;
 using trillek::computers::ComputerFault;
@@ -150,8 +146,11 @@ TEST(ComputerBoot, level_wired_to_resolves_a_sibling_computer_in_either_order) {
 			R"({"name": "screen", "components": {"screen": {}, "device_slot": 5, "wired_to": "computer"}})";
 		const std::string children = computerFirst ? computerJson + "," + screenJson : screenJson + "," + computerJson;
 		// Two stands, so a name lookup that isn't scoped to the Device's parent would cross-wire them.
-		const std::string level = R"({"entities": [{"name": "stand_a", "children": [)" + children +
-			R"(]}, {"name": "stand_b", "children": [)" + children + "]}]}";
+		const std::string level = R"({"entities": [{"name": "stand_a", "children": [)"
+								  + children
+								  + R"(]}, {"name": "stand_b", "children": [)"
+								  + children
+								  + "]}]}";
 		ASSERT_EQ(engine::level::LoadLevelFromSource(w.world, level), 2);
 
 		w.Run(60);
@@ -322,7 +321,6 @@ TEST(ComputerTeardown, destroying_a_computer_or_its_screen_first_is_safe) {
 		w.Run(10);
 	}
 }
-
 
 namespace {
 

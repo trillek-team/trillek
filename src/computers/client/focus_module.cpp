@@ -8,12 +8,7 @@
 
 #include "computers/client/key_translation.hpp"
 #include "computers/keyboard.hpp"
-#include "engine/ecs/pipelines.hpp"
-#include "engine/input/input_components.hpp"
-#include "engine/level/level_module.hpp"
-#include "engine/platform/platform.hpp"
-#include "engine/spatial/spatial_components.hpp"
-#include "engine/ui/ui_components.hpp"
+#include "engine/engine.hpp"
 #include "movement/movement_module.hpp"
 
 namespace trillek::computers {
@@ -31,9 +26,7 @@ using AvatarQuery = flecs::query<const InteractionRange, const WorldTransform>;
 constexpr float kHintBottomMargin = 48.0F;
 
 // Distance across the floor, ignoring height, as Interaction Range measures it.
-float PlanarDistance(const glm::vec3 a, const glm::vec3 b) {
-	return glm::length(glm::vec2{a.x - b.x, a.z - b.z});
-}
+float PlanarDistance(const glm::vec3 a, const glm::vec3 b) { return glm::length(glm::vec2{a.x - b.x, a.z - b.z}); }
 
 bool WithinRange(const InteractionRange& range, const glm::vec3 avatar, const glm::vec3 keyboard) {
 	return PlanarDistance(avatar, keyboard) <= range.radius;
@@ -46,7 +39,10 @@ bool UiHasKeyboardFocus(const flecs::world& world) {
 
 // The nearest Keyboard within `range` of `position`, or a null entity.
 flecs::entity NearestKeyboard(
-	const flecs::world& world, const KeyboardQuery& keyboards, const glm::vec3 position, const InteractionRange& range
+	const flecs::world& world,
+	const KeyboardQuery& keyboards,
+	const glm::vec3 position,
+	const InteractionRange& range
 ) {
 	flecs::entity nearest;
 	float best = std::numeric_limits<float>::max();
@@ -106,7 +102,8 @@ std::string HintText(const flecs::world& world, const AvatarQuery& avatars, cons
 			}
 			if (avatar.has<Focus>(flecs::Wildcard)) {
 				text = "Esc: leave";
-			} else if (NearestKeyboard(world, keyboards, transform.position, range)) {
+			}
+			else if (NearestKeyboard(world, keyboards, transform.position, range)) {
 				text = "E: use";
 			}
 		}
@@ -130,11 +127,15 @@ FocusModule::FocusModule(flecs::world& world) {
 	// Registered here too (a no-op once the Framework's UIModule has), so UpdateFocus never registers it lazily.
 	world.component<engine::ui::UIFocus>();
 
-	engine::level::RegisterComponentLoader(world, "interaction_range", [](const flecs::entity e, const nlohmann::json& j) {
-		InteractionRange range{};
-		range.radius = j.value("radius", range.radius);
-		e.set<InteractionRange>(range);
-	});
+	engine::level::RegisterComponentLoader(
+		world,
+		"interaction_range",
+		[](const flecs::entity e, const nlohmann::json& j) {
+			InteractionRange range{};
+			range.radius = j.value("radius", range.radius);
+			e.set<InteractionRange>(range);
+		}
+	);
 	engine::level::RegisterComponentLoader(world, "focus_hint", [](const flecs::entity e, const nlohmann::json&) {
 		e.add<FocusHint>();
 	});
@@ -160,7 +161,10 @@ FocusModule::FocusModule(flecs::world& world) {
 		.write<InputState>()
 		.write<KeyboardInput>()
 		.each([keyboards](
-				  flecs::iter& it, const size_t i, const InteractionRange& range, const WorldTransform& transform
+				  flecs::iter& it,
+				  const size_t i,
+				  const InteractionRange& range,
+				  const WorldTransform& transform
 			  ) { UpdateAvatarFocus(it.world(), keyboards, it.entity(i), range, transform); })
 		// In the Frame sample beside SampleAvatarInput, which reads the Focus pair it adds or removes.
 		.add<engine::ecs::FrameSample>();

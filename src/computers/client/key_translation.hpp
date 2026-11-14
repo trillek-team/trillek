@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "computers/keyboard.hpp"
-#include "engine/input/input_components.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::computers {
 
@@ -14,8 +14,6 @@ namespace trillek::computers {
 // Shift, Ctrl and Alt on their press only. Every keystroke carries the held modifiers: Shift, Ctrl, and AltGr for
 // either Alt key. Esc never produces a keystroke, and characters outside printable ASCII are dropped, since the
 // library's keycode is one byte of ASCII.
-[[nodiscard]] std::vector<Keystroke> TranslateKeys(
-	const engine::input::InputState& input, std::string_view typedText
-);
+[[nodiscard]] std::vector<Keystroke> TranslateKeys(const engine::input::InputState& input, std::string_view typedText);
 
 } // namespace trillek::computers

@@ -14,9 +14,7 @@
 #include "computers/computer_module.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
-#include "engine/assets/assets_module.hpp"
-#include "engine/ecs/pipelines.hpp"
-#include "engine/fixed_step/fixed_step.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::computers {
 
@@ -90,11 +88,15 @@ using DeviceQuery = flecs::query<const DeviceSlot, const DeviceRuntime>;
 // Plugs every Device wired to `computerEntity` that has its library device into its slot. A slot clash or an
 // out-of-range slot skips that Device and logs both entities.
 void PlugInDevices(
-	const flecs::world& world, const DeviceQuery& devices, const flecs::entity computerEntity, computer::VComputer& vc
+	const flecs::world& world,
+	const DeviceQuery& devices,
+	const flecs::entity computerEntity,
+	computer::VComputer& vc
 ) {
 	std::array<flecs::entity, computer::MAX_N_DEVICES> occupant{};
-	devices.iter(world).set_var("computer", computerEntity).each(
-		[&](const flecs::entity device, const DeviceSlot& slot, const DeviceRuntime& runtime) {
+	devices.iter(world)
+		.set_var("computer", computerEntity)
+		.each([&](const flecs::entity device, const DeviceSlot& slot, const DeviceRuntime& runtime) {
 			if (slot.slot >= computer::MAX_N_DEVICES) {
 				spdlog::error(
 					"[Computer] Device '{}' wants slot {} of '{}', which has slots 0 to {} — skipping it",
@@ -118,8 +120,7 @@ void PlugInDevices(
 			if (runtime.device && vc.AddDevice(slot.slot, runtime.device)) {
 				occupant[slot.slot] = device;
 			}
-		}
-	);
+		});
 }
 
 void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::entity e, const Computer& computer) {

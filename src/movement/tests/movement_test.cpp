@@ -7,9 +7,6 @@
 #include <glm/gtc/constants.hpp>
 
 #include "engine/engine.hpp"
-#include "engine/fixed_step/fixed_step.hpp"
-#include "engine/physics/physics_components.hpp"
-#include "engine/spatial/spatial_components.hpp"
 #include "movement/movement_module.hpp"
 
 using engine::physics::CharacterMove;

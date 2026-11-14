@@ -1,11 +1,7 @@
 #include "movement/client/avatar_input_module.hpp"
 
 #include "computers/client/focus_module.hpp"
-#include "engine/ecs/pipelines.hpp"
-#include "engine/input/input_components.hpp"
-#include "engine/platform/platform.hpp"
-#include "engine/render/render_components.hpp"
-#include "engine/spatial/spatial_components.hpp"
+#include "engine/engine.hpp"
 #include "movement/movement_module.hpp"
 
 namespace trillek::movement {
@@ -83,7 +79,8 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
 						if (inFocus) {
 							focus->yawOffset += yawDelta;
-						} else {
+						}
+						else {
 							angles[i].yaw += yawDelta;
 						}
 						angles[i].pitch -= input.mouse.relative.y * kLookSensitivity;

@@ -10,13 +10,7 @@
 #include "computers/client/focus_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/server/computer_server_module.hpp"
-#include "engine/fixed_step/fixed_step.hpp"
-#include "engine/input/input_components.hpp"
-#include "engine/platform/headless_platform.hpp"
-#include "engine/platform/platform.hpp"
-#include "engine/render/render_components.hpp"
-#include "engine/spatial/spatial_components.hpp"
-#include "engine/ui/ui_components.hpp"
+#include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
 
@@ -118,9 +112,7 @@ struct FocusWorld {
 constexpr float kMouse100PxLeft = -100.0F;
 constexpr float kQuarterTurnLeft = 0.25F;
 
-std::vector<Keystroke> Pending(const flecs::entity keyboard) {
-	return keyboard.get<KeyboardInput>().pending;
-}
+std::vector<Keystroke> Pending(const flecs::entity keyboard) { return keyboard.get<KeyboardInput>().pending; }
 
 } // namespace
 

@@ -8,7 +8,7 @@
 #include <set>
 #include <variant>
 
-#include "engine/ecs/singletons.hpp"
+#include "engine/engine.hpp"
 #include "netcode/transport.hpp"
 
 namespace trillek::netcode {

@@ -7,15 +7,11 @@
 
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
-#include "engine/core/core_module.hpp"
-#include "engine/ecs/pipelines.hpp"
-#include "engine/level/level_module.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::computers {
 
-std::string EntityPath(const flecs::entity e) {
-	return e.path("::", "").c_str();
-}
+std::string EntityPath(const flecs::entity e) { return e.path("::", "").c_str(); }
 
 namespace {
 
@@ -37,7 +33,11 @@ void RegisterLevelLoaders(const flecs::world& world) {
 		const auto cpuName = j.value("cpu", std::string{"tr3200"});
 		const auto cpu = ParseCpu(cpuName);
 		if (!cpu) {
-			spdlog::error("[Computer] '{}' names an unknown cpu '{}' — skipping its computer", e.name().c_str(), cpuName);
+			spdlog::error(
+				"[Computer] '{}' names an unknown cpu '{}' — skipping its computer",
+				e.name().c_str(),
+				cpuName
+			);
 			return;
 		}
 		computer.cpu = *cpu;
