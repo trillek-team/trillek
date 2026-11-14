@@ -1,4 +1,4 @@
-# Shared CMake helpers for Trillek's targets (ADR 0003).
+# CMake helpers for Trillek's targets (ADR 0006).
 #
 # The Framework's own setup_game_target() is not used because it reads variables that a FetchContent consumer does not
 # see (GAME_COMPILE_OPTS lives in the Framework's directory scope) and it copies only the consuming repo's assets/,
@@ -41,21 +41,11 @@ function(trillek_executable_setup target)
     add_dependencies(${target} ${target}_assets)
 endfunction()
 
-# trillek_sources(<out-var>)
-# Every .cpp under the calling directory except tests/ and main.cpp, so new files need no CMake edit.
-function(trillek_sources out_var)
-    file(GLOB_RECURSE found CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-    list(FILTER found EXCLUDE REGEX "/tests/")
-    list(FILTER found EXCLUDE REGEX "/main\\.cpp$")
-    set(${out_var} ${found} PARENT_SCOPE)
-endfunction()
-
-# add_trillek_test(<name> <sources>...)
-# A GoogleTest executable linked against the calling target's library (set TRILLEK_TEST_LIBS first) and registered with
-# ctest.
-function(add_trillek_test name)
+# add_trillek_test(<name> <library> <sources>...)
+# A GoogleTest executable linked against <library> and registered with ctest.
+function(add_trillek_test name library)
     add_executable(${name} ${ARGN})
     target_compile_options(${name} PRIVATE ${TRILLEK_COMPILE_OPTS})
-    target_link_libraries(${name} PRIVATE GTest::gtest GTest::gtest_main ${TRILLEK_TEST_LIBS})
+    target_link_libraries(${name} PRIVATE GTest::gtest GTest::gtest_main ${library})
     gtest_discover_tests(${name})
 endfunction()

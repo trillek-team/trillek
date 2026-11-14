@@ -1,0 +1,25 @@
+#include "client_module.hpp"
+
+#include <memory>
+
+#include "computers/client/screen_texture_module.hpp"
+#include "engine/engine.hpp"
+#include "hangar/hangar_scene.hpp"
+#include "movement/client/avatar_input_module.hpp"
+
+namespace trillek::client {
+
+ClientModule::ClientModule(flecs::world& world) {
+	world.module<ClientModule>();
+
+	// MovementModule brings the core physics components; this adds the Jolt backend that steps the hangar's colliders
+	// and the Avatar's character body.
+	world.get<engine::EngineContextRef>().ptr->GetModuleRegistry().Import(world, {"physics"});
+	world.import<movement::AvatarInputModule>();
+	world.import<computers::ScreenTextureModule>();
+
+	world.component<hangar::HangarSceneTag>();
+	engine::scene::RegisterScene<hangar::HangarSceneTag>(world, std::make_shared<hangar::HangarScene>());
+}
+
+} // namespace trillek::client

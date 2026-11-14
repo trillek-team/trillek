@@ -6,8 +6,8 @@ The tools for checking a running Game, and when to use each. `AGENTS.md` points 
 ## Launching
 
 - **Run the Debug build**: `cmake --build --preset desktop-test-debug`, then start
-  `build/desktop-test/client/Debug/trillek_client.exe` (or `server/Debug/trillek_server.exe`) from its own directory.
-  Flecs asserts only fire in Debug.
+  `build/desktop-test/apps/client/Debug/trillek_client.exe` (or `apps/dedicated_server/Debug/trillek_server.exe`) from
+  its own directory. Flecs asserts only fire in Debug.
 - **Start it with a PID you keep** so you can capture and stop that exact process:
   `$proc = Start-Process trillek_client.exe -WorkingDirectory <its dir> -PassThru`.
 - **Stop only the processes you started**, by PID (`Stop-Process -Id $proc.Id`). Killing by image name also kills the
@@ -39,7 +39,7 @@ Run it with no arguments for the other modes (`-Process <name>`, `-Wasm`).
 
 ```bash
 node tools/flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":-4.5,"y":0,"z":1.5}}' HangarSceneRoot.avatar
-node tools/flecs-api.js set trillek.shared.MovementModule.ViewAngles '{"yaw":0,"pitch":-0.2}' HangarSceneRoot.avatar
+node tools/flecs-api.js set trillek.movement.MovementModule.ViewAngles '{"yaw":0,"pitch":-0.2}' HangarSceneRoot.avatar
 ```
 
 `ViewAngles` is in radians (yaw 0 faces -Z; pitch clamps short of ±π/2), and both `set`s report `applied: false` even

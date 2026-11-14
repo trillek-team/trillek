@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Trillek is a multiplayer game built on the game framework (Flecs 4.x ECS, Raylib, Jolt, AngelScript), imported as a
-library. It has a Client, a Dedicated Server, and Shared Modules both use. It succeeds the frozen legacy codebase at
-`D:\src\tec`, which is reference only.
+library. It has a Client and a Dedicated Server, both built from the same feature code. It succeeds the frozen legacy
+codebase at `D:\src\tec`, which is reference only.
 
 ## Orientation
 
@@ -20,11 +20,18 @@ library. It has a Client, a Dedicated Server, and Shared Modules both use. It su
 
 ## Layout
 
-- `shared/`: Modules both Games need (simulation, replication)
-- `client/`: the Client Game (rendering, input, UI, prediction)
-- `server/`: the Dedicated Server (headless, authoritative)
-- `tests/` inside each target: GTest, next to the code they cover
+Code is organized by feature (ADR 0006):
+
+- `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`, and
+  `simulation/` until the Framework's Tick counter replaces it)
+- `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root
+- `src/<feature>/tests/` (or `server/tests/`, `client/tests/`): GTest, next to the code they cover
+- `apps/client/` and `apps/dedicated_server/`: the two thin executables
 - `assets/`: game data; `docs/`: ADRs and guides
+
+Everything under `src/` except `*/client/*` builds into `trillek_game`; `*/client/*` builds into `trillek_client`,
+which links `trillek_game`. The Dedicated Server links only `trillek_game`. Each library has one test executable
+(`trillek_game_test`, `trillek_client_test`). New files need no CMake edit.
 
 ## Build and test
 
@@ -41,7 +48,7 @@ ctest --preset desktop-test-release            # run tests
 
 The team's vcomputer library (`trillek-team/trillek-vcomputer-module`) comes in the same way, pinned to commit `1c2ea94`
 (the one TEC uses) until upstream tags a release that includes it. Only its static core builds; its tools, tests and
-shared library are switched off, and only `trillek_shared` links it. Override it with
+shared library are switched off, and only `trillek_game` links it. Override it with
 `FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER` to work on it alongside Trillek.
 
 To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
@@ -109,6 +116,6 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 These are the few that matter enough to be rules:
 
 - Replication is opt-in and Server to Client only (ADR 0004). A fact the Server needs from a Client is a command.
-- `shared/` never includes `client/` or `server/`, and the Games never include each other.
+- Code outside a `client/` directory never depends on one; the linker enforces it (ADR 0006).
 - Work on a branch and merge by pull request; don't commit to `main`. Use conventional commits and stage specific
   files.

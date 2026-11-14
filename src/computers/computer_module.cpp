@@ -1,0 +1,110 @@
+#include "computers/computer_module.hpp"
+
+#include <optional>
+
+#include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
+
+#include "computers/keyboard.hpp"
+#include "computers/screen.hpp"
+#include "engine/core/core_module.hpp"
+#include "engine/level/level_module.hpp"
+
+namespace trillek::computers {
+
+std::string EntityPath(const flecs::entity e) {
+	return e.path("::", "").c_str();
+}
+
+namespace {
+
+using json = nlohmann::json;
+
+std::optional<Cpu> ParseCpu(const std::string_view name) {
+	if (name == "tr3200") {
+		return Cpu::tr3200;
+	}
+	if (name == "dcpu16n") {
+		return Cpu::dcpu16n;
+	}
+	return std::nullopt;
+}
+
+void RegisterLevelLoaders(const flecs::world& world) {
+	engine::level::RegisterComponentLoader(world, "computer", [](const flecs::entity e, const json& j) {
+		Computer computer{};
+		const auto cpuName = j.value("cpu", std::string{"tr3200"});
+		const auto cpu = ParseCpu(cpuName);
+		if (!cpu) {
+			spdlog::error("[Computer] '{}' names an unknown cpu '{}' — skipping its computer", e.name().c_str(), cpuName);
+			return;
+		}
+		computer.cpu = *cpu;
+		computer.rom = j.value("rom", computer.rom);
+		computer.ramSize = j.value("ram_size", computer.ramSize);
+		e.set<Computer>(computer);
+	});
+	engine::level::RegisterComponentLoader(world, "device_slot", [](const flecs::entity e, const json& j) {
+		e.set<DeviceSlot>({j.get<std::uint32_t>()});
+	});
+	engine::level::RegisterComponentLoader(world, "wired_to", [](const flecs::entity e, const json& j) {
+		e.set<WiredToSibling>({j.get<std::string>()});
+	});
+}
+
+// Turns each Device's level-data sibling name into the WiredTo pair.
+void WireToSibling(const flecs::world& world, const flecs::entity device, const WiredToSibling& wired) {
+	device.remove<WiredToSibling>();
+	const flecs::entity parent = device.parent();
+	const flecs::entity target = parent ? parent.lookup(wired.name.c_str()) : world.lookup(wired.name.c_str());
+	if (!target) {
+		spdlog::error(
+			"[Computer] Device '{}' is wired to '{}', which isn't its sibling — it stays unplugged",
+			EntityPath(device),
+			wired.name
+		);
+		return;
+	}
+	// Wired either way, so the pair shows in the Explorer; a target with no Computer never boots to plug it in.
+	device.add<WiredTo>(target);
+	if (!target.has<Computer>()) {
+		spdlog::error(
+			"[Computer] Device '{}' is wired to '{}', which has no Computer — it stays unplugged",
+			EntityPath(device),
+			EntityPath(target)
+		);
+	}
+}
+
+} // namespace
+
+ComputerModule::ComputerModule(flecs::world& world) {
+	world.import<engine::core::CoreModule>();
+	world.module<ComputerModule>();
+
+	world.component<Cpu>().constant("tr3200", Cpu::tr3200).constant("dcpu16n", Cpu::dcpu16n);
+	world.component<Computer>()
+		.member("cpu", &Computer::cpu)
+		.member("rom", &Computer::rom)
+		.member("ram_size", &Computer::ramSize);
+	world.component<DeviceSlot>().member("slot", &DeviceSlot::slot);
+	world.component<WiredTo>().add(flecs::Relationship).add(flecs::Exclusive);
+	world.component<WiredToSibling>().member("name", &WiredToSibling::name);
+
+	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
+	RegisterLevelLoaders(world);
+
+	// Runs once the level's entities exist, so a Device's sibling can come before or after it in the file.
+	world.system<const WiredToSibling>("WireDevicesToSiblings")
+		.kind(flecs::OnLoad)
+		.write<WiredTo>(flecs::Wildcard)
+		.each([](flecs::iter& it, const size_t i, const WiredToSibling& wired) {
+			WireToSibling(it.world(), it.entity(i), wired);
+		});
+
+	// Device types. A new one is its own file and one line here, and one in ComputerServerModule for its library device.
+	RegisterScreen(world);
+	RegisterKeyboard(world);
+}
+
+} // namespace trillek::computers

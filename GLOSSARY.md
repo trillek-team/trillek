@@ -11,8 +11,8 @@ The data-driven Flecs/Raylib game engine library that Trillek imports. Owned and
 _Avoid_: engine, base engine
 
 **Game**:
-An executable that links the Framework and has its own top-level Module. Trillek has two: the Client and the Dedicated
-Server.
+An executable that links the Framework and chooses the Modules its worlds import. Trillek has two: the Client and the
+Dedicated Server, in `apps/`.
 _Avoid_: Game Target (that term is for games inside the Framework's own repo), app, binary
 
 **Client**:
@@ -35,9 +35,10 @@ _Avoid_: listen server, local server
 A Client opening its Integrated Server so other Clients can join. "Host" is acceptable only as the verb.
 _Avoid_: listen server
 
-**Shared Module**:
-A Module under `shared/` that both Games import because both need it. A Module only one Game needs lives in that Game.
-_Avoid_: common, core
+**Feature**:
+A directory under `src/` that holds one area of the game (`movement/`, `computers/`). A file at its root runs in both
+worlds; Server-only and Client-only code sits in its `server/` and `client/` directories (ADR 0006).
+_Avoid_: shared, common, core
 
 **Server Module**:
 A Module that only a Server's world imports, in whichever Game that Server runs.
@@ -198,7 +199,8 @@ _Avoid_: terminal, console, kiosk
 
 **Local Component**:
 A component that exists in one Game only and is never sent over the wire. It is Server-local (e.g. user credentials) or
-Client-local (e.g. sound effects, camera). A Shared Module may register a component for both Games and still leave it local.
+Client-local (e.g. sound effects, camera). A Module both worlds import may register a component in both and still
+leave it local.
 _Avoid_: private component, unreplicated component
 
 **Replicated Component**:

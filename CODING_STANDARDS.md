@@ -38,8 +38,8 @@ them are in `docs/adr/`.
 - Keep Raylib and ImGui calls behind the Framework's `platform::Platform`, so game logic stays testable headless.
 - **Rule: randomness is deterministic.** Draw from the Framework's RNG singleton, never `rand()` or a private
   generator, so the Server and Client simulate identically.
-- **Rule: includes point one way.** `shared/` never includes `client/` or `server/`, the Games never include each
-  other, and the Framework never includes Trillek.
+- **Rule: dependencies point one way.** Code outside a `client/` directory never depends on one, which the linker
+  enforces (ADR 0006). Nothing includes the executables in `apps/`, and the Framework never includes Trillek.
 
 ## Replication
 
@@ -72,4 +72,5 @@ the next reader. New domain terms go in the glossary rather than becoming new sy
 
 - Test behavior a player, designer or caller would notice, through a public seam, with behavior-named `TEST`s.
   Take expected values from the spec or a worked example rather than recomputing them the way the code does.
-- Each target keeps its own `tests/`, registered so one `ctest` run covers everything.
+- Each feature keeps its tests in its own `tests/` (Client code's in `client/tests/`), and one `ctest` run covers
+  everything.

@@ -1,0 +1,395 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <flecs.h>
+#include <spdlog/sinks/ringbuffer_sink.h>
+#include <spdlog/spdlog.h>
+
+#include "computers/computer_module.hpp"
+#include "computers/keyboard.hpp"
+#include "computers/screen.hpp"
+#include "computers/server/computer_server_module.hpp"
+#include "engine/fixed_step/fixed_step.hpp"
+#include "engine/level/level_module.hpp"
+#include "engine/platform/headless_platform.hpp"
+#include "engine/platform/platform.hpp"
+
+using trillek::computers::Computer;
+using trillek::computers::ComputerFault;
+using trillek::computers::ComputerRuntime;
+using trillek::computers::Cpu;
+using trillek::computers::CyclesForTick;
+using trillek::computers::DeviceSlot;
+using trillek::computers::Keyboard;
+using trillek::computers::KeyboardInput;
+using trillek::computers::Keystroke;
+using trillek::computers::RasterizeScreen;
+using trillek::computers::Screen;
+using trillek::computers::ScreenOutput;
+using trillek::computers::WiredTo;
+
+namespace {
+
+constexpr float kTick = 1.0F / 60.0F;
+
+// A headless world with both Computer halves, whose asset directory is `assetDir` (Trillek's assets/ by default)
+// through the Framework's HeadlessPlatform, and whose log lines are captured for the tests to read.
+struct ComputerWorld {
+	engine::platform::HeadlessPlatform platform;
+	std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> log = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(64);
+	std::shared_ptr<spdlog::logger> previousLogger = spdlog::default_logger();
+	flecs::world world;
+
+	explicit ComputerWorld(std::string assetDir = TRILLEK_ASSET_DIR) : platform(std::move(assetDir)) {
+		spdlog::set_default_logger(std::make_shared<spdlog::logger>("test", log));
+		world.set<engine::platform::PlatformRef>({&platform});
+		world.import<engine::fixed_step::FixedStepModule>();
+		world.import<engine::level::LevelModule>();
+		world.import<trillek::computers::ComputerServerModule>();
+	}
+
+	~ComputerWorld() { spdlog::set_default_logger(previousLogger); }
+
+	ComputerWorld(const ComputerWorld&) = delete;
+	ComputerWorld& operator=(const ComputerWorld&) = delete;
+
+	[[nodiscard]] flecs::entity MakeComputer(const Cpu cpu, const std::string& rom) const {
+		return world.entity().set<Computer>({.cpu = cpu, .rom = rom});
+	}
+
+	[[nodiscard]] flecs::entity MakeScreen(const flecs::entity computer, const std::uint32_t slot) const {
+		return world.entity().add<Screen>().set<DeviceSlot>({slot}).add<WiredTo>(computer);
+	}
+
+	void Run(const int frames, const float delta = kTick) {
+		for (int frame = 0; frame < frames; ++frame) {
+			engine::fixed_step::RunFrame(world, delta);
+		}
+	}
+
+	[[nodiscard]] bool Logged(const std::string& needle) const {
+		for (const auto& line : log->last_formatted()) {
+			if (line.find(needle) != std::string::npos) {
+				return true;
+			}
+		}
+		return false;
+	}
+};
+
+// The glyphs (low bytes) of `count` cells starting at `row`, `column`.
+std::string TextAt(const ScreenOutput& output, const unsigned row, const unsigned column, const std::size_t count) {
+	std::string text;
+	for (std::size_t i = 0; i < count; ++i) {
+		text += static_cast<char>(output.text.at(row * trillek::computers::kScreenColumns + column + i) & 0xFF);
+	}
+	return text;
+}
+
+// hello.asm writes "Hello World!" 1226 bytes into its text buffer: cell 613, row 15, column 13.
+void ExpectHelloWorld(const flecs::entity screen) {
+	const auto& output = screen.get<ScreenOutput>();
+	EXPECT_TRUE(output.driven);
+	EXPECT_EQ(TextAt(output, 15, 13, 12), "Hello World!");
+}
+
+} // namespace
+
+TEST(ComputerBoot, hello_rom_on_a_dcpu16n_writes_hello_world_to_its_screen) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	const auto screen = w.MakeScreen(computer, 5);
+	ASSERT_FALSE(screen.get<ScreenOutput>().driven);
+
+	w.Run(60);
+
+	EXPECT_TRUE(computer.has<ComputerRuntime>());
+	EXPECT_FALSE(computer.has<ComputerFault>());
+	ExpectHelloWorld(screen);
+	EXPECT_GT(screen.get<ScreenOutput>().revision, 0U);
+}
+
+TEST(ComputerBoot, type1_rom_on_a_tr3200_drives_its_screen) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
+	const auto screen = w.MakeScreen(computer, 5);
+
+	w.Run(60);
+
+	EXPECT_FALSE(computer.has<ComputerFault>());
+	EXPECT_TRUE(screen.get<ScreenOutput>().driven);
+}
+
+TEST(ComputerBoot, screen_created_before_its_computer_is_still_plugged_in) {
+	ComputerWorld w;
+	const auto computer = w.world.entity();
+	const auto screen = w.MakeScreen(computer, 5);
+	computer.set<Computer>({.cpu = Cpu::dcpu16n, .rom = "roms/hello.ffi"});
+
+	w.Run(60);
+
+	ExpectHelloWorld(screen);
+}
+
+// Level data names the Computer as a sibling, which may come before or after the Device in the file.
+TEST(ComputerBoot, level_wired_to_resolves_a_sibling_computer_in_either_order) {
+	for (const bool computerFirst : {true, false}) {
+		ComputerWorld w;
+		const std::string computerJson =
+			R"({"name": "computer", "components": {"computer": {"cpu": "dcpu16n", "rom": "roms/hello.ffi"}}})";
+		const std::string screenJson =
+			R"({"name": "screen", "components": {"screen": {}, "device_slot": 5, "wired_to": "computer"}})";
+		const std::string children = computerFirst ? computerJson + "," + screenJson : screenJson + "," + computerJson;
+		// Two stands, so a name lookup that isn't scoped to the Device's parent would cross-wire them.
+		const std::string level = R"({"entities": [{"name": "stand_a", "children": [)" + children +
+			R"(]}, {"name": "stand_b", "children": [)" + children + "]}]}";
+		ASSERT_EQ(engine::level::LoadLevelFromSource(w.world, level), 2);
+
+		w.Run(60);
+
+		for (const char* stand : {"stand_a", "stand_b"}) {
+			const auto computer = w.world.lookup((std::string{stand} + "::computer").c_str());
+			const auto screen = w.world.lookup((std::string{stand} + "::screen").c_str());
+			ASSERT_TRUE(computer && screen) << stand;
+			EXPECT_EQ(screen.target<WiredTo>(), computer) << stand;
+			ExpectHelloWorld(screen);
+		}
+	}
+}
+
+TEST(ComputerBoot, a_slot_clash_skips_the_second_device_and_logs_both) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	const auto first = w.MakeScreen(computer, 5).set_name("first");
+	const auto second = w.MakeScreen(computer, 5).set_name("second");
+
+	w.Run(60);
+
+	EXPECT_TRUE(computer.has<ComputerRuntime>());
+	// hello.ffi drives the first TDA it finds, so exactly one Screen is plugged in and driven.
+	EXPECT_NE(first.get<ScreenOutput>().driven, second.get<ScreenOutput>().driven);
+	EXPECT_TRUE(w.Logged("'second' wants slot 5")) << "the skipped Device is named";
+	EXPECT_TRUE(w.Logged("which 'first' already has")) << "the Device holding the slot is named";
+}
+
+TEST(ComputerBoot, an_out_of_range_slot_skips_that_device_and_logs) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi").set_name("stand_computer");
+	const auto stray = w.MakeScreen(computer, 32).set_name("stray");
+	const auto screen = w.MakeScreen(computer, 5);
+
+	w.Run(60);
+
+	EXPECT_FALSE(stray.get<ScreenOutput>().driven);
+	ExpectHelloWorld(screen);
+	EXPECT_TRUE(w.Logged("'stray' wants slot 32 of 'stand_computer'"));
+}
+
+TEST(ComputerBoot, a_device_type_with_no_observer_is_ignored) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	w.world.entity().set<DeviceSlot>({3}).add<WiredTo>(computer);
+	const auto screen = w.MakeScreen(computer, 5);
+
+	w.Run(60);
+
+	EXPECT_TRUE(computer.has<ComputerRuntime>());
+	ExpectHelloWorld(screen);
+}
+
+TEST(ComputerFaults, a_missing_rom_faults_that_computer_and_the_other_keeps_running) {
+	ComputerWorld w;
+	const auto broken = w.MakeComputer(Cpu::tr3200, "roms/missing.ffi").set_name("broken");
+	const auto working = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	const auto screen = w.MakeScreen(working, 5);
+
+	w.Run(60);
+
+	ASSERT_TRUE(broken.has<ComputerFault>());
+	EXPECT_FALSE(broken.has<ComputerRuntime>());
+	EXPECT_NE(broken.get<ComputerFault>().reason.find("missing.ffi"), std::string::npos);
+	EXPECT_TRUE(w.Logged("'broken' failed to boot"));
+	ExpectHelloWorld(screen);
+}
+
+TEST(ComputerFaults, a_rom_over_32_kib_faults_that_computer_and_the_other_keeps_running) {
+	const auto assetDir = std::filesystem::temp_directory_path() / "trillek_computer_test_assets";
+	std::filesystem::create_directories(assetDir / "roms");
+	std::filesystem::copy_file(
+		std::filesystem::path{TRILLEK_ASSET_DIR} / "roms/hello.ffi",
+		assetDir / "roms/hello.ffi",
+		std::filesystem::copy_options::overwrite_existing
+	);
+	{
+		std::ofstream big(assetDir / "roms/big.ffi", std::ios::binary | std::ios::trunc);
+		const std::vector<char> bytes(32 * 1024 + 1, '\0');
+		big.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+	}
+
+	ComputerWorld w(assetDir.string());
+	const auto broken = w.MakeComputer(Cpu::tr3200, "roms/big.ffi").set_name("broken");
+	const auto working = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	const auto screen = w.MakeScreen(working, 5);
+
+	w.Run(60);
+
+	ASSERT_TRUE(broken.has<ComputerFault>());
+	EXPECT_NE(broken.get<ComputerFault>().reason.find("32769 bytes"), std::string::npos);
+	ExpectHelloWorld(screen);
+	std::filesystem::remove_all(assetDir);
+}
+
+TEST(ComputerClock, cycles_for_tick_runs_a_million_base_cycles_per_sixty_ticks) {
+	std::uint32_t carry = 0;
+	std::uint64_t total = 0;
+	for (int tick = 0; tick < 60; ++tick) {
+		const auto [cycles, next] = CyclesForTick(60, carry);
+		EXPECT_TRUE(cycles == 16'666U || cycles == 16'667U) << cycles;
+		total += cycles;
+		carry = next;
+	}
+	EXPECT_EQ(total, 1'000'000U);
+	EXPECT_EQ(carry, 0U);
+}
+
+TEST(ComputerClock, a_computer_runs_a_million_base_cycles_per_simulated_second) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	w.Run(1); // boots
+
+	w.Run(60);
+
+	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 1'000'000U);
+}
+
+TEST(ComputerClock, a_frame_worth_ten_ticks_runs_only_four) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	w.Run(1); // boots
+
+	w.Run(1, 10.0F * kTick);
+
+	// Four ticks are 4/60 s of a 1 MHz base clock, 66,666 whole cycles; the other six ticks are dropped.
+	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 66'666U);
+	w.Run(1);
+	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 66'666U + 16'667U) << "the dropped time doesn't come back";
+}
+
+TEST(ComputerTeardown, destroying_a_computer_or_its_screen_first_is_safe) {
+	for (const bool computerFirst : {true, false}) {
+		ComputerWorld w;
+		const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+		const auto screen = w.MakeScreen(computer, 5);
+		w.Run(10);
+
+		(computerFirst ? computer : screen).destruct();
+		w.Run(10);
+		(computerFirst ? screen : computer).destruct();
+		w.Run(10);
+	}
+}
+
+
+namespace {
+
+using Pixel = std::array<std::uint8_t, 4>;
+constexpr unsigned kCell = trillek::computers::kScreenCellPixels;
+
+Pixel PixelAt(const std::vector<std::uint8_t>& rgba, const unsigned x, const unsigned y) {
+	const std::size_t at = (std::size_t{y} * trillek::computers::kScreenWidth + x) * 4;
+	return {rgba.at(at), rgba.at(at + 1), rgba.at(at + 2), rgba.at(at + 3)};
+}
+
+// The distinct colors in the 8 x 8 pixels of the cell at `row`, `column`.
+std::set<Pixel> CellColors(const std::vector<std::uint8_t>& rgba, const unsigned row, const unsigned column) {
+	std::set<Pixel> colors;
+	for (unsigned y = 0; y < kCell; ++y) {
+		for (unsigned x = 0; x < kCell; ++x) {
+			colors.insert(PixelAt(rgba, column * kCell + x, row * kCell + y));
+		}
+	}
+	return colors;
+}
+
+} // namespace
+
+TEST(ScreenRaster, hello_world_rasterizes_to_320_by_240_opaque_rgba_with_glyphs_where_the_rom_wrote_them) {
+	ComputerWorld w;
+	const auto screen = w.MakeScreen(w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi"), 5);
+	w.Run(60);
+
+	const auto rgba = RasterizeScreen(screen.get<ScreenOutput>());
+
+	ASSERT_EQ(rgba.size(), 320U * 240U * 4U);
+	for (std::size_t i = 3; i < rgba.size(); i += 4) {
+		ASSERT_EQ(rgba[i], 255U) << "pixel " << i / 4 << " isn't opaque";
+	}
+	// The "H" of "Hello World!" (row 15, column 13) has ink and paper; the space after "Hello" has paper only.
+	EXPECT_EQ(CellColors(rgba, 15, 13).size(), 2U);
+	EXPECT_EQ(CellColors(rgba, 15, 18).size(), 1U);
+}
+
+// Neither ROM in hand turns the cursor on, so the snapshot is built by hand: a cursor at row 2, column 3 covering the
+// cell's scanlines 6 and 7 in palette color 15, over a blank screen.
+TEST(ScreenRaster, cursor_is_drawn_in_its_cell_only_while_shown) {
+	ScreenOutput output;
+	output.cursor = true;
+	output.cursorBlink = true;
+	output.cursorRow = 2;
+	output.cursorColumn = 3;
+	output.cursorStart = 6;
+	output.cursorEnd = 7;
+	output.cursorColor = 15;
+
+	output.cursorShown = false;
+	const auto hidden = RasterizeScreen(output);
+	output.cursorShown = true;
+	const auto shown = RasterizeScreen(output);
+
+	EXPECT_EQ(CellColors(hidden, 2, 3).size(), 1U);
+	EXPECT_EQ(PixelAt(shown, 3 * 8, 2 * 8 + 5), PixelAt(hidden, 3 * 8, 2 * 8 + 5)); // above the cursor's scanlines
+	EXPECT_NE(PixelAt(shown, 3 * 8, 2 * 8 + 6), PixelAt(hidden, 3 * 8, 2 * 8 + 6));
+	EXPECT_NE(PixelAt(shown, 3 * 8 + 7, 2 * 8 + 7), PixelAt(hidden, 3 * 8 + 7, 2 * 8 + 7));
+	EXPECT_EQ(PixelAt(shown, 4 * 8, 2 * 8 + 6), PixelAt(hidden, 4 * 8, 2 * 8 + 6)); // the next cell
+}
+
+// type1.asm polls its Keyboard and echoes each printable keycode at its cursor, which starts at row 0, column 0.
+TEST(KeyboardInputDrain, keystrokes_reach_the_program_in_order_and_the_queue_empties) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
+	const auto screen = w.MakeScreen(computer, 5);
+	const auto keyboard = w.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(computer);
+	w.Run(30);
+
+	keyboard.get_mut<KeyboardInput>().pending = {
+		Keystroke{.scancode = 'H', .keycode = 'h'},
+		Keystroke{.scancode = 'I', .keycode = 'I', .modifiers = 0x1},
+		Keystroke{.scancode = '1', .keycode = '!', .modifiers = 0x1},
+	};
+	w.Run(1);
+	EXPECT_TRUE(keyboard.get<KeyboardInput>().pending.empty());
+
+	w.Run(30);
+	EXPECT_EQ(TextAt(screen.get<ScreenOutput>(), 0, 0, 3), "hI!");
+}
+
+TEST(KeyboardInputDrain, a_keyboard_whose_computer_faulted_still_empties_its_queue) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::tr3200, "roms/missing.ffi");
+	const auto keyboard = w.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(computer);
+	w.Run(1);
+	ASSERT_TRUE(computer.has<ComputerFault>());
+
+	keyboard.get_mut<KeyboardInput>().pending = {Keystroke{.scancode = 'A', .keycode = 'a'}};
+	w.Run(1);
+
+	EXPECT_TRUE(keyboard.get<KeyboardInput>().pending.empty());
+}

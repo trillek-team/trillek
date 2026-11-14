@@ -42,7 +42,7 @@ if (BUILD_TESTING)
     include(GoogleTest)
 endif ()
 
-# ── Targets (ADR 0003) ───────────────────────────────────────────────────────
-add_subdirectory(shared)
-add_subdirectory(client)
-add_subdirectory(server)
+# ── Targets (ADR 0006) ───────────────────────────────────────────────────────
+add_subdirectory(src)
+add_subdirectory(apps/client)
+add_subdirectory(apps/dedicated_server)

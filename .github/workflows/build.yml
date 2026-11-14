@@ -41,6 +41,6 @@ jobs:
         with:
           name: sandbox-${{ matrix.os }}-release
           path: |
-            build/desktop-test/server/Release/
-            build/desktop-test/client/Release/
+            build/desktop-test/apps/dedicated_server/Release/
+            build/desktop-test/apps/client/Release/
           if-no-files-found: warn

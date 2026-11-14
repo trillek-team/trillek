@@ -1,0 +1,96 @@
+#include "movement/client/avatar_input_module.hpp"
+
+#include "computers/client/focus_module.hpp"
+#include "engine/input/input_components.hpp"
+#include "engine/platform/platform.hpp"
+#include "engine/render/render_components.hpp"
+#include "engine/spatial/spatial_components.hpp"
+#include "movement/movement_module.hpp"
+
+namespace trillek::movement {
+
+namespace {
+
+using computers::Focus;
+using engine::input::InputState;
+namespace KeyCode = engine::input::KeyCode;
+
+float Axis(const InputState& input, const int positive, const int negative) {
+	return (input.IsKeyDown(positive) ? 1.0F : 0.0F) - (input.IsKeyDown(negative) ? 1.0F : 0.0F);
+}
+
+void UpdateCursorLock(const InputState& input, engine::platform::Platform& platform) {
+	if (input.mouse.right.pressed) {
+		platform.SetCursorLocked(!platform.IsCursorLocked());
+	}
+	if (input.WasKeyPressed(KeyCode::Escape)) {
+		platform.SetCursorLocked(false);
+	}
+}
+
+// The camera child's rotation: the view's pitch, and in Focus its yaw relative to the Avatar.
+void WriteLookToCamera(const flecs::entity avatar, const float pitch, const float yawOffset) {
+	avatar.children([pitch, yawOffset](const flecs::entity child) {
+		if (child.has<engine::render::Camera>() && child.has<engine::spatial::Transform>()) {
+			auto& rotation = child.get_mut<engine::spatial::Transform>().rotation;
+			rotation.x = pitch;
+			rotation.y = yawOffset;
+		}
+	});
+}
+
+// The Avatar's Focus pair, or null out of Focus.
+Focus* TryGetFocus(const flecs::entity avatar) {
+	const flecs::entity keyboard = avatar.target<Focus>();
+	return keyboard ? avatar.try_get_mut<Focus>(keyboard) : nullptr;
+}
+
+} // namespace
+
+AvatarInputModule::AvatarInputModule(flecs::world& world) {
+	world.module<AvatarInputModule>();
+	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in PostLoad.
+	world.import<computers::FocusModule>();
+
+	// A run() rather than each(), so the cursor lock toggles once per frame however many entities match.
+	world.system<MoveIntent, ViewAngles>("SampleAvatarInput")
+		.kind(flecs::PostLoad)
+		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first, and writes
+		// its yaw offset.
+		.write<Focus>(flecs::Wildcard)
+		.run([](flecs::iter& it) {
+			const auto world = it.world();
+			const auto& input = world.get<InputState>();
+			auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
+
+			UpdateCursorLock(input, platform);
+			const bool locked = platform.IsCursorLocked();
+			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};
+
+			while (it.next()) {
+				auto intents = it.field<MoveIntent>(0);
+				auto angles = it.field<ViewAngles>(1);
+				for (const auto i : it) {
+					// In Focus the keys go to the Keyboard, so the Avatar stands still, and look turns only the camera:
+					// its yaw goes to the Focus pair's offset instead of ViewAngles.
+					Focus* focus = TryGetFocus(it.entity(i));
+					const bool inFocus = focus != nullptr;
+
+					intents[i].axes = inFocus ? glm::vec2{0.0F} : axes;
+					if (locked) {
+						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
+						if (inFocus) {
+							focus->yawOffset += yawDelta;
+						} else {
+							angles[i].yaw += yawDelta;
+						}
+						angles[i].pitch -= input.mouse.relative.y * kLookSensitivity;
+						angles[i] = ClampViewAngles(angles[i]);
+					}
+					WriteLookToCamera(it.entity(i), angles[i].pitch, inFocus ? focus->yawOffset : 0.0F);
+				}
+			}
+		});
+}
+
+} // namespace trillek::movement
