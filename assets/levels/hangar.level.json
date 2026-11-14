@@ -154,51 +154,19 @@
 				"transform": {
 					"position": [-8.0, 0.0, -3.0],
 					"rotation": [0.0, -1.5708, 0.0]
-				}
+				},
+				"spawn_point": {}
 			}
 		},
 		{
-			"name": "avatar",
+			"name": "player_spawn_b",
 			"components": {
 				"transform": {
-					"position": [-8.0, 0.0, -3.0],
+					"position": [-8.0, 0.0, -1.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
-				"character_body": {
-					"mass": 10.0
-				},
-				"collision_shape": {
-					"type": "capsule",
-					"capsule_radius": 0.3,
-					"capsule_height": 1.2,
-					"offset": [0.0, 0.9, 0.0]
-				},
-				"move_speeds": {},
-				"move_intent": {},
-				"interaction_range": {
-					"radius": 2.0
-				},
-				"view_angles": {
-					"yaw": -1.5708,
-					"pitch": 0.0
-				}
-			},
-			"children": [
-				{
-					"name": "camera",
-					"components": {
-						"transform": {
-							"position": [0.0, 1.65, 0.0]
-						},
-						"camera": {
-							"fov": 45.0,
-							"near": 0.1,
-							"far": 200.0,
-							"aspect_ratio": 1.7777778
-						}
-					}
-				}
-			]
+				"spawn_point": {}
+			}
 		},
 		{
 			"name": "hangar_light",

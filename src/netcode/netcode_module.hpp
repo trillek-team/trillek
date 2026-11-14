@@ -1,0 +1,61 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include <flecs.h>
+
+namespace trillek::netcode {
+
+// The number the Server gives a replicated entity, which both worlds use to name it on the wire: a counter from 1,
+// never reused within a Server's run. Only the netcode sets it, on the Server when it binds or spawns the entity and
+// on the Client when that binding or spawn arrives. 0 names nothing.
+struct NetworkId {
+	std::uint32_t value{0};
+
+	[[nodiscard]] auto operator<=>(const NetworkId&) const = default;
+};
+
+// The replication marker: a (Replicated, Snapshot) or (Replicated, Stream) pair on a component's own entity makes it
+// a Replicated Component and says how it travels. A component without the pair is a Local Component and is never
+// sent (ADR 0004). Add it where the component is registered, with MarkReplicated.
+struct Replicated {};
+
+// Snapshot Replication: unreliably, as Delta Updates against the state the Client last acknowledged.
+struct Snapshot {};
+
+// Stream Replication: reliably and in order, every change.
+struct Stream {};
+
+// A Replicated Component as the netcode found it in a world.
+struct ReplicatedComponent {
+	flecs::id_t id;
+	// Its name on the wire: the component's path, which is the same in both worlds.
+	std::string name;
+};
+
+// Flecs module for both worlds: registers the components above and the byte-buffer type the encoding seam sends as
+// base64 (see encoding.hpp).
+class NetcodeModule {
+public:
+	explicit NetcodeModule(flecs::world& world);
+};
+
+// Makes `Component` a Replicated Component that travels as `Mode` (Snapshot or Stream). The component must be
+// reflected, since its values are encoded through Flecs reflection. Call it in a module constructor, after
+// importing NetcodeModule.
+template<typename Component, typename Mode>
+void MarkReplicated(flecs::world& world) {
+	world.component<Component>().template add<Replicated, Mode>();
+}
+
+// Every component in `world` marked (Replicated, mode), ordered by name.
+[[nodiscard]] std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, flecs::id_t mode);
+
+template<typename Mode>
+[[nodiscard]] std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world) {
+	return FindReplicatedComponents(world, world.component<Mode>().id());
+}
+
+} // namespace trillek::netcode

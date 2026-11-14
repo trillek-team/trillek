@@ -31,8 +31,8 @@ namespace {
 
 // A headless Client world: movement, both Computer halves, and the Client's avatar input and Focus modules over the
 // Framework's HeadlessPlatform, with InputState and TypedText written directly each frame instead of polled. The Avatar
-// stands at the origin, facing yaw 0, with the default 2 m Interaction Range and a Camera child, and the hint label
-// waits hidden.
+// is the Client's own and stands at the origin, facing yaw 0, with the default 2 m Interaction Range and a Camera
+// child, and the hint label waits hidden.
 struct FocusWorld {
 	engine::platform::HeadlessPlatform platform;
 	flecs::world world;
@@ -54,7 +54,8 @@ struct FocusWorld {
 					 .set<MoveIntent>({})
 					 .set<trillek::movement::ViewAngles>({})
 					 .set<trillek::movement::MoveSpeeds>({})
-					 .set<InteractionRange>({});
+					 .set<InteractionRange>({})
+					 .add<trillek::movement::OwnAvatar>();
 		camera = world.entity().child_of(avatar).set<Transform>({}).set<engine::render::Camera>({});
 		hint = world.entity()
 				   .add<FocusHint>()

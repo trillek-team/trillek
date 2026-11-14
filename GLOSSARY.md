@@ -81,7 +81,8 @@ The in-world entity that represents one Player and that the Player moves only th
 _Avoid_: player entity, pawn, character
 
 **Spawn Point**:
-A place in a level where the Server puts a joining Player's new Avatar.
+A place in a level where the Server puts a joining Player's new Avatar: a level entity with the `spawn_point`
+component. A level needs at least one, and joining Players take them in turn.
 _Avoid_: spawn, start position
 
 **Player Record**:
@@ -277,7 +278,8 @@ _Avoid_: dead reckoning
 
 **Baseline**:
 The Replicated Component state the Server knows a given Client holds, which Delta Updates for that Client are computed
-against.
+against. A joining Client's Baseline is empty for spawned entities and, for level entities, the state the level loaded
+with.
 _Avoid_: shadow state, snapshot cache
 
 **Delta Update**:
@@ -285,8 +287,8 @@ A message carrying only the Replicated Component changes between a Client's Base
 _Avoid_: diff, patch
 
 **Full Sync**:
-A message carrying all Replicated Component state for a Client, sent when it joins or reconnects and when it falls too
-far behind to receive a Delta Update.
+A message carrying all Replicated Component state for a Client that the level it loaded doesn't already give it, sent
+when it joins or reconnects and when it falls too far behind to receive a Delta Update.
 _Avoid_: resync, keyframe
 
 **Snapshot Replication**:

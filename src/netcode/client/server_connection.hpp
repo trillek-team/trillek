@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include <flecs.h>
+
+#include "netcode/messages.hpp"
+#include "netcode/transport.hpp"
+
+namespace trillek::netcode {
+
+// How a Client asks to join.
+struct JoinRequest {
+	// Empty asks the Server to assign one, as offline play does.
+	std::string username;
+	// What the transport connects to. The Integrated Server's pair ignores it.
+	std::string address;
+	// The build's own, unless a test wants to be refused.
+	std::uint32_t protocolVersion{kProtocolVersion};
+};
+
+// Where a Client stands with its Server.
+enum class JoinState : std::uint8_t {
+	// Connecting, or connected and waiting for the Server's answer to Hello.
+	Joining,
+	// Welcomed: the world's Welcome singleton says as whom, and Replication flows.
+	Joined,
+	// The Server answered Reject. Reason() says why.
+	Rejected,
+	// The connection couldn't be made, or was lost. Reason() says why.
+	Disconnected,
+};
+
+// A Client's connection to its Server, whichever kind: the Integrated Server through its pair, or one across a
+// network. It connects on the transport it is given, says Hello, and from then on hands the Client's world what the
+// Server sends. The world needs NetcodeClientModule imported and must outlive this. Destroying it leaves the Server.
+//
+// Single-threaded: call Poll() once per Frame, before the world's Frame runs, from the thread that owns the world.
+class ServerConnection {
+public:
+	ServerConnection(flecs::world& world, std::unique_ptr<Transport> transport, JoinRequest request);
+	~ServerConnection();
+
+	ServerConnection(const ServerConnection&) = delete;
+	ServerConnection& operator=(const ServerConnection&) = delete;
+
+	// Polls the transport. The handshake is answered at once: Welcome sets the world's Welcome singleton. Replication
+	// messages are only buffered, in the world's ReceivedReplication, for the next Tick to apply; anything arriving
+	// before Welcome is dropped.
+	void Poll();
+
+	[[nodiscard]] JoinState State() const { return state; }
+
+	// Why the Client was rejected or disconnected; empty otherwise.
+	[[nodiscard]] const std::string& Reason() const { return reason; }
+
+	// The Client's own Avatar, or a null entity until its spawn has been applied.
+	[[nodiscard]] flecs::entity OwnAvatar() const;
+
+private:
+	void Handle(const Message& message);
+
+	flecs::world& world;
+	std::unique_ptr<Transport> transport;
+	JoinRequest request;
+	ConnectionId connection{};
+	JoinState state = JoinState::Joining;
+	std::string reason;
+};
+
+} // namespace trillek::netcode

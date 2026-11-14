@@ -48,11 +48,13 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.module<AvatarInputModule>();
 	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in the Frame sample.
 	world.import<computers::FocusModule>();
+	world.component<OwnAvatar>();
 
 	// A run() rather than each(), so the cursor lock toggles once per Frame however many entities match. A FrameSample
 	// system, so the Frame's Ticks see this Frame's intent.
 	world.system<MoveIntent, ViewAngles>("SampleAvatarInput")
 		.kind(flecs::PostLoad)
+		.with<OwnAvatar>()
 		// Reads the Focus pair UpdateFocus adds or removes this Frame, so Flecs merges those commands first. It must be
 		// a read: a write annotation alone inserts no merge. The yaw offset it writes in place needs no command.
 		.read<Focus>(flecs::Wildcard)

@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <flecs.h>
+
+#include "netcode/messages.hpp"
+#include "netcode/netcode_module.hpp"
+
+namespace trillek::netcode {
+
+// Server-local singleton: how often the Server sends replicated state. Configuration.
+struct ReplicationConfig {
+	// A Snapshot send goes out every this many Ticks: 2 is 30 Hz at the 60 Hz Tick.
+	std::uint32_t sendIntervalTicks{2};
+};
+
+// The Server's send side of Replication: it hands out Network Ids and turns the world's Replicated Components into
+// the messages that carry them. It decides what to say, never to whom: the Server sends what this returns.
+//
+// An entity replicates once it has a Network Id, which it gets one of two ways. A level entity is bound: both worlds
+// loaded it, so the Client only needs its id. Any other entity is spawned: the Client builds its own from a prefab.
+class Replication {
+public:
+	// `world` needs NetcodeModule imported, and every Module that marks a Replicated Component imported before this
+	// is built. It must outlive this.
+	explicit Replication(flecs::world& world);
+
+	// Gives a Network Id to every named entity under the world's level root, and takes their Replicated Components
+	// as they stand for the level's Baseline. Call it once, straight after the level loads and before any Tick: a
+	// Client that loads the same level already holds that state, so only what changes since ever travels.
+	void BindLevel();
+
+	// Gives `entity` a Network Id as a spawned instance of the prefab named `prefab`, and names it `<prefab>_<id>`.
+	NetworkId Spawn(flecs::entity entity, std::string_view prefab);
+
+	// Stops replicating a spawned entity that is about to be destroyed. Its Network Id is never used again.
+	void Forget(NetworkId id);
+
+	// The entity `id` names, or a null entity.
+	[[nodiscard]] flecs::entity Find(NetworkId id) const;
+
+	// What a Client needs before any state makes sense, for the reliable lane right after its Welcome: the level's
+	// bindings, then a Spawn for every spawned entity alive now.
+	[[nodiscard]] std::vector<Message> Introduction() const;
+
+	// The Spawn message for one spawned entity, for the Clients already playing when it appears.
+	[[nodiscard]] netcode::Spawn SpawnMessage(NetworkId id) const;
+
+	// Snapshot Replication's Full Sync as of `serverTick`: a Delta Update against the Baseline a Client starts with,
+	// which is empty for spawned entities and the level's Baseline for level entities. Encoded for the unreliable
+	// lane and split so no message is larger than `largestMessage` bytes, each carrying whole entities. An entity
+	// too large to fit a message alone is left out, with an error logged.
+	[[nodiscard]] std::vector<std::vector<std::byte>>
+	FullSync(std::uint64_t serverTick, std::size_t largestMessage) const;
+
+private:
+	// Each replicated entity's Snapshot components, encoded.
+	using EntityStates = std::map<NetworkId, std::vector<ComponentState>>;
+
+	[[nodiscard]] NetworkId NextId();
+	[[nodiscard]] EntityStates Capture() const;
+
+	flecs::world& world;
+	std::vector<ReplicatedComponent> snapshotComponents;
+	flecs::query<const NetworkId> replicated;
+	std::uint32_t lastId = 0;
+	std::vector<LevelBinding> levelBindings;
+	EntityStates levelBaseline;
+	std::map<NetworkId, flecs::entity> entities;
+	// Spawned entities' prefab names.
+	std::map<NetworkId, std::string> spawned;
+};
+
+} // namespace trillek::netcode

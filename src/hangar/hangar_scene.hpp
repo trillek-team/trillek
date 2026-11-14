@@ -10,8 +10,9 @@ namespace trillek::hangar {
 struct HangarSceneTag {};
 
 // The hangar, which a Client's world and a Server's both start in. It only loads levels/hangar.level.json under its
-// scene root; everything in the hangar lives in that level, so Unload removes its entities with one destruct of the
-// root, plus the level's ambient_light singleton.
+// scene root (through levels::LoadLevel, so the world needs LevelsModule imported); everything in the hangar lives in
+// that level, so Unload removes its entities with one destruct of the root, plus the level's ambient_light singleton.
+// Avatars aren't in the level: the Server spawns them at its Spawn Points.
 class HangarScene : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override;

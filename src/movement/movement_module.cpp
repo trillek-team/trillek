@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/engine.hpp"
+#include "netcode/netcode_module.hpp"
 
 namespace trillek::movement {
 
@@ -65,6 +66,7 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.import<engine::core::CoreModule>();
 	world.import<engine::spatial::SpatialModule>();
 	world.import<engine::physics::PhysicsModule>();
+	world.import<netcode::NetcodeModule>();
 	world.module<MovementModule>();
 
 	world.component<MoveIntent>().member("axes", &MoveIntent::axes);
@@ -73,6 +75,12 @@ MovementModule::MovementModule(flecs::world& world) {
 		.member("forward", &MoveSpeeds::forward)
 		.member("backward", &MoveSpeeds::backward)
 		.member("strafe", &MoveSpeeds::strafe);
+
+	// Where an Avatar is and where its Player looks change continuously, so both travel by Snapshot Replication.
+	// Transform is the Framework's component, marked here because the Avatar's is the one that replicates. A level
+	// entity's only travels if it moves away from where the level put it.
+	netcode::MarkReplicated<engine::spatial::Transform, netcode::Snapshot>(world);
+	netcode::MarkReplicated<ViewAngles, netcode::Snapshot>(world);
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
 	RegisterLevelLoaders(world);

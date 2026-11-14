@@ -1,0 +1,79 @@
+#pragma once
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <flecs.h>
+#include <gtest/gtest.h>
+
+#include "engine/engine.hpp"
+#include "netcode/client/server_connection.hpp"
+#include "netcode/in_memory_transport.hpp"
+#include "netcode/network_conditioner.hpp"
+#include "netcode/server/server.hpp"
+
+namespace trillek::netcode {
+
+// How one harness Client joins and over what network.
+struct HarnessClientOptions {
+	JoinRequest join;
+	// Off by default: every message arrives on the next poll.
+	ConditionerSettings conditioner;
+	std::size_t largestUnreliableMessage = kInMemoryLargestUnreliableMessage;
+};
+
+// One headless Client in the harness: a world with the hangar loaded and the Client Modules that don't render, and
+// its connection to the harness's Server.
+class HarnessClient {
+public:
+	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
+	[[nodiscard]] ServerConnection& Connection() { return *connection; }
+	// The largest unreliable message the Server has sent this Client, in bytes.
+	[[nodiscard]] std::size_t LargestUnreliableReceived() const { return *largestUnreliableReceived; }
+
+private:
+	friend class NetcodeHarness;
+
+	// Declared first so it is destroyed last: the connection goes before the world it delivers into.
+	std::unique_ptr<engine::EngineContext> context;
+	std::unique_ptr<ServerConnection> connection;
+	std::shared_ptr<std::size_t> largestUnreliableReceived = std::make_shared<std::size_t>(0);
+};
+
+// The Netcode Harness: one Server and any number of headless Client worlds in one process, joined over in-memory
+// transports through Network Conditioners and stepped by a test clock, so a netcode test needs no socket and no wall
+// clock and a lossy run repeats exactly. Derive a test fixture from it (TEST_F).
+class NetcodeHarness : public testing::Test {
+protected:
+	// One Frame of the test clock: a Tick's worth, so each Step runs one Tick in every world.
+	static constexpr std::chrono::microseconds kFrame{1'000'000 / 60};
+
+	NetcodeHarness();
+	~NetcodeHarness() override;
+
+	// Adds a Client and starts it joining. The Server sees it on the next Step. The reference stays valid for the
+	// life of the fixture.
+	HarnessClient& AddClient(HarnessClientOptions options = {});
+
+	// Advances the test clock `frames` Frames. Each Frame steps the Server, then each Client in the order added.
+	void Step(int frames = 1);
+
+	// Steps until `client` is no longer Joining, then a few Frames more so the Replication behind a Welcome is
+	// applied. Fails the test if the Server never answers.
+	void StepUntilAnswered(HarnessClient& client);
+
+	[[nodiscard]] Server& TheServer() { return *server; }
+
+private:
+	std::chrono::microseconds now{0};
+	// Declared before the Clients so it is destroyed after them: each Client leaves a Server that is still there.
+	std::unique_ptr<Server> server;
+	std::vector<std::unique_ptr<HarnessClient>> clients;
+	std::uint64_t nextSeed = 1;
+};
+
+} // namespace trillek::netcode

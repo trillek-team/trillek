@@ -57,6 +57,8 @@ if (BUILD_TESTING)
     add_trillek_test(trillek_game_test trillek_game ${TRILLEK_GAME_TESTS})
     target_compile_definitions(trillek_game_test PRIVATE TRILLEK_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
-    # Headless Client worlds through the Framework's HeadlessPlatform.
+    # Headless Client worlds through the Framework's HeadlessPlatform. The Netcode Harness loads the hangar from
+    # Trillek's assets/ into a Server and its Clients.
     add_trillek_test(trillek_client_test trillek_client ${TRILLEK_CLIENT_TESTS})
+    target_compile_definitions(trillek_client_test PRIVATE TRILLEK_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 endif ()

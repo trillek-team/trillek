@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string_view>
 #include <thread>
@@ -6,6 +7,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "avatar/avatar_module.hpp"
 #include "client_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
@@ -16,7 +18,10 @@
 #include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/client/server_connection.hpp"
 #include "netcode/conditioner_flags.hpp"
+#include "netcode/gns_transport.hpp"
+#include "netcode/network_conditioner.hpp"
 #include "netcode/server/server.hpp"
 
 namespace {
@@ -31,6 +36,9 @@ constexpr int kRestPort = 27760;
 // The Integrated Server's world serves this many ports above the Client's, wherever FLECS_REST_PORT put the Client.
 constexpr int kIntegratedServerPortOffset = 2;
 
+// The Network Conditioner's seed in a Game, fixed so a bad connection plays the same way twice.
+constexpr std::uint64_t kConditionerSeed = 1;
+
 // Frames per second. A separate lever from the Tick rate (FixedStepConfig): it changes how often the Client renders,
 // never how fast it simulates.
 constexpr int kFrameRate = 60;
@@ -39,7 +47,7 @@ constexpr int kFrameRate = 60;
 
 int main(int argc, char** argv) {
 	trillek::logging::InitLogging("trillek_client.log");
-	// Parsed now so a bad flag fails at launch; the transport they wrap arrives with the Server.
+	// Parsed now so a bad flag fails at launch.
 	const std::vector<std::string_view> arguments(argv, argv + argc);
 	const auto conditioner = trillek::netcode::ParseConditionerFlags(arguments);
 	if (!conditioner) {
@@ -47,7 +55,7 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 	if (!conditioner->IsOff()) {
-		spdlog::info("Network Conditioner: {} ms lag, {} ms jitter, {}% loss (no transport to wrap yet)",
+		spdlog::info("Network Conditioner: {} ms lag, {} ms jitter, {}% loss",
 				conditioner->lag.count(), conditioner->jitter.count(), conditioner->lossPercent);
 	}
 	engine::profiling::InstallFlecsSystemZones();
@@ -61,16 +69,21 @@ int main(int argc, char** argv) {
 	engine::ecs::InitializeRemoteAPI(*context->GetWorld(), kRestPort);
 
 	const engine::App app(context.get());
-	// The Modules for both worlds, then the Server Module that runs the Computers (nothing replicates from the
-	// Integrated Server yet, so the Client still runs its own), then the Client Modules.
+	// The Modules for both worlds, then the Server Module that runs the Computers (their Screens don't replicate from
+	// the Integrated Server yet, so the Client still runs its own), then the Client Modules.
 	context->GetWorld()->import<trillek::movement::MovementModule>();
+	context->GetWorld()->import<trillek::avatar::AvatarModule>();
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
 	context->GetWorld()->import<trillek::computers::ComputerServerModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
+	if (const auto prefab = trillek::avatar::DefineAvatarPrefab(*context->GetWorld()); !prefab) {
+		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefab.error());
+		return 1;
+	}
 	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());
 
-	// The Integrated Server: a second world in this process, stepped on this thread. Nothing connects the two worlds
-	// yet. Declared after the Client's context, so it is torn down first.
+	// The Integrated Server: a second world in this process, stepped on this thread. Declared after the Client's
+	// context, so it is torn down first.
 	const int clientRestPort = context->GetWorld()->get<flecs::Rest>().port;
 	trillek::netcode::Server server(
 		context->GetPlatform()->AssetDirectory(),
@@ -79,11 +92,37 @@ int main(int argc, char** argv) {
 			.portEnv = engine::ecs::RestPortEnv::Ignore,
 		}
 	);
+
+	// Offline play joins the Integrated Server like any other Client: through a transport, here the socket pair, with
+	// the Network Conditioner around the Client's end when the --net-* flags ask for a worse network.
+	auto pair = trillek::netcode::MakeGnsSocketPair();
+	if (!pair) {
+		engine::ecs::WorldLog(*context->GetWorld()).error("Can't reach the Integrated Server: {}", pair.error());
+		return 1;
+	}
+	server.AddTransport(std::move(pair->listening));
+	std::unique_ptr<trillek::netcode::Transport> transport = std::move(pair->connecting);
+	if (!conditioner->IsOff()) {
+		transport = std::make_unique<trillek::netcode::NetworkConditioner>(
+			std::move(transport),
+			*conditioner,
+			[] {
+				return std::chrono::duration_cast<std::chrono::microseconds>(
+					std::chrono::steady_clock::now().time_since_epoch()
+				);
+			},
+			kConditionerSeed
+		);
+	}
+	// Declared after the Server, so the Client leaves before the Server goes.
+	trillek::netcode::ServerConnection connection(*context->GetWorld(), std::move(transport), {});
 	engine::ecs::WorldLog(*context->GetWorld()).info("Trillek client started");
 
 	while (!context->GetPlatform()->ShouldClose()) {
-		// Each Frame steps the Server's world, then the Client's, with the same dt.
+		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server
+		// sent before its own Frame, whose first Tick applies it.
 		server.Step(context->GetPlatform()->DeltaTime());
+		connection.Poll();
 		app.Tick();
 		app.PostTick();
 		engine::profiling::MarkFrame();

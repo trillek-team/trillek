@@ -12,7 +12,7 @@ struct MoveIntent {
 };
 
 // Where an Avatar's Player is looking, in radians: yaw about world up, pitch about the resulting right. Keep it within
-// ClampViewAngles' range. Yaw 0 faces -Z, π/2 faces -X and -π/2 faces +X.
+// ClampViewAngles' range. Yaw 0 faces -Z, π/2 faces -X and -π/2 faces +X. A Replicated Component (Snapshot).
 struct ViewAngles {
 	float yaw{0.0F};
 	float pitch{0.0F};
@@ -34,8 +34,8 @@ struct MoveSpeeds {
 // in PreUpdate, so each Tick applies the intent current when it starts before PhysicsStep (OnUpdate) moves the
 // character.
 // Both worlds run it, so the Server can compute movement from the same intent later.
-// Imports the Framework modules whose components it reads and writes (core, spatial, physics), which makes it usable
-// in a bare world.
+// Imports the Framework modules whose components it reads and writes (core, spatial, physics) and NetcodeModule, whose
+// marker it puts on ViewAngles and the Framework's Transform, which makes it usable in a bare world.
 class MovementModule {
 public:
 	explicit MovementModule(flecs::world& world);

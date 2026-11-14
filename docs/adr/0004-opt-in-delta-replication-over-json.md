@@ -77,8 +77,11 @@ so the Client saying so is the only way the Server learns it.
 
 ## Full Syncs
 
-For Snapshot Replication, a Full Sync is a Delta Update against an empty Baseline. It is sent unreliably and repeated
-every send until the Client acknowledges one. For Stream Replication, it is the full value, sent once on the reliable
+For Snapshot Replication, a Full Sync is a Delta Update against the Baseline a Client starts with. That Baseline is
+empty for spawned entities. For level entities it is the state the level loaded with, which the Server records as it
+binds them: a Client that loaded the same level already holds it, so level geometry never travels and a level entity
+is sent only once it differs from the level. The Full Sync is sent unreliably and repeated every send until the
+Client acknowledges one. For Stream Replication, it is the full value, sent once on the reliable
 lane.
 
 ## Full Sync triggers

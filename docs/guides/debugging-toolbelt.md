@@ -23,15 +23,22 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   `FLECS_REST_PORT=27762 node tools/flecs-api.js ...` reads what the Server believes while 27760 shows what the Client
   shows. A Client launched with `FLECS_REST_PORT=27763` has its Integrated Server on 27765.
 - **After launching, `wait <Leaf>`** with a component only that world registers: `wait ScreenTexture` for the Client.
-  A Server's world registers no component of its own yet (the Client's world still imports the Computers' Server
-  half), so use `wait ComputerRuntime` there and tell a Server's world from a Client's by `find ScreenTexture`
-  printing `[]`. The leaf is a component, not an entity such as `HangarSceneRoot`. If the timeout says no server
-  answered, the Game didn't start; if it says the server is up without the component, someone else's instance holds
-  the port, so relaunch yours with a free `FLECS_REST_PORT` and give the tools the same value.
+  For a Server's world, `wait ReplicationConfig`, which only a Server registers. The leaf is a component, not an
+  entity such as `HangarSceneRoot`. If the timeout says no server answered, the Game didn't start; if it says the
+  server is up without the component, someone else's instance holds the port, so relaunch yours with a free
+  `FLECS_REST_PORT` and give the tools the same value.
 - **Run `flecs-api.js` from Bash.** PowerShell mangles the quotes in `set`'s JSON argument. Launch the Game with
   PowerShell's `Start-Process -PassThru` for its PID, then drive it from Bash.
 - **Query by full dot-path.** `find <Leaf>` prints it (`find Transform` gives `engine.spatial.SpatialModule.Transform`).
-  Level entities are addressed by path from the scene root, for example `HangarSceneRoot.avatar.camera`.
+  Level entities are addressed by path from the scene root, for example `HangarSceneRoot.vidstand_a.screen`.
+- **Avatars aren't level entities.** The Server spawns one for each Player, and both worlds name it `avatar_<id>` at
+  the world's root, `<id>` being its Network Id (`avatar_18`, with the Client's own camera at `avatar_18.camera`).
+  To find them, query `trillek.avatar.AvatarModule.Avatar, trillek.netcode.NetcodeModule.NetworkId` on either port;
+  on the Client, add `trillek.movement.AvatarInputModule.OwnAvatar` for the one its Player controls, and read the
+  `trillek.netcode.NetcodeClientModule.Welcome` singleton for the username and Avatar the Server gave it. Offline,
+  the Client moves its own Avatar locally, so the two worlds' copies part ways as soon as it walks.
+- **`PlaceholderCamera`** at a world's root is a workaround for a Framework bug (see `levels/level.hpp`): a Server's
+  world keeps it, and a Client's has it until its own Avatar arrives.
 - **`set` can report `applied: false` when the value did land.** Confirm with a `query` or `entity` read.
 
 ## Screenshots
@@ -43,9 +50,12 @@ Run it with no arguments for the other modes (`-Process <name>`, `-Wasm`).
 **To frame a shot**, move the Avatar and aim its view, since the spawn view rarely shows what you're checking:
 
 ```bash
-node tools/flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":-4.5,"y":0,"z":1.5}}' HangarSceneRoot.avatar
-node tools/flecs-api.js set trillek.movement.MovementModule.ViewAngles '{"yaw":0,"pitch":-0.2}' HangarSceneRoot.avatar
+node tools/flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":-4.5,"y":0,"z":1.5}}' avatar_18
+node tools/flecs-api.js set trillek.movement.MovementModule.ViewAngles '{"yaw":0,"pitch":-0.2}' avatar_18
 ```
+
+Use the name the Avatar query above printed. To walk it instead, `node tools/flecs-api.js press-keys "W" 1000` holds
+a key for a second.
 
 `ViewAngles` is in radians (yaw 0 faces -Z; pitch clamps short of ±π/2), and both `set`s report `applied: false` even
 when they land.
@@ -66,5 +76,5 @@ since its Integrated Server writes to the same file. Lines from code with no wor
 Framework's for now and all of Flecs', say `[default]`.
 
 A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Failed to load asset` for
-each model, texture and sound (a headless Platform loads none), `Unknown component` for the level keys only Client
-Modules register (`interaction_range`, `focus_hint`), and bob's unbound `AnimationPlayer`.
+each model, texture and sound (a headless Platform loads none), `Unknown component` for the level key only a Client
+Module registers (`focus_hint`), and bob's unbound `AnimationPlayer`.
