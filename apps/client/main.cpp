@@ -14,7 +14,6 @@
 #include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
-#include "simulation/simulation_module.hpp"
 
 namespace {
 
@@ -25,6 +24,10 @@ constexpr const char* kWindowTitle = "Trillek";
 // Flecs Remote API port; the Server uses 27761 (see AGENTS.md).
 constexpr int kRestPort = 27760;
 
+// Frames per second. A separate lever from the Tick rate (FixedStepConfig): it changes how often the Client renders,
+// never how fast it simulates.
+constexpr int kFrameRate = 60;
+
 } // namespace
 
 int main() {
@@ -33,6 +36,7 @@ int main() {
 
 	auto platform = std::make_unique<engine::platform::RaylibBackend>();
 	platform->Init(kWindowWidth, kWindowHeight, kWindowTitle);
+	platform->SetFrameRate({.mode = engine::platform::FrameRateMode::Capped, .cap = kFrameRate});
 
 	const auto context = std::make_unique<engine::EngineContext>(std::move(platform));
 	engine::ecs::InitializeRemoteAPI(*context->GetWorld(), kRestPort);
@@ -43,7 +47,6 @@ int main() {
 	context->GetWorld()->import<trillek::movement::MovementModule>();
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
 	context->GetWorld()->import<trillek::computers::ComputerServerModule>();
-	context->GetWorld()->import<trillek::simulation::SimulationModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
 	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());
 	spdlog::info("Trillek client started");

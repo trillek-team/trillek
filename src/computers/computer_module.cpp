@@ -8,6 +8,7 @@
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "engine/core/core_module.hpp"
+#include "engine/ecs/pipelines.hpp"
 #include "engine/level/level_module.hpp"
 
 namespace trillek::computers {
@@ -94,13 +95,16 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
 	RegisterLevelLoaders(world);
 
-	// Runs once the level's entities exist, so a Device's sibling can come before or after it in the file.
+	// Runs once the level's entities exist, so a Device's sibling can come before or after it in the file. On the Tick,
+	// in OnLoad, because the wiring is simulation state: the ComputerServerModule's BootComputers reads it later in the
+	// same Tick.
 	world.system<const WiredToSibling>("WireDevicesToSiblings")
 		.kind(flecs::OnLoad)
 		.write<WiredTo>(flecs::Wildcard)
 		.each([](flecs::iter& it, const size_t i, const WiredToSibling& wired) {
 			WireToSibling(it.world(), it.entity(i), wired);
-		});
+		})
+		.add<engine::ecs::FixedStep>();
 
 	// Device types. A new one is its own file and one line here, and one in ComputerServerModule for its library device.
 	RegisterScreen(world);

@@ -22,8 +22,7 @@ codebase at `D:\src\tec`, which is reference only.
 
 Code is organized by feature (ADR 0006):
 
-- `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`, and
-  `simulation/` until the Framework's Tick counter replaces it)
+- `src/<feature>/`: what both worlds run (`movement/`, `computers/`, `hangar/`, `logging/`)
 - `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root
 - `src/<feature>/tests/` (or `server/tests/`, `client/tests/`): GTest, next to the code they cover
 - `apps/client/` and `apps/dedicated_server/`: the two thin executables

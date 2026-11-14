@@ -7,6 +7,7 @@
 
 #include "engine/core/core_module.hpp"
 #include "engine/core/json_util.hpp"
+#include "engine/ecs/pipelines.hpp"
 #include "engine/level/level_module.hpp"
 #include "engine/physics/physics_components.hpp"
 #include "engine/physics/physics_module.hpp"
@@ -94,7 +95,8 @@ MovementModule::MovementModule(flecs::world& world) {
 			angles = ClampViewAngles(angles);
 			e.set<engine::physics::CharacterMove>({WorldVelocity(intent, angles.yaw, speeds)});
 			transform.rotation.y = angles.yaw;
-		});
+		})
+		.add<engine::ecs::FixedStep>();
 }
 
 } // namespace trillek::movement

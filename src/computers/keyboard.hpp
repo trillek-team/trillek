@@ -22,8 +22,8 @@ struct Keystroke {
 };
 
 // A Keyboard's pending keystrokes as plain data: the Client appends, and the Keyboard's Device tick system drains them
-// into the library device in order after each fixed tick, so the program reads them on the next. A keystroke that
-// finds the library's 64-event buffer full is dropped, as on real hardware. The future command payload, the way
+// into the library device in order after each Tick, so the program reads them on the next. A keystroke that finds
+// the library's 64-event buffer full is dropped, as on real hardware. The future command payload, the way
 // MoveIntent is for movement. Reflected as its length only.
 struct KeyboardInput {
 	std::vector<Keystroke> pending;

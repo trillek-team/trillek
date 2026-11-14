@@ -8,6 +8,7 @@
 
 #include "computers/client/key_translation.hpp"
 #include "computers/keyboard.hpp"
+#include "engine/ecs/pipelines.hpp"
 #include "engine/input/input_components.hpp"
 #include "engine/level/level_module.hpp"
 #include "engine/platform/platform.hpp"
@@ -160,13 +161,15 @@ FocusModule::FocusModule(flecs::world& world) {
 		.write<KeyboardInput>()
 		.each([keyboards](
 				  flecs::iter& it, const size_t i, const InteractionRange& range, const WorldTransform& transform
-			  ) { UpdateAvatarFocus(it.world(), keyboards, it.entity(i), range, transform); });
+			  ) { UpdateAvatarFocus(it.world(), keyboards, it.entity(i), range, transform); })
+		// In the Frame sample beside SampleAvatarInput, which reads the Focus pair it adds or removes.
+		.add<engine::ecs::FrameSample>();
 
 	const AvatarQuery avatars = world.query<const InteractionRange, const WorldTransform>();
 	world.system<engine::ui::Label, engine::ui::UIElement, engine::ui::UIRect>("UpdateFocusHint")
 		.kind(flecs::PostLoad)
 		.with<FocusHint>()
-		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first.
+		// Reads the Focus pair UpdateFocus adds or removes this Frame, so Flecs merges those commands first.
 		.read<Focus>(flecs::Wildcard)
 		.each([avatars, keyboards](
 				  flecs::iter& it,

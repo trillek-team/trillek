@@ -21,6 +21,7 @@
 #include "engine/level/level_module.hpp"
 #include "engine/platform/headless_platform.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/scene/scene.hpp"
 
 using trillek::computers::Computer;
 using trillek::computers::ComputerFault;
@@ -247,7 +248,7 @@ TEST(ComputerFaults, a_rom_over_32_kib_faults_that_computer_and_the_other_keeps_
 	std::filesystem::remove_all(assetDir);
 }
 
-TEST(ComputerClock, cycles_for_tick_runs_a_million_base_cycles_per_sixty_ticks) {
+TEST(ComputerCycles, cycles_for_tick_runs_a_million_base_cycles_per_sixty_ticks) {
 	std::uint32_t carry = 0;
 	std::uint64_t total = 0;
 	for (int tick = 0; tick < 60; ++tick) {
@@ -260,27 +261,52 @@ TEST(ComputerClock, cycles_for_tick_runs_a_million_base_cycles_per_sixty_ticks) 
 	EXPECT_EQ(carry, 0U);
 }
 
-TEST(ComputerClock, a_computer_runs_a_million_base_cycles_per_simulated_second) {
+TEST(ComputerCycles, a_computer_runs_a_million_base_cycles_over_sixty_ticks) {
 	ComputerWorld w;
 	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
 	w.Run(1); // boots
+	const auto before = computer.get<ComputerRuntime>().baseCycles;
+	const auto tickBefore = w.world.get<engine::fixed_step::FixedStepState>().tick;
 
-	w.Run(60);
+	w.Run(30, 2.0F * kTick);
 
-	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 1'000'000U);
+	EXPECT_EQ(w.world.get<engine::fixed_step::FixedStepState>().tick - tickBefore, 60U);
+	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles - before, 1'000'000U);
 }
 
-TEST(ComputerClock, a_frame_worth_ten_ticks_runs_only_four) {
+TEST(ComputerCycles, a_frame_worth_ten_ticks_runs_only_four) {
 	ComputerWorld w;
 	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
 	w.Run(1); // boots
+	const auto before = computer.get<ComputerRuntime>().baseCycles;
 
 	w.Run(1, 10.0F * kTick);
 
-	// Four ticks are 4/60 s of a 1 MHz base clock, 66,666 whole cycles; the other six ticks are dropped.
-	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 66'666U);
+	// Four Ticks of 1,000,000 / 60 cycles, whole cycles with the remainder carried; the other six are dropped.
+	const auto afterCatchUp = computer.get<ComputerRuntime>().baseCycles;
+	EXPECT_TRUE(afterCatchUp - before == 66'666U || afterCatchUp - before == 66'667U) << afterCatchUp - before;
 	w.Run(1);
-	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, 66'666U + 16'667U) << "the dropped time doesn't come back";
+	const auto oneMore = computer.get<ComputerRuntime>().baseCycles - afterCatchUp;
+	EXPECT_TRUE(oneMore == 16'666U || oneMore == 16'667U) << "the dropped time doesn't come back: " << oneMore;
+}
+
+TEST(ComputerCycles, a_paused_world_runs_no_computer_cycles_and_its_screen_holds_still) {
+	ComputerWorld w;
+	const auto computer = w.MakeComputer(Cpu::dcpu16n, "roms/hello.ffi");
+	const auto screen = w.MakeScreen(computer, 5);
+	w.Run(10);
+	const auto cycles = computer.get<ComputerRuntime>().baseCycles;
+	const auto revision = screen.get<ScreenOutput>().revision;
+
+	w.world.add<engine::scene::Paused>();
+	w.Run(60);
+
+	EXPECT_EQ(computer.get<ComputerRuntime>().baseCycles, cycles);
+	EXPECT_EQ(screen.get<ScreenOutput>().revision, revision);
+
+	w.world.remove<engine::scene::Paused>();
+	w.Run(1);
+	EXPECT_GT(computer.get<ComputerRuntime>().baseCycles, cycles) << "it runs again once unpaused";
 }
 
 TEST(ComputerTeardown, destroying_a_computer_or_its_screen_first_is_safe) {

@@ -22,7 +22,7 @@ namespace trillek::computers {
 struct ComputerRuntime {
 	std::vector<std::uint8_t> rom;
 	std::unique_ptr<computer::VComputer> libraryComputer;
-	// The fraction of a base-clock cycle carried to the next fixed tick, in 1/rate units (see CyclesForTick).
+	// The fraction of a base-clock cycle carried to the next Tick, in 1/rate units (see CyclesForTick).
 	std::uint32_t cycleCarry{0};
 	// Every base-clock cycle run since boot.
 	std::uint64_t baseCycles{0};
@@ -47,33 +47,23 @@ struct DeviceRuntime {
 };
 
 // Tags a Device type's per-tick system. Register it with `.kind(0)` so it stays out of the pipeline; StepComputers
-// runs it once after every fixed tick instead.
+// runs it once after every Tick's Computer step instead.
 struct DeviceTickSystem {};
-
-// The Computers' own fixed tick, apart from the Framework's. Each frame adds its delta to `pending` (in ticks) and runs
-// its whole ticks, at most kMaxTicksPerFrame of them; `ticks` is how many this frame runs, for the Device types'
-// per-tick systems.
-struct ComputerClock {
-	std::uint32_t rate{60};
-	double pending{0.0};
-	std::uint32_t ticks{0};
-};
-
-inline constexpr std::uint32_t kMaxTicksPerFrame = 4;
 
 struct TickCycles {
 	std::uint32_t cycles;
 	std::uint32_t carry;
 };
 
-// The base-clock cycles (1 MHz) one fixed tick at `rate` Hz runs, given the carry from the previous tick. The cycles
+// The base-clock cycles (1 MHz) one Tick at `rate` Hz runs, given the carry from the previous Tick. The cycles
 // are whole and the remainder carries, so `rate` ticks always run exactly 1,000,000 cycles.
 [[nodiscard]] TickCycles CyclesForTick(std::uint32_t rate, std::uint32_t carry);
 
-// Server Module that boots each Computer's ROM, plugs in the Devices wired to it and steps it at its CPU's clock on its
-// own 60 Hz fixed tick, then runs each Device type's per-tick system. It creates each Device's library device. It reads
-// and writes only the Computer and Device components, never Transform, render, input or Player components, so it runs
-// headless. Imports ComputerModule.
+// Server Module that boots each Computer's ROM, plugs in the Devices wired to it and, on each Tick of the Framework's
+// fixed step, steps it by one Tick's worth of its CPU's cycles and then runs each Device type's per-tick system. Its
+// systems are FixedStep, so pausing the world freezes the Computers too. It creates each Device's library device. It
+// reads and writes only the Computer and Device components, never Transform, render, input or Player components, so it
+// runs headless. Imports ComputerModule and the Framework's FixedStepModule.
 class ComputerServerModule {
 public:
 	explicit ComputerServerModule(flecs::world& world);

@@ -5,7 +5,7 @@
 
 namespace trillek::movement {
 
-// What an Avatar's Player wants to do with its feet this frame, each axis in -1..1: x strafes (+ right), y walks
+// What an Avatar's Player wants to do with its feet, as last sampled, each axis in -1..1: x strafes (+ right), y walks
 // (+ forward). Float axes so a gamepad fits later. With ViewAngles it is the future command payload.
 struct MoveIntent {
 	glm::vec2 axes{0.0F};
@@ -29,9 +29,11 @@ struct MoveSpeeds {
 // ApplyMoveIntent system both call it, so either can be the one that last touched the angles.
 [[nodiscard]] ViewAngles ClampViewAngles(ViewAngles angles);
 
-// Flecs module for both worlds that turns MoveIntent + ViewAngles + MoveSpeeds into the Framework's CharacterMove
-// velocity and the entity's facing (Transform.rotation.y), in PreUpdate so the Client samples input before it and
-// PhysicsStep runs after it. Both worlds run it, so the Server can compute movement from the same intent later.
+// Flecs module for both worlds whose ApplyMoveIntent system turns MoveIntent + ViewAngles + MoveSpeeds into the
+// Framework's CharacterMove velocity and the entity's facing (Transform.rotation.y). It runs on the Tick (FixedStep),
+// in PreUpdate, so each Tick applies the intent current when it starts before PhysicsStep (OnUpdate) moves the
+// character.
+// Both worlds run it, so the Server can compute movement from the same intent later.
 // Imports the Framework modules whose components it reads and writes (core, spatial, physics), which makes it usable
 // in a bare world.
 class MovementModule {

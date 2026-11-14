@@ -50,9 +50,9 @@ void RegisterKeyboardDevice(flecs::world& world) {
 			e.set<KeyboardInput>({});
 		});
 
-	// A Device tick system: after every fixed tick, hand the pending keystrokes to the library device, so the program
-	// reads them on the next tick. The queue empties every tick, so a Keyboard whose Computer didn't boot or didn't
-	// plug it in (a slot clash) drops its keystrokes rather than piling them up.
+	// A Device tick system: after every Tick's Computer step, hand the pending keystrokes to the library device, so the
+	// program reads them on the next Tick. The queue empties every Tick, so a Keyboard whose Computer didn't boot or
+	// didn't plug it in (a slot clash) drops its keystrokes rather than piling them up.
 	world.system<const DeviceRuntime, const DeviceSlot, KeyboardInput, const ComputerRuntime*>("DrainKeyboardInput")
 		.kind(0)
 		.with<Keyboard>()

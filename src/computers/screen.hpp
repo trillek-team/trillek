@@ -19,8 +19,8 @@ inline constexpr std::uint32_t kScreenFontBytes = 256 * kScreenCellPixels;
 inline constexpr std::uint32_t kScreenWidth = kScreenColumns * kScreenCellPixels;
 inline constexpr std::uint32_t kScreenHeight = kScreenRows * kScreenCellPixels;
 
-// A snapshot of a Screen's output as plain data, taken once per Computer fixed tick, so tests and the Client read it
-// without the library. A Local Component for now. Only `driven` and `revision` are reflected, which keeps the REST
+// A snapshot of a Screen's output as plain data, taken once per Tick, so tests and the Client read it without the
+// library. A Local Component for now. Only `driven` and `revision` are reflected, which keeps the REST
 // payload small.
 struct ScreenOutput {
 	// One cell per character, row-major: glyph in the low byte, ink and paper colors in the high byte.
@@ -34,8 +34,8 @@ struct ScreenOutput {
 	std::uint8_t cursorColor{0};
 	std::uint8_t cursorStart{0};
 	std::uint8_t cursorEnd{0};
-	// The blink phase: whether the cursor is drawn this tick. Always true for a cursor that doesn't blink, and it
-	// alternates every 8 fixed ticks' worth of its Computer's base cycles for one that does, so a blink bumps `revision`.
+	// The blink phase: whether the cursor is drawn this Tick. Always true for a cursor that doesn't blink, and it
+	// alternates every 8/60 s worth of its Computer's base cycles for one that does, so a blink bumps `revision`.
 	bool cursorShown{false};
 	// True once the program has pointed the Screen at a text buffer. Until then the Screen shows its placeholder.
 	bool driven{false};

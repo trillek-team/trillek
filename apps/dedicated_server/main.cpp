@@ -12,7 +12,6 @@
 #include "engine/fixed_step/fixed_step.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
-#include "simulation/simulation_module.hpp"
 
 namespace {
 
@@ -20,6 +19,11 @@ namespace {
 constexpr int kRestPort = 27761;
 
 constexpr int kTicksPerSecond = 60;
+
+// How often the loop wakes to run a Frame, a separate lever from the Tick rate. It only paces the loop: the fixed step
+// decides the Ticks from the real dt.
+constexpr int kFramesPerSecond = 60;
+constexpr auto kFrameLength = std::chrono::duration<double>(1.0 / kFramesPerSecond);
 
 std::atomic<bool> g_running{true};
 
@@ -42,16 +46,18 @@ int main() {
 	world.import<trillek::movement::MovementModule>();
 	world.import<trillek::computers::ComputerModule>();
 	world.import<trillek::computers::ComputerServerModule>();
-	world.import<trillek::simulation::SimulationModule>();
 	spdlog::info("Trillek server started at {} ticks per second", kTicksPerSecond);
 
-	// A fixed Frame of one Tick, paced by sleeping, so each Frame runs exactly one Tick.
-	constexpr auto frame_length = std::chrono::duration<double>(1.0 / kTicksPerSecond);
-	auto next_frame = std::chrono::steady_clock::now();
+	// Each Frame passes the real time since the last one, so a late wake-up runs the Ticks it owes (up to the fixed
+	// step's catch-up cap) rather than slowing the simulation.
+	auto lastFrame = std::chrono::steady_clock::now();
+	auto nextFrame = lastFrame;
 	while (g_running) {
-		engine::fixed_step::RunFrame(world, static_cast<float>(frame_length.count()));
-		next_frame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_length);
-		std::this_thread::sleep_until(next_frame);
+		const auto now = std::chrono::steady_clock::now();
+		engine::fixed_step::RunFrame(world, std::chrono::duration<float>(now - lastFrame).count());
+		lastFrame = now;
+		nextFrame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(kFrameLength);
+		std::this_thread::sleep_until(nextFrame);
 	}
 
 	spdlog::info("Trillek server stopped");

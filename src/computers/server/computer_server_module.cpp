@@ -1,9 +1,7 @@
 #include "computers/server/computer_server_module.hpp"
 
-#include <algorithm>
 #include <array>
 #include <cassert>
-#include <cmath>
 #include <expected>
 #include <format>
 #include <fstream>
@@ -17,6 +15,8 @@
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
 #include "engine/assets/assets_module.hpp"
+#include "engine/ecs/pipelines.hpp"
+#include "engine/fixed_step/fixed_step.hpp"
 
 namespace trillek::computers {
 
@@ -144,26 +144,13 @@ void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::en
 
 ComputerServerModule::ComputerServerModule(flecs::world& world) {
 	world.import<ComputerModule>();
+	world.import<engine::fixed_step::FixedStepModule>();
 	world.module<ComputerServerModule>();
 
 	world.component<ComputerRuntime>();
 	world.component<ComputerFault>().member("reason", &ComputerFault::reason);
 	world.component<DeviceRuntime>();
 	world.component<DeviceTickSystem>();
-	world.component<ComputerClock>()
-		.member("rate", &ComputerClock::rate)
-		.member("pending", &ComputerClock::pending)
-		.member("ticks", &ComputerClock::ticks);
-	world.set<ComputerClock>({});
-
-	world.system("AdvanceComputerClock").kind(flecs::OnUpdate).run([](flecs::iter& it) {
-		auto& clock = it.world().get_mut<ComputerClock>();
-		clock.pending += static_cast<double>(it.delta_time()) * clock.rate;
-		const double whole = std::floor(clock.pending);
-		clock.pending -= whole;
-		// Time beyond kMaxTicksPerFrame is dropped, so a long stall doesn't spiral.
-		clock.ticks = static_cast<std::uint32_t>(std::min(whole, static_cast<double>(kMaxTicksPerFrame)));
-	});
 
 	// Matches a Computer once: booting adds ComputerRuntime or ComputerFault. Devices are found by the WiredTo pair.
 	const DeviceQuery devices =
@@ -175,10 +162,11 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 		.read<WiredTo>(flecs::Wildcard)
 		.each([devices](flecs::iter& it, const size_t i, const Computer& computer) {
 			Boot(it.world(), devices, it.entity(i), computer);
-		});
+		})
+		.add<engine::ecs::FixedStep>();
 
-	// Each whole tick steps every Computer, then runs every Device type's per-tick system, so a Device sees each tick
-	// (a Screen raises VSync 60 times a simulated second whatever the frame rate).
+	// Each Tick steps every Computer by one Tick's cycles, then runs every Device type's per-tick system, so a Device
+	// sees each Tick (a Screen raises VSync once per Tick whatever the Frame rate).
 	const auto computers = world.query<ComputerRuntime>();
 	const auto deviceTickSystems = world.query_builder().with(flecs::System).with<DeviceTickSystem>().build();
 	world.system("StepComputers")
@@ -186,22 +174,22 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 		.write<ComputerRuntime>()
 		.run([computers, deviceTickSystems](flecs::iter& it) {
 			const flecs::world stage = it.world();
-			const auto& clock = stage.get<ComputerClock>();
-			for (std::uint32_t tick = 0; tick < clock.ticks; ++tick) {
-				computers.iter(stage).each([&clock](ComputerRuntime& runtime) {
-					if (!runtime.libraryComputer->isOn()) {
-						return;
-					}
-					const auto [cycles, carry] = CyclesForTick(clock.rate, runtime.cycleCarry);
-					runtime.libraryComputer->Tick(cycles);
-					runtime.cycleCarry = carry;
-					runtime.baseCycles += cycles;
-				});
-				deviceTickSystems.iter(stage).each([&stage](const flecs::entity system) {
-					flecs::system{stage, system.id()}.run();
-				});
-			}
-		});
+			// The Tick rate rather than it.delta_time(): CyclesForTick carries whole cycles exactly in 1/rate units.
+			const auto rate = static_cast<std::uint32_t>(stage.get<engine::fixed_step::FixedStepConfig>().tick_rate);
+			computers.iter(stage).each([rate](ComputerRuntime& runtime) {
+				if (!runtime.libraryComputer->isOn()) {
+					return;
+				}
+				const auto [cycles, carry] = CyclesForTick(rate, runtime.cycleCarry);
+				runtime.libraryComputer->Tick(cycles);
+				runtime.cycleCarry = carry;
+				runtime.baseCycles += cycles;
+			});
+			deviceTickSystems.iter(stage).each([&stage](const flecs::entity system) {
+				flecs::system{stage, system.id()}.run();
+			});
+		})
+		.add<engine::ecs::FixedStep>();
 
 	// Device types' library devices and per-tick systems. The Computer above never changes for a new one.
 	RegisterScreenDevice(world);

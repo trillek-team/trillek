@@ -35,5 +35,6 @@ feature keeps a feature in one place, and the directory a file sits in says whic
   that.
 - During the move, before a Server exists, the Client's world imports both halves of `computers/`, so offline play is
   unchanged until the slice that first replicates Screens.
-- `SimulationTick` sits in a temporary `simulation/` feature until the Framework's Tick counter replaces it.
+- `SimulationTick` sat in a temporary `simulation/` feature until the Framework's Tick counter (`FixedStepState::tick`)
+  replaced it.
 - REST component paths follow the feature namespaces, for example `trillek.movement.MovementModule.ViewAngles`.

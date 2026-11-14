@@ -1,6 +1,7 @@
 #include "movement/client/avatar_input_module.hpp"
 
 #include "computers/client/focus_module.hpp"
+#include "engine/ecs/pipelines.hpp"
 #include "engine/input/input_components.hpp"
 #include "engine/platform/platform.hpp"
 #include "engine/render/render_components.hpp"
@@ -49,15 +50,16 @@ Focus* TryGetFocus(const flecs::entity avatar) {
 
 AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.module<AvatarInputModule>();
-	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in PostLoad.
+	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in the Frame sample.
 	world.import<computers::FocusModule>();
 
-	// A run() rather than each(), so the cursor lock toggles once per frame however many entities match.
+	// A run() rather than each(), so the cursor lock toggles once per Frame however many entities match. A FrameSample
+	// system, so the Frame's Ticks see this Frame's intent.
 	world.system<MoveIntent, ViewAngles>("SampleAvatarInput")
 		.kind(flecs::PostLoad)
-		// Reads the Focus pair UpdateFocus adds or removes this frame, so Flecs merges those commands first, and writes
-		// its yaw offset.
-		.write<Focus>(flecs::Wildcard)
+		// Reads the Focus pair UpdateFocus adds or removes this Frame, so Flecs merges those commands first. It must be
+		// a read: a write annotation alone inserts no merge. The yaw offset it writes in place needs no command.
+		.read<Focus>(flecs::Wildcard)
 		.run([](flecs::iter& it) {
 			const auto world = it.world();
 			const auto& input = world.get<InputState>();
@@ -90,7 +92,8 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 					WriteLookToCamera(it.entity(i), angles[i].pitch, inFocus ? focus->yawOffset : 0.0F);
 				}
 			}
-		});
+		})
+		.add<engine::ecs::FrameSample>();
 }
 
 } // namespace trillek::movement

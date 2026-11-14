@@ -16,10 +16,11 @@ namespace {
 
 namespace tda = computer::tda;
 
-// A blinking cursor is on for this many fixed ticks' worth of base-clock cycles, then off for as many.
-constexpr std::uint64_t kCursorBlinkTicks = 8;
-constexpr std::uint64_t kCursorBlinkHalfPeriodCycles = std::uint64_t{computer::BaseClock} * kCursorBlinkTicks /
-													   ComputerClock{}.rate;
+// A blinking cursor is on for 8/60 s (about 133 ms) of base-clock cycles, then off for as many. A fixed time, so the
+// blink keeps its pace whatever the Tick rate.
+constexpr double kCursorBlinkHalfPeriodSeconds = 8.0 / 60.0;
+constexpr auto kCursorBlinkHalfPeriodCycles =
+	static_cast<std::uint64_t>(computer::BaseClock * kCursorBlinkHalfPeriodSeconds);
 
 ScreenOutput Snapshot(const tda::TDADev& tdaDevice, const std::uint64_t baseCycles) {
 	tda::TDAState state{};
@@ -55,9 +56,9 @@ void RegisterScreenDevice(flecs::world& world) {
 			e.set<ScreenOutput>({});
 		});
 
-	// A Device tick system: after every fixed tick, raise VSync, which a program waiting on it expects once per tick,
-	// then snapshot. Skips a Screen its Computer didn't plug in (a slot clash), whose library device has no Computer to
-	// read from.
+	// A Device tick system: after every Tick's Computer step, raise VSync, which a program waiting on it expects once
+	// per Tick, then snapshot. Skips a Screen its Computer didn't plug in (a slot clash), whose library device has no
+	// Computer to read from.
 	world.system<const DeviceRuntime, const DeviceSlot, ScreenOutput, const ComputerRuntime>("CaptureScreenOutput")
 		.kind(0)
 		.with<Screen>()
