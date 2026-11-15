@@ -30,6 +30,9 @@ void RegisterLevelLoaders(const flecs::world& world) {
 		angles.pitch = j.value("pitch", angles.pitch);
 		e.set<ViewAngles>(angles);
 	});
+	engine::level::RegisterComponentLoader(world, "avatar_velocity", [](const flecs::entity e, const json&) {
+		e.set<AvatarVelocity>({});
+	});
 	engine::level::RegisterComponentLoader(world, "move_speeds", [](const flecs::entity e, const json& j) {
 		MoveSpeeds speeds{};
 		speeds.forward = j.value("forward", speeds.forward);
@@ -39,8 +42,9 @@ void RegisterLevelLoaders(const flecs::world& world) {
 	});
 }
 
-// Planar world velocity for `intent` facing `yaw`: yaw 0 plus forward is -Z, matching Transform.rotation.y.
-glm::vec3 WorldVelocity(const MoveIntent& intent, const float yaw, const MoveSpeeds& speeds) {
+} // namespace
+
+glm::vec3 MoveVelocity(const MoveIntent& intent, const float yaw, const MoveSpeeds& speeds) {
 	glm::vec2 axes = intent.axes;
 	if (glm::length(axes) > 1.0F) {
 		axes = glm::normalize(axes);
@@ -51,8 +55,6 @@ glm::vec3 WorldVelocity(const MoveIntent& intent, const float yaw, const MoveSpe
 	const float s = std::sin(yaw);
 	return {lx * c + lz * s, 0.0F, -lx * s + lz * c};
 }
-
-} // namespace
 
 ViewAngles ClampViewAngles(const ViewAngles angles) {
 	constexpr float pi = glm::pi<float>();
@@ -73,6 +75,7 @@ MovementModule::MovementModule(flecs::world& world) {
 
 	world.component<MoveIntent>().member("axes", &MoveIntent::axes);
 	world.component<ViewAngles>().member("yaw", &ViewAngles::yaw).member("pitch", &ViewAngles::pitch);
+	world.component<AvatarVelocity>().member("velocity", &AvatarVelocity::velocity);
 	world.component<MoveSpeeds>()
 		.member("forward", &MoveSpeeds::forward)
 		.member("backward", &MoveSpeeds::backward)
@@ -83,6 +86,7 @@ MovementModule::MovementModule(flecs::world& world) {
 	// entity's only travels if it moves away from where the level put it.
 	netcode::MarkReplicated<engine::spatial::Transform, netcode::Snapshot>(world);
 	netcode::MarkReplicated<ViewAngles, netcode::Snapshot>(world);
+	netcode::MarkReplicated<AvatarVelocity, netcode::Snapshot>(world);
 	// And both are where a Player comes back to: a Player Record keeps them.
 	netcode::MarkPlayerState<engine::spatial::Transform>(world);
 	netcode::MarkPlayerState<ViewAngles>(world);
@@ -105,7 +109,7 @@ MovementModule::MovementModule(flecs::world& world) {
 				 const MoveSpeeds& speeds,
 				 engine::spatial::Transform& transform) {
 			angles = ClampViewAngles(angles);
-			e.set<engine::physics::CharacterMove>({WorldVelocity(intent, angles.yaw, speeds)});
+			e.set<engine::physics::CharacterMove>({MoveVelocity(intent, angles.yaw, speeds)});
 			transform.rotation.y = angles.yaw;
 		})
 		.add<engine::ecs::FixedStep>();

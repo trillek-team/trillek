@@ -13,6 +13,7 @@
 		},
 		"move_speeds": {},
 		"move_intent": {},
+		"avatar_velocity": {},
 		"view_angles": {}
 	}
 }

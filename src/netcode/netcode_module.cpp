@@ -33,13 +33,15 @@ namespace {
 std::vector<ReplicatedComponent> FindComponents(const flecs::world& world, const flecs::id_t with) {
 	std::vector<ReplicatedComponent> components;
 	world.query_builder().with(with).build().each([&](const flecs::entity component) {
-		components.push_back({.id = component.id(), .name = std::string(component.path(".", "").c_str())});
+		components.push_back({.id = component.id(), .name = WireName(component)});
 	});
 	std::ranges::sort(components, {}, &ReplicatedComponent::name);
 	return components;
 }
 
 } // namespace
+
+std::string WireName(const flecs::entity component) { return std::string(component.path(".", "").c_str()); }
 
 std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, const flecs::id_t mode) {
 	return FindComponents(world, world.pair(world.component<Replicated>().id(), mode));

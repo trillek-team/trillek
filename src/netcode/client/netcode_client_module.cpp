@@ -8,7 +8,7 @@
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "movement/client/avatar_input_module.hpp"
-#include "netcode/client/prediction.hpp"
+#include "netcode/client/own_avatar_state.hpp"
 #include "netcode/encoding.hpp"
 
 namespace trillek::netcode {

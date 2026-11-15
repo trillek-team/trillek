@@ -261,6 +261,12 @@ The Server's state after a command differs from what the Client predicted for th
 configurable tolerance. It is what starts a Reconciliation.
 _Avoid_: desync (that is the Client and Server disagreeing with no way back), prediction error
 
+**Visual Offset**:
+How far the Client draws an entity from where it simulates it, decaying to nothing each Frame. A Reconciliation adds
+its jump to the offset, so the view eases from the old prediction to the new while the simulation already holds the
+new one. Past the snap distance it is dropped and the view jumps. Presentation only.
+_Avoid_: smoothing error, render offset
+
 **Interpolation**:
 Rendering a remote entity between two received Server states, at the Playback Clock's time.
 _Avoid_: tweening

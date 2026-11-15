@@ -36,9 +36,13 @@ struct PlayerState {};
 // A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
 struct ReplicatedComponent {
 	flecs::id_t id;
-	// Its name on the wire: the component's path, which is the same in both worlds.
+	// Its name on the wire (WireName).
 	std::string name;
 };
+
+// A component's name on the wire: its path, which is the same in both worlds. Every name a message carries for a
+// Replicated Component, or a Player Record for a player_state one, comes from here.
+[[nodiscard]] std::string WireName(flecs::entity component);
 
 // Flecs module for both worlds: registers the components and the trait above, the byte-buffer type the encoding seam sends as
 // base64 (see encoding.hpp), and the Command registry with the session's Pause and Resume (see commands.hpp).

@@ -38,6 +38,10 @@ const std::map<std::string, std::function<void(flecs::entity)>>& Samples() {
 				 .scale = {2.0F, 0.5F, 1.5F},
 			 });
 		 }},
+		{"trillek.movement.MovementModule.AvatarVelocity",
+		 [](const flecs::entity entity) {
+			 entity.set<movement::AvatarVelocity>({.velocity = {-7.5F, -0.125F, 4.25F}});
+		 }},
 		{"trillek.movement.MovementModule.ViewAngles",
 		 [](const flecs::entity entity) { entity.set<ViewAngles>({.yaw = -1.5708F, .pitch = 0.3F}); }},
 	};
@@ -73,7 +77,7 @@ TEST(Encoding, every_replicated_component_round_trips) {
 	}
 }
 
-TEST(Encoding, the_replicated_set_is_the_avatars_transform_and_view_angles) {
+TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_and_velocity) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::vector<std::string> names;
@@ -85,6 +89,7 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_and_view_angles) {
 		names,
 		(std::vector<std::string>{
 			"engine.spatial.SpatialModule.Transform",
+			"trillek.movement.MovementModule.AvatarVelocity",
 			"trillek.movement.MovementModule.ViewAngles",
 		})
 	);
@@ -107,12 +112,12 @@ TEST(Encoding, every_command_round_trips) {
 	ASSERT_FALSE(commands.empty());
 
 	for (const auto& [name, type] : commands) {
-		const flecs::entity holder = world.entity();
-		void* value = holder.ensure(type.type);
-		if (value == nullptr) {
+		// An empty Command is a tag to Flecs: it has no type info and no value to ensure (Debug asserts on trying).
+		if (ecs_get_type_info(world, type.type) == nullptr) {
 			EXPECT_FALSE(CommandSamples().contains(name)) << name << " is empty, so its sample is never used";
 			continue;
 		}
+		void* value = world.entity().ensure(type.type);
 		const auto sample = CommandSamples().find(name);
 		ASSERT_NE(sample, CommandSamples().end()) << name << " is a Command with no sample in this test";
 		ASSERT_TRUE(DecodeValue(world, type.type, value, sample->second).has_value()) << name;

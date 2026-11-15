@@ -1,5 +1,6 @@
 #include "movement/server/movement_server_module.hpp"
 
+#include "engine/engine.hpp"
 #include "movement/input_command.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/commands.hpp"
@@ -21,6 +22,15 @@ MovementServerModule::MovementServerModule(flecs::world& world) {
 			*angles = ClampViewAngles({.yaw = command.yaw, .pitch = command.pitch});
 		}
 	});
+
+	// After CharacterSyncFromBackend (PostUpdate, registered with the physics Module before this one), so it copies
+	// what this Tick's step left.
+	world.system<const engine::physics::CharacterState, AvatarVelocity>("CopyAvatarVelocity")
+		.kind(flecs::PostUpdate)
+		.each([](const engine::physics::CharacterState& state, AvatarVelocity& velocity) {
+			velocity.velocity = state.velocity;
+		})
+		.add<engine::ecs::FixedStep>();
 }
 
 } // namespace trillek::movement

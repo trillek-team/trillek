@@ -1,4 +1,4 @@
-#include "netcode/client/prediction.hpp"
+#include "netcode/client/own_avatar_state.hpp"
 
 #include "netcode/client/netcode_client_module.hpp"
 

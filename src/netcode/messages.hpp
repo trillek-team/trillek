@@ -13,7 +13,7 @@ namespace trillek::netcode {
 
 // Bumped by hand whenever a message, a Replicated Component or the level changes in a way an older build can't
 // follow. A Client and a Server must agree on it to play together.
-inline constexpr std::uint32_t kProtocolVersion = 1;
+inline constexpr std::uint32_t kProtocolVersion = 2;
 
 // The Client's first message, on the reliable lane. An empty username asks the Server to assign one.
 struct Hello {

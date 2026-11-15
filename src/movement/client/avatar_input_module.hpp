@@ -23,8 +23,8 @@ struct OwnAvatar {};
 //   the yaw goes to the Focus pair's yawOffset instead, which the Camera child takes as its own yaw, so the Avatar's
 //   rotation stays frozen.
 // Its RecordInputCommand system runs on the Tick and queues the own Avatar's Input Command (input_command.hpp) for
-// the Server, numbered by the Tick, once the Avatar has taken its first Server state, so it imports
-// NetcodeClientModule.
+// the Server, numbered by the Tick, once the Avatar has taken its first Server state, and notes it for Prediction, so
+// it imports NetcodeClientModule and PredictionModule (prediction.hpp).
 class AvatarInputModule {
 public:
 	explicit AvatarInputModule(flecs::world& world);

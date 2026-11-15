@@ -62,7 +62,10 @@ Until then, match the Framework: tabs, K&R braces, 120 columns.
   anything non-obvious only. Skip comments that restate the code.
 - Return `std::expected` or `std::optional` for failures callers can handle, and assert invariants during development.
   Load errors should name the file and the bad entry.
-- Always include framework headers via the top-level include `#include "engine/engine.hpp"`.
+- Include framework headers via the top-level include `#include "engine/engine.hpp"`. The one exception is an
+  interface's backend, such as `engine/physics/jolt/jolt_backend.hpp`: the Framework deliberately never exports a
+  backend through `engine/engine.hpp`, so code that needs one includes its header explicitly, next to
+  `engine/engine.hpp`.
 
 ## Docs
 

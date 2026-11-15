@@ -25,9 +25,21 @@ struct MoveSpeeds {
 	float strafe{5.0F};
 };
 
+// How fast an Avatar is moving, in m/s, as the Server's character last moved it. A Replicated Component (Snapshot):
+// the Server copies it from the Framework's CharacterState each Tick, so Prediction can take the Server's velocity
+// along with its position, and a Client can carry a remote Avatar on through a gap in Snapshots. The Client never
+// writes it for its own Avatar. Level data's "avatar_velocity" ({}).
+struct AvatarVelocity {
+	glm::vec3 velocity{0.0F};
+};
+
 // Pitch is clamped to ±89° so the view never flips, and yaw wraps to [-π, π). The Client's input sampler and the
 // ApplyMoveIntent system both call it, so either can be the one that last touched the angles.
 [[nodiscard]] ViewAngles ClampViewAngles(ViewAngles angles);
+
+// The CharacterMove velocity `intent` asks for facing `yaw`, walking at `speeds`: yaw 0 plus forward is -Z, matching
+// Transform.rotation.y. ApplyMoveIntent and Prediction's replay both use it, so a replayed Tick moves as a Tick does.
+[[nodiscard]] glm::vec3 MoveVelocity(const MoveIntent& intent, float yaw, const MoveSpeeds& speeds);
 
 // Flecs module for both worlds whose ApplyMoveIntent system turns MoveIntent + ViewAngles + MoveSpeeds into the
 // Framework's CharacterMove velocity and the entity's facing (Transform.rotation.y). It runs on the Tick (FixedStep),

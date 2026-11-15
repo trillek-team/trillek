@@ -48,9 +48,12 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   To find them, query `trillek.avatar.AvatarModule.Avatar, trillek.netcode.NetcodeModule.NetworkId` on either port;
   on the Client, add `trillek.movement.AvatarInputModule.OwnAvatar` for the one its Player controls, and read the
   `trillek.netcode.NetcodeClientModule.Welcome` singleton for the username and Avatar the Server gave it. The
-  Client moves its own Avatar locally and sends the same input to the Server as Input Commands, so the Server's copy
-  walks in step. Nothing corrects the Client's copy yet, so a `set` on its `Transform` moves only that world's, and
-  the two copies stay apart from then on.
+  Client predicts its own Avatar and sends the same input to the Server as Input Commands, so the Server's copy walks
+  in step. The Server's position wins: a `set` on the Client's own `Transform` is undone by the next Reconciliation,
+  so move an Avatar on its Server's world (27762 offline) and the Client follows. `ViewAngles` is the other way round:
+  the Client's own commands set it, so aim the view on the Client's world. The own Avatar's
+  `trillek.movement.PredictionModule.PredictionStats` counts Mispredictions, and its `VisualOffset` shows the
+  Reconciliation still easing in.
 - **Pausing an offline Client pauses its Integrated Server too**: `pause` on 27760 sends `Pause`, and `resume` sends
   `Resume`. Pausing 27762 directly pauses only the Server. A Server open to outside connections (Hosting, Dedicated)
   ignores both, so one Player's pause never stops the others; the paused Client's own world still stops.
@@ -68,10 +71,11 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
 resolution, even behind other windows, and you can read the PNG back. Write screenshots to your scratchpad, not the repo.
 Run it with no arguments for the other modes (`-Process <name>`, `-Wasm`).
 
-**To frame a shot**, move the Avatar and aim its view, since the spawn view rarely shows what you're checking:
+**To frame a shot**, move the Avatar on its Server (Prediction takes the Client's copy there) and aim its view on the
+Client, since the spawn view rarely shows what you're checking:
 
 ```bash
-node tools/flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":-4.5,"y":0,"z":1.5}}' avatar_18
+FLECS_REST_PORT=27762 node tools/flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":-4.5,"y":0,"z":1.5}}' avatar_18
 node tools/flecs-api.js set trillek.movement.MovementModule.ViewAngles '{"yaw":0,"pitch":-0.2}' avatar_18
 ```
 

@@ -12,6 +12,7 @@
 #include <flecs.h>
 
 #include "netcode/commands.hpp"
+#include "netcode/encoding.hpp"
 #include "netcode/messages.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/snapshot.hpp"
@@ -83,10 +84,10 @@ struct OutgoingCommands {
 //   Client's own Avatar (avatar::MakeOwnAvatar).
 // - A Snapshot message is held until every part of its send has arrived. The whole send is applied to the Baseline it
 //   names, which rebuilds the Server's state as of its Tick, and whatever differs from what the world holds is
-//   written: components set or removed, entities destroyed. The own Avatar's state goes to Prediction instead
-//   (prediction.hpp). State for a Network Id the Client can't place yet waits until it can. A send whose Baseline
-//   the Client no longer holds, or older than one applied, is dropped, as is any that arrives ahead of the level's
-//   bindings (an unreliable message can overtake a reliable one).
+//   written: components set or removed, entities destroyed. The own Avatar's state isn't written after its first
+//   (own_avatar_state.hpp); Prediction reconciles against it. State for a Network Id the Client can't place yet
+//   waits until it can. A send whose Baseline the Client no longer holds, or older than one applied, is dropped, as
+//   is any that arrives ahead of the level's bindings (an unreliable message can overtake a reliable one).
 // Nothing else in a Client's world writes a Replicated Component from the wire.
 class NetcodeClientModule {
 public:
@@ -107,6 +108,26 @@ void QueueInputCommand(const flecs::world& world, const std::uint64_t tick, cons
 template<typename Command>
 void QueueActionCommand(const flecs::world& world, const std::uint64_t tick, const Command& command) {
 	world.get_mut<OutgoingCommands>().actions.push_back(Stamp(world, tick, command));
+}
+
+// `Component`'s value in `components`, the encoded state of one entity, or none when it isn't there or doesn't decode.
+// `Component` must be a Replicated Component of this world.
+template<typename Component>
+[[nodiscard]] std::optional<Component>
+ReadReplicatedState(const flecs::world& world, const std::vector<ComponentState>& components) {
+	const flecs::entity component = world.component<Component>();
+	const std::string name = WireName(component);
+	for (const auto& state : components) {
+		if (state.component != name) {
+			continue;
+		}
+		Component value{};
+		if (!DecodeValue(world, component.id(), &value, state.value)) {
+			return std::nullopt;
+		}
+		return value;
+	}
+	return std::nullopt;
 }
 
 // Writes the Replicated Components `state` carries onto `entity`. A component this world doesn't replicate, or a
