@@ -80,6 +80,8 @@ Sandbox serves on, so a Framework session can run at the same time:
 | Client                          | 27760 | `flecs-client`     | `node tools/flecs-api.js ...` (the default)         |
 | Dedicated Server                | 27761 | `flecs-server`     | `FLECS_REST_PORT=27761 node tools/flecs-api.js ...` |
 | Integrated Server (in a Client) | 27762 | `flecs-integrated` | `FLECS_REST_PORT=27762 node tools/flecs-api.js ...` |
+| Second Client (bob)             | 27763 | none               | `FLECS_REST_PORT=27763 node tools/flecs-api.js ...` |
+| Second Client's Integrated      | 27765 | none               | `FLECS_REST_PORT=27765 node tools/flecs-api.js ...` |
 
 Each Game's `main` gives its port as the default for `InitializeRemoteAPI(world, port)`, and `FLECS_REST_PORT` on
 launch still overrides it, for example to run a second instance of either Game. The Integrated Server always serves
@@ -87,7 +89,8 @@ two ports above its Client, wherever `FLECS_REST_PORT` put the Client, and ignor
 a port, give the tools the same `FLECS_REST_PORT`. After launching, `wait <Leaf>` with a component only that world
 registers confirms the server on the port is the process you started.
 
-For launching and stopping a Game by PID, screenshots (`tools/screenshot.ps1`) and logs, see
+`pwsh tools/launch-session.ps1 -Setup Dedicated|Hosting [-Lag]` starts a two-Client session, alice and bob, on the
+ports above and prints their PIDs. For launching and stopping a Game by PID, screenshots (`tools/screenshot.ps1`) and logs, see
 `docs/guides/debugging-toolbelt.md`.
 
 ## Working well here

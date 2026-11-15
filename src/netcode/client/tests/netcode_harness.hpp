@@ -41,9 +41,11 @@ public:
 		std::size_t largestUnreliable = 0;
 		std::vector<SnapshotReceived> snapshots;
 		bool blockUnreliableSends = false;
+		bool holdReliableAfterWelcome = false;
 	};
 
 	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
+	// Valid until the Client leaves.
 	[[nodiscard]] ServerConnection& Connection() { return *connection; }
 	// The largest unreliable message the Server has sent this Client, in bytes.
 	[[nodiscard]] std::size_t LargestUnreliableReceived() const { return record->largestUnreliable; }
@@ -52,6 +54,10 @@ public:
 	// While set, nothing the Client sends on the unreliable lane reaches the Server: no Input Commands and no
 	// acknowledgements.
 	void BlockUnreliableSends(const bool blocked) { record->blockUnreliableSends = blocked; }
+	// While set, the reliable messages the Server sends after its Welcome (the level's bindings, spawns) are held back
+	// and then delivered in order, so the Snapshot messages sent after them arrive first, as an unreliable message may
+	// overtake a reliable one on a real network.
+	void HoldReliableAfterWelcome(const bool held) { record->holdReliableAfterWelcome = held; }
 
 private:
 	friend class NetcodeHarness;
@@ -84,6 +90,16 @@ protected:
 	// applied. Fails the test if the Server never answers.
 	void StepUntilAnswered(HarnessClient& client);
 
+	// Caps the Server at `players` connected Players, for the Clients that join from here on.
+	void UseMaxPlayers(int players);
+
+	// The Client leaves cleanly, as quitting does: its connection closes and its world stays for the test to read.
+	static void Leave(HarnessClient& client);
+
+	// Shuts the Server down, as a host closing the game does. The Clients go on stepping without it.
+	void ShutDownServer() { server.reset(); }
+
+	// Valid until the Server shuts down.
 	[[nodiscard]] Server& TheServer() { return *server; }
 
 private:

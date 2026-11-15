@@ -3,6 +3,10 @@
 #include <array>
 #include <cassert>
 #include <cstring>
+#include <format>
+#include <map>
+#include <optional>
+#include <string>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -61,6 +65,40 @@ std::size_t LargestUnfragmentedMessage() {
 	return static_cast<std::size_t>(value);
 }
 
+// Closes a connection after GNS has delivered the reliable messages already sent on it, so a Reject sent just before
+// the close still arrives. The reason reaches the peer either way, as the close's debug text.
+void CloseLingering(const HSteamNetConnection handle, const std::string_view reason) {
+	const std::string text(reason);
+	SteamNetworkingSockets()->CloseConnection(handle, k_ESteamNetConnectionEnd_App_Generic, text.c_str(), true);
+}
+
+// Puts the seam's two lanes on a GNS connection.
+void ConfigureLanes(const HSteamNetConnection handle) {
+	SteamNetworkingSockets()->ConfigureConnectionLanes(handle, kLaneCount, nullptr, nullptr);
+}
+
+// Sends one whole message on `handle`'s GNS lane for `lane`.
+void SendOn(const HSteamNetConnection handle, const Lane lane, const std::span<const std::byte> payload) {
+	// No Nagle: the caller sends once per Frame or Tick and wants it on the wire now, not batched with the next.
+	SteamNetworkingMessage_t* message = SteamNetworkingUtils()->AllocateMessage(static_cast<int>(payload.size()));
+	std::memcpy(message->m_pData, payload.data(), payload.size());
+	message->m_conn = handle;
+	message->m_nFlags =
+			lane == Lane::Reliable ? k_nSteamNetworkingSend_ReliableNoNagle : k_nSteamNetworkingSend_UnreliableNoNagle;
+	message->m_idxLane = static_cast<uint16>(lane == Lane::Reliable ? kReliableLane : kUnreliableLane);
+	// GNS owns the message from here, and frees it itself if the send fails.
+	SteamNetworkingSockets()->SendMessages(1, &message, nullptr, true);
+}
+
+// A received GNS message as the seam's event, releasing the message.
+Received TakeMessage(SteamNetworkingMessage_t* message, const ConnectionId id) {
+	const auto* data = static_cast<const std::byte*>(message->m_pData);
+	Received received{id, message->m_idxLane == kReliableLane ? Lane::Reliable : Lane::Unreliable,
+			std::vector<std::byte>(data, data + message->m_cbSize)};
+	message->Release();
+	return received;
+}
+
 enum End : std::size_t { kConnecting = 0, kListening = 1 };
 
 // What both ends of a pair share: the library, and the open pair's handle and id at each end.
@@ -99,7 +137,7 @@ public:
 			return std::unexpected("CreateSocketPair failed");
 		}
 		for (const auto handle : handles) {
-			sockets->ConfigureConnectionLanes(handle, kLaneCount, nullptr, nullptr);
+			ConfigureLanes(handle);
 		}
 		pair->handles = handles;
 		pair->ids = {NextConnectionId(), NextConnectionId()};
@@ -112,24 +150,14 @@ public:
 		if (!IsOpen(connection)) {
 			return;
 		}
-		// No Nagle: the caller sends once per Frame or Tick and wants it on the wire now, not batched with the next.
-		SteamNetworkingMessage_t* message = SteamNetworkingUtils()->AllocateMessage(static_cast<int>(payload.size()));
-		std::memcpy(message->m_pData, payload.data(), payload.size());
-		message->m_conn = Handle();
-		message->m_nFlags = lane == Lane::Reliable ? k_nSteamNetworkingSend_ReliableNoNagle
-												   : k_nSteamNetworkingSend_UnreliableNoNagle;
-		message->m_idxLane = static_cast<uint16>(lane == Lane::Reliable ? kReliableLane : kUnreliableLane);
-		// GNS owns the message from here, and frees it itself if the send fails.
-		SteamNetworkingSockets()->SendMessages(1, &message, nullptr, true);
+		SendOn(Handle(), lane, payload);
 	}
 
 	void Disconnect(const ConnectionId connection, const std::string_view reason) override {
 		if (!IsOpen(connection)) {
 			return;
 		}
-		const std::string text(reason);
-		SteamNetworkingSockets()->CloseConnection(
-				Handle(), k_ESteamNetConnectionEnd_App_Generic, text.c_str(), false);
+		CloseLingering(Handle(), reason);
 		Forget();
 	}
 
@@ -177,17 +205,229 @@ private:
 		while ((count = SteamNetworkingSockets()->ReceiveMessagesOnConnection(
 						Handle(), messages.data(), kReceiveBatch)) > 0) {
 			for (int i = 0; i < count; ++i) {
-				const auto* data = static_cast<const std::byte*>(messages[i]->m_pData);
-				const Lane lane = messages[i]->m_idxLane == kReliableLane ? Lane::Reliable : Lane::Unreliable;
-				events.emplace_back(
-						Received{id, lane, std::vector<std::byte>(data, data + messages[i]->m_cbSize)});
-				messages[i]->Release();
+				events.emplace_back(TakeMessage(messages[i], id));
 			}
 		}
 	}
 
 	std::shared_ptr<Pair> pair;
 	End end;
+};
+
+// GNS over UDP: one end with any number of connections, the ones it opened with Connect() or, listening, the ones it
+// accepted. GNS reports connection changes through a callback that RunCallbacks() dispatches for every transport in
+// the process, so the callback routes each change to its transport, which holds it for its own Poll(). Every call,
+// the callback included, comes from the one thread that polls.
+class GnsUdpEnd final : public Transport {
+public:
+	GnsUdpEnd(std::shared_ptr<GnsLibrary> library, const std::optional<std::uint16_t> listenPort) :
+			library(std::move(library)), pollGroup(SteamNetworkingSockets()->CreatePollGroup()) {
+		if (listenPort) {
+			SteamNetworkingIPAddr address{};
+			address.Clear();
+			address.m_port = *listenPort;
+			const SteamNetworkingConfigValue_t option = StatusCallbackOption();
+			listenSocket = SteamNetworkingSockets()->CreateListenSocketIP(address, 1, &option);
+			if (listenSocket != k_HSteamListenSocket_Invalid) {
+				Listeners()[listenSocket] = this;
+			}
+		}
+	}
+
+	~GnsUdpEnd() override {
+		while (!connections.empty()) {
+			Close(connections.begin()->first, "transport closed");
+		}
+		if (listenSocket != k_HSteamListenSocket_Invalid) {
+			Listeners().erase(listenSocket);
+			SteamNetworkingSockets()->CloseListenSocket(listenSocket);
+		}
+		SteamNetworkingSockets()->DestroyPollGroup(pollGroup);
+	}
+
+	GnsUdpEnd(const GnsUdpEnd&) = delete;
+	GnsUdpEnd& operator=(const GnsUdpEnd&) = delete;
+
+	// Whether this end listens: it was given a port and got it.
+	[[nodiscard]] bool Listening() const { return listenSocket != k_HSteamListenSocket_Invalid; }
+
+	std::expected<ConnectionId, std::string> Connect(const std::string_view address) override {
+		if (Listening()) {
+			return std::unexpected("a listening end only accepts");
+		}
+		// GNS parses numeric addresses only; localhost is the one name taken without a lookup.
+		std::string text(address);
+		if (text.starts_with("localhost:")) {
+			text.replace(0, std::string_view("localhost").size(), "127.0.0.1");
+		}
+		SteamNetworkingIPAddr remote{};
+		if (!remote.ParseString(text.c_str()) || remote.m_port == 0) {
+			return std::unexpected(std::format("'{}' isn't an IP address and port", address));
+		}
+		const SteamNetworkingConfigValue_t option = StatusCallbackOption();
+		const HSteamNetConnection handle = SteamNetworkingSockets()->ConnectByIPAddress(remote, 1, &option);
+		if (handle == k_HSteamNetConnection_Invalid) {
+			return std::unexpected(std::format("GNS couldn't start a connection to '{}'", address));
+		}
+		return Adopt(handle);
+	}
+
+	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
+		assert(lane == Lane::Reliable || payload.size() <= LargestUnreliableMessage());
+		if (const auto handle = HandleOf(connection)) {
+			SendOn(*handle, lane, payload);
+		}
+	}
+
+	void Disconnect(const ConnectionId connection, const std::string_view reason) override {
+		if (const auto handle = HandleOf(connection)) {
+			Close(*handle, reason);
+		}
+	}
+
+	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return LargestUnfragmentedMessage(); }
+
+	std::vector<TransportEvent> Poll() override {
+		SteamNetworkingSockets()->RunCallbacks();
+		std::vector<TransportEvent> events = std::exchange(opened, {});
+
+		// Messages that arrived before a peer closed are delivered ahead of its disconnect.
+		std::array<SteamNetworkingMessage_t*, kReceiveBatch> messages{};
+		int count = 0;
+		while ((count = SteamNetworkingSockets()->ReceiveMessagesOnPollGroup(pollGroup, messages.data(), kReceiveBatch))
+				> 0) {
+			for (int i = 0; i < count; ++i) {
+				const auto found = connections.find(messages[i]->m_conn);
+				if (found == connections.end()) {
+					messages[i]->Release();
+					continue;
+				}
+				events.emplace_back(TakeMessage(messages[i], found->second.id));
+			}
+		}
+
+		for (const auto& [handle, reason] : std::exchange(closedByPeer, {})) {
+			const auto found = connections.find(handle);
+			if (found == connections.end()) {
+				continue;
+			}
+			// An outgoing connection that never got through is reported too, so its caller learns why. An incoming one
+			// nobody was told about just goes.
+			if (found->second.announced || !Listening()) {
+				events.emplace_back(Disconnected{found->second.id, reason});
+			}
+			connections.erase(found);
+			Owners().erase(handle);
+			SteamNetworkingSockets()->CloseConnection(handle, 0, nullptr, false);
+		}
+		return events;
+	}
+
+private:
+	struct Connection {
+		ConnectionId id;
+		// Whether Connected or Accepted has gone out for it.
+		bool announced = false;
+	};
+
+	static std::map<HSteamListenSocket, GnsUdpEnd*>& Listeners() {
+		static std::map<HSteamListenSocket, GnsUdpEnd*> listeners;
+		return listeners;
+	}
+
+	// Each connection's transport, by GNS handle.
+	static std::map<HSteamNetConnection, GnsUdpEnd*>& Owners() {
+		static std::map<HSteamNetConnection, GnsUdpEnd*> owners;
+		return owners;
+	}
+
+	static SteamNetworkingConfigValue_t StatusCallbackOption() {
+		SteamNetworkingConfigValue_t option{};
+		option.SetPtr(
+				k_ESteamNetworkingConfig_Callback_ConnectionStatusChanged,
+				reinterpret_cast<void*>(&GnsUdpEnd::OnStatusChanged));
+		return option;
+	}
+
+	static void OnStatusChanged(SteamNetConnectionStatusChangedCallback_t* change) {
+		const HSteamNetConnection handle = change->m_hConn;
+		const auto owner = Owners().find(handle);
+		switch (change->m_info.m_eState) {
+		case k_ESteamNetworkingConnectionState_Connecting: {
+			const auto listener = Listeners().find(change->m_info.m_hListenSocket);
+			if (owner == Owners().end() && listener != Listeners().end()) {
+				listener->second->Admit(handle);
+			}
+			break;
+		}
+		case k_ESteamNetworkingConnectionState_Connected:
+			if (owner != Owners().end()) {
+				owner->second->Announce(handle);
+			}
+			break;
+		case k_ESteamNetworkingConnectionState_ClosedByPeer:
+		case k_ESteamNetworkingConnectionState_ProblemDetectedLocally:
+			if (owner != Owners().end()) {
+				owner->second->closedByPeer.emplace_back(handle, change->m_info.m_szEndDebug);
+			}
+			else {
+				SteamNetworkingSockets()->CloseConnection(handle, 0, nullptr, false);
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	void Admit(const HSteamNetConnection handle) {
+		if (SteamNetworkingSockets()->AcceptConnection(handle) != k_EResultOK) {
+			SteamNetworkingSockets()->CloseConnection(handle, 0, nullptr, false);
+			return;
+		}
+		Adopt(handle);
+	}
+
+	ConnectionId Adopt(const HSteamNetConnection handle) {
+		ConfigureLanes(handle);
+		SteamNetworkingSockets()->SetConnectionPollGroup(handle, pollGroup);
+		const ConnectionId id = NextConnectionId();
+		connections[handle] = Connection{.id = id};
+		Owners()[handle] = this;
+		return id;
+	}
+
+	void Announce(const HSteamNetConnection handle) {
+		auto& connection = connections.at(handle);
+		if (std::exchange(connection.announced, true)) {
+			return;
+		}
+		opened.emplace_back(
+				Listening() ? TransportEvent{Accepted{connection.id}} : TransportEvent{Connected{connection.id}});
+	}
+
+	void Close(const HSteamNetConnection handle, const std::string_view reason) {
+		CloseLingering(handle, reason);
+		connections.erase(handle);
+		Owners().erase(handle);
+	}
+
+	[[nodiscard]] std::optional<HSteamNetConnection> HandleOf(const ConnectionId id) const {
+		for (const auto& [handle, connection] : connections) {
+			if (connection.id == id) {
+				return handle;
+			}
+		}
+		return std::nullopt;
+	}
+
+	std::shared_ptr<GnsLibrary> library;
+	HSteamListenSocket listenSocket = k_HSteamListenSocket_Invalid;
+	HSteamNetPollGroup pollGroup;
+	std::map<HSteamNetConnection, Connection> connections;
+	// Connected and Accepted events for the next Poll().
+	std::vector<TransportEvent> opened;
+	// Connections the peer closed or GNS lost, with why, for the next Poll().
+	std::vector<std::pair<HSteamNetConnection, std::string>> closedByPeer;
 };
 
 } // namespace
@@ -200,6 +440,26 @@ std::expected<TransportPair, std::string> MakeGnsSocketPair() {
 	auto pair = std::make_shared<Pair>(Pair{.library = std::move(*library)});
 	return TransportPair{.connecting = std::make_unique<GnsPairEnd>(pair, kConnecting),
 			.listening = std::make_unique<GnsPairEnd>(pair, kListening)};
+}
+
+std::expected<std::unique_ptr<Transport>, std::string> MakeGnsListener(const std::uint16_t port) {
+	auto library = GnsLibrary::Acquire();
+	if (!library) {
+		return std::unexpected(library.error());
+	}
+	auto end = std::make_unique<GnsUdpEnd>(std::move(*library), port);
+	if (!end->Listening()) {
+		return std::unexpected(std::format("can't listen on UDP port {}; is something else using it?", port));
+	}
+	return end;
+}
+
+std::expected<std::unique_ptr<Transport>, std::string> MakeGnsClient() {
+	auto library = GnsLibrary::Acquire();
+	if (!library) {
+		return std::unexpected(library.error());
+	}
+	return std::make_unique<GnsUdpEnd>(std::move(*library), std::nullopt);
 }
 
 } // namespace trillek::netcode

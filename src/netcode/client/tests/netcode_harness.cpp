@@ -10,6 +10,7 @@
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/encoding.hpp"
+#include "netcode/server/netcode_server_module.hpp"
 
 namespace trillek::netcode {
 
@@ -18,7 +19,8 @@ namespace {
 constexpr float kFrameSeconds = 1.0F / 60.0F;
 
 // Passes everything through, noting what the Server's unreliable messages say, and drops what the Client sends on
-// the unreliable lane while the harness asks.
+// the unreliable lane while the harness asks. While the harness asks, it also holds back every reliable message after
+// the Welcome, delivering them in order once it stops, so Snapshot messages arrive ahead of them.
 class Recorder final : public Transport {
 public:
 	Recorder(std::unique_ptr<Transport> inner, std::shared_ptr<HarnessClient::Record> record) :
@@ -38,7 +40,21 @@ public:
 	}
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return inner->LargestUnreliableMessage(); }
 	std::vector<TransportEvent> Poll() override {
-		auto events = inner->Poll();
+		std::vector<TransportEvent> events;
+		if (!record->holdReliableAfterWelcome) {
+			events = std::exchange(heldReliable, {});
+		}
+		for (auto& event : inner->Poll()) {
+			const auto* reliable = std::get_if<Received>(&event);
+			if (reliable != nullptr && reliable->lane == Lane::Reliable && record->holdReliableAfterWelcome) {
+				const auto message = DecodeMessage(reliable->payload);
+				if (!message || !std::holds_alternative<Welcome>(*message)) {
+					heldReliable.push_back(std::move(event));
+					continue;
+				}
+			}
+			events.push_back(std::move(event));
+		}
 		for (const auto& event : events) {
 			const auto* received = std::get_if<Received>(&event);
 			if (received == nullptr || received->lane != Lane::Unreliable) {
@@ -56,6 +72,7 @@ public:
 private:
 	std::unique_ptr<Transport> inner;
 	std::shared_ptr<HarnessClient::Record> record;
+	std::vector<TransportEvent> heldReliable;
 };
 
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers.
@@ -109,8 +126,13 @@ HarnessClient& NetcodeHarness::AddClient(HarnessClientOptions options) {
 void NetcodeHarness::Step(const int frames) {
 	for (int frame = 0; frame < frames; ++frame) {
 		now += kFrame;
-		server->Step(kFrameSeconds);
+		if (server) {
+			server->Step(kFrameSeconds);
+		}
 		for (const auto& client : clients) {
+			if (!client->connection) {
+				continue;
+			}
 			client->connection->Poll();
 			engine::fixed_step::RunFrame(client->World(), kFrameSeconds);
 			client->context->GetDeferredTaskQueue().ProcessTasks();
@@ -118,6 +140,12 @@ void NetcodeHarness::Step(const int frames) {
 		}
 	}
 }
+
+void NetcodeHarness::UseMaxPlayers(const int players) {
+	server->World().get_mut<JoinConfig>().maxPlayers = players;
+}
+
+void NetcodeHarness::Leave(HarnessClient& client) { client.connection.reset(); }
 
 void NetcodeHarness::StepUntilAnswered(HarnessClient& client) {
 	constexpr int kPatience = 600;

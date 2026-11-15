@@ -13,6 +13,8 @@
 #include "movement/server/movement_server_module.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
+#include "netcode/gns_transport.hpp"
+#include "netcode/server/usernames.hpp"
 
 namespace trillek::netcode {
 
@@ -55,9 +57,15 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	replication_ = std::make_unique<Replication>(world);
 	replication_->BindLevel();
 	spawner_ = std::make_unique<avatar::AvatarSpawner>(world);
+	records_ = std::make_unique<PlayerRecords>(world);
 }
 
-Server::~Server() = default;
+Server::~Server() {
+	// Everyone hears why the game ended rather than a transport's own words for its teardown.
+	for (const auto& [id, connection] : connections_) {
+		connection.transport->Disconnect(id, "the Server shut down");
+	}
+}
 
 void Server::Step(const float dt) {
 	for (const auto& transport : transports_) {
@@ -73,9 +81,22 @@ void Server::Step(const float dt) {
 
 void Server::AddTransport(std::unique_ptr<Transport> transport) { transports_.push_back(std::move(transport)); }
 
-void Server::Open(const std::uint16_t port) {
-	engine::ecs::WorldLog(*context_->GetWorld())
-		.warn("[Server] Opening to outside connections isn't built yet; UDP port {} stays closed", port);
+std::expected<void, std::string> Server::Open(const std::uint16_t port, const ConditionerSettings conditioner) {
+	flecs::world& world = World();
+	if (world.has<OpenToOutside>()) {
+		return std::unexpected("the Server is already open");
+	}
+	auto listener = MakeGnsListener(port);
+	if (!listener) {
+		return std::unexpected(listener.error());
+	}
+	// The Network Conditioner's seed in a Game, fixed so a bad connection plays the same way twice.
+	constexpr std::uint64_t kConditionerSeed = 1;
+	AddTransport(ConditionOnSteadyClock(std::move(*listener), conditioner, kConditionerSeed));
+	world.add<OpenToOutside>();
+	world.remove<engine::scene::Paused>();
+	engine::ecs::WorldLog(world).info("[Server] Open to outside connections on UDP port {}", port);
+	return {};
 }
 
 flecs::world& Server::World() { return *context_->GetWorld(); }
@@ -160,27 +181,68 @@ PlayerCommands* Server::QueueOf(const Connection& connection) const {
 	return avatar ? avatar.try_get_mut<PlayerCommands>() : nullptr;
 }
 
-void Server::Join(const ConnectionId id, Connection& connection, const Hello& hello) {
+std::expected<std::string, std::string> Server::Admit(const Hello& hello) const {
 	if (hello.protocolVersion != kProtocolVersion) {
-		Refuse(
-			id,
-			connection,
-			std::format(
-				"protocol version mismatch: the Server speaks version {} and the Client version {}, so one of them "
-				"needs updating",
-				kProtocolVersion,
-				hello.protocolVersion
-			)
-		);
+		return std::unexpected(std::format(
+			"protocol version mismatch: the Server speaks version {} and the Client version {}, so one of them needs "
+			"updating",
+			kProtocolVersion,
+			hello.protocolVersion
+		));
+	}
+	std::string username;
+	if (!TrimUsername(hello.username).empty()) {
+		auto checked = CheckUsername(hello.username);
+		if (!checked) {
+			return std::unexpected("bad username: " + checked.error());
+		}
+		username = std::move(*checked);
+		const bool held = std::ranges::any_of(connections_, [&](const auto& entry) {
+			return entry.second.welcomed && SameUsername(entry.second.username, username);
+		});
+		if (held) {
+			// GNS times a silent connection out after about 10 s, so a Player whose connection dropped can soon rejoin.
+			return std::unexpected(std::format(
+				"username in use: a connected Player is '{}'. If that was you on a connection that dropped, the name "
+				"frees once the old connection times out, in about 10 seconds",
+				username
+			));
+		}
+	}
+	const auto players = std::ranges::count_if(connections_, [](const auto& entry) { return entry.second.welcomed; });
+	if (const int most = context_->GetWorld()->get<JoinConfig>().maxPlayers; players >= most) {
+		return std::unexpected(std::format("server full: it takes {} Players and has {}", most, players));
+	}
+	return username;
+}
+
+void Server::Join(const ConnectionId id, Connection& connection, const Hello& hello) {
+	auto admitted = Admit(hello);
+	if (!admitted) {
+		Refuse(id, connection, admitted.error());
 		return;
 	}
-	const auto avatar = spawner_->Spawn();
+	connection.named = !admitted->empty();
+	connection.username = connection.named ? std::move(*admitted) : GuestName();
+
+	// A known username comes back where its record says, instead of at a Spawn Point. A guest never reads a record,
+	// so a stranger given a name inherits nothing from whoever last had it.
+	std::expected<flecs::entity, std::string> avatar = std::unexpected(std::string());
+	if (connection.named) {
+		avatar = spawner_->Instantiate();
+		if (avatar && !records_->Restore(connection.username, *avatar)) {
+			avatar->destruct();
+			avatar = std::unexpected(std::string());
+		}
+	}
+	if (!avatar) {
+		avatar = spawner_->Spawn();
+	}
 	if (!avatar) {
 		Refuse(id, connection, avatar.error());
 		return;
 	}
 	flecs::world& world = World();
-	connection.username = hello.username.empty() ? GuestName() : hello.username;
 	connection.avatar = replication_->Spawn(*avatar, avatar::kAvatarPrefab);
 	connection.welcomed = true;
 	avatar->set<PlayerCommands>({CommandQueue(world.get<CommandConfig>().queueCapacity)});
@@ -229,6 +291,9 @@ void Server::Leave(const ConnectionId id) {
 	if (connection->second.welcomed) {
 		engine::ecs::WorldLog(World()).info("[Server] {} left", connection->second.username);
 		if (const flecs::entity avatar = replication_->Find(connection->second.avatar)) {
+			if (connection->second.named) {
+				records_->Write(connection->second.username, avatar);
+			}
 			replication_->Forget(connection->second.avatar);
 			avatar.destruct();
 		}
@@ -240,7 +305,7 @@ std::string Server::GuestName() const {
 	for (int number = 1;; ++number) {
 		std::string name = std::format("Player {}", number);
 		const bool held = std::ranges::any_of(connections_, [&](const auto& entry) {
-			return entry.second.welcomed && entry.second.username == name;
+			return entry.second.welcomed && SameUsername(entry.second.username, name);
 		});
 		if (!held) {
 			return name;

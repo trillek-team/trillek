@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <memory>
 #include <optional>
@@ -12,7 +13,9 @@
 #include "avatar/server/avatar_spawner.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "netcode/messages.hpp"
+#include "netcode/network_conditioner.hpp"
 #include "netcode/server/netcode_server_module.hpp"
+#include "netcode/server/player_records.hpp"
 #include "netcode/server/replication.hpp"
 #include "netcode/transport.hpp"
 
@@ -34,8 +37,12 @@ struct RestApi {
 // its colliders built and its Computers running, and the transports that reach it. Nothing else reaches that world:
 // a Client's world talks to it only through a Transport.
 //
-// A Client joins by connecting on one of the transports and saying Hello. The Server answers Welcome, having spawned
-// the Player's Avatar at a Spawn Point, or Reject, and closes the connection. A welcomed Client is sent the level's
+// A Client joins by connecting on one of the transports and saying Hello. The Server answers Reject, and closes the
+// connection, for a protocol version mismatch, a bad username, a username a connected Player holds (in any case) or
+// a full Server (JoinConfig). Otherwise it answers Welcome, under the username given, trimmed, or the lowest free
+// `Player N` for none, having spawned the Player's Avatar: where their Player Record says if the username has one,
+// else at the next Spawn Point. Leaving and dropping are alike: a named Player's record is written, and the Avatar is
+// destroyed, which the next Delta Update tells every other Client. A welcomed Client is sent the level's
 // bindings and every spawn on the reliable lane, then Snapshot Replication on the unreliable lane every
 // ReplicationConfig::sendIntervalTicks Ticks: a Delta Update against the state it last acknowledged, or a Full Sync
 // until it has acknowledged one, or once what it acknowledged has left its ring.
@@ -63,9 +70,10 @@ public:
 	// Hands the Server one end of a transport to poll, such as the listening end of the Integrated Server's pair.
 	void AddTransport(std::unique_ptr<Transport> transport);
 
-	// Opens the Server to connections from outside the process on UDP `port`. Callable at any time. A stub until
-	// Hosting and Dedicated joining arrive: it opens nothing yet.
-	void Open(std::uint16_t port);
+	// Opens the Server to connections from outside the process on UDP `port`, behind a Network Conditioner when
+	// `conditioner` asks for a worse network. Callable at any time, once. From then on the Server ignores Pause and
+	// Resume, so nobody's pause stops the others, and a paused Server resumes. The error says why it can't listen.
+	std::expected<void, std::string> Open(std::uint16_t port, ConditionerSettings conditioner = {});
 
 	// The Server's world, for the REST API, tests and tools. Game code in another world never reads it.
 	[[nodiscard]] flecs::world& World();
@@ -76,6 +84,8 @@ private:
 		Transport* transport{nullptr};
 		bool welcomed{false};
 		std::string username;
+		// Whether the Player chose the username, so leaving writes a Player Record. A guest's was assigned.
+		bool named{false};
 		NetworkId avatar;
 		// The Server Tick of the newest Snapshot send the Client says it received whole.
 		std::optional<std::uint64_t> acknowledged;
@@ -87,6 +97,8 @@ private:
 	void Handle(Transport& transport, const TransportEvent& event);
 	void HandleMessage(ConnectionId id, Connection& connection, const Message& message);
 	void Join(ConnectionId id, Connection& connection, const Hello& hello);
+	// The username the Server gives `hello` (trimmed, or empty for a guest), or why it refuses it.
+	[[nodiscard]] std::expected<std::string, std::string> Admit(const Hello& hello) const;
 	void Refuse(ConnectionId id, Connection& connection, const std::string& reason);
 	void Leave(ConnectionId id);
 	void ReceiveCommands(Connection& connection, const InputCommands& message);
@@ -104,6 +116,7 @@ private:
 	std::vector<std::unique_ptr<Transport>> transports_;
 	std::unique_ptr<Replication> replication_;
 	std::unique_ptr<avatar::AvatarSpawner> spawner_;
+	std::unique_ptr<PlayerRecords> records_;
 	std::map<ConnectionId, Connection> connections_;
 	// The first Tick count at which the next send goes out.
 	std::uint64_t nextSendTick_ = 0;

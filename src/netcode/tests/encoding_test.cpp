@@ -297,6 +297,28 @@ TEST(Encoding, the_replication_messages_round_trip) {
 	EXPECT_EQ(fullSync.lastInputCommand, std::nullopt);
 }
 
+TEST(Encoding, a_component_in_a_message_keeps_values_written_in_exponent_form) {
+	flecs::world world;
+	world.import<movement::MovementModule>();
+	// An Avatar at rest stands a few micrometres off the floor, and a message carries that in exponent form.
+	const Transform sent{.position = {0.48F, 4.7088e-06F, -6.66F}, .rotation = {-3.5e-07F, 2.5e+12F, 0.0F}};
+	const flecs::id_t type = world.component<Transform>().id();
+	const SnapshotUpdate update = RoundTrip(SnapshotUpdate{
+		.serverTick = 1,
+		.entities = {{.id = {22}, .components = {{.component = "Transform", .value = EncodeValue(world, type, &sent)}}}},
+	});
+	ASSERT_EQ(update.entities.size(), 1U);
+	ASSERT_EQ(update.entities[0].components.size(), 1U);
+	const std::string& carried = update.entities[0].components[0].value;
+
+	Transform received;
+	const auto decoded = DecodeValue(world, type, &received, carried);
+
+	ASSERT_TRUE(decoded.has_value()) << decoded.error();
+	EXPECT_EQ(received.position, sent.position) << carried;
+	EXPECT_EQ(received.rotation, sent.rotation) << carried;
+}
+
 TEST(Encoding, the_command_messages_round_trip) {
 	const StampedCommand input{.tick = 9, .command = "input", .value = R"({"axes":{"x":1,"y":0},"pitch":0,"yaw":1})"};
 	const InputCommands commands = RoundTrip(InputCommands{.acknowledged = 64, .commands = {input, input}});
@@ -306,6 +328,11 @@ TEST(Encoding, the_command_messages_round_trip) {
 
 	const StampedCommand pause{.tick = 10, .command = "pause", .value = "{}"};
 	EXPECT_EQ(RoundTrip(ActionCommand{pause}).command, pause);
+}
+
+TEST(Encoding, text_that_is_not_utf8_travels_with_each_bad_byte_replaced) {
+	// JSON can only carry UTF-8, so a bad byte becomes U+FFFD rather than failing the send.
+	EXPECT_EQ(RoundTrip(Hello{.username = "bad\xff"}).username, "bad\xef\xbf\xbd");
 }
 
 TEST(Encoding, bytes_that_are_not_a_message_are_an_error) {

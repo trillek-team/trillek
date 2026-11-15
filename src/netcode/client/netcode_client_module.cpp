@@ -58,6 +58,7 @@ void Apply(flecs::world& world, const LevelBindings& message) {
 		}
 	}
 	history.applied = history.levelBaseline;
+	history.levelBound = true;
 }
 
 void Apply(flecs::world& world, const Spawn& spawn) {
@@ -136,6 +137,9 @@ EntityStates WriteSnapshot(flecs::world& world, const EntityStates& state, const
 
 void Apply(flecs::world& world, const SnapshotUpdate& update) {
 	auto& history = world.get_mut<SnapshotHistory>();
+	if (!history.levelBound) {
+		return;
+	}
 	// The unreliable lane can deliver out of order: a send older than the newest applied is stale.
 	if (history.newestServerTick && update.serverTick <= *history.newestServerTick) {
 		return;
@@ -200,6 +204,7 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 	world.component<OwnAvatarStateTaken>();
 	world.component<SnapshotHistory>();
 	world.component<OutgoingCommands>();
+	world.component<ConnectionLost>().member("reason", &ConnectionLost::reason);
 	world.set<ReceivedReplication>({});
 	world.set<ReplicatedEntities>({});
 	world.set<SnapshotHistory>({});

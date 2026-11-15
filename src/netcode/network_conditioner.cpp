@@ -101,4 +101,18 @@ void NetworkConditioner::Release(const microseconds now) {
 	}
 }
 
+std::unique_ptr<Transport> ConditionOnSteadyClock(
+		std::unique_ptr<Transport> transport, const ConditionerSettings settings, const std::uint64_t seed) {
+	if (settings.IsOff()) {
+		return transport;
+	}
+	return std::make_unique<NetworkConditioner>(
+			std::move(transport),
+			settings,
+			[] {
+				return std::chrono::duration_cast<microseconds>(std::chrono::steady_clock::now().time_since_epoch());
+			},
+			seed);
+}
+
 } // namespace trillek::netcode

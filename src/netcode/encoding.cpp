@@ -1,6 +1,8 @@
 #include "netcode/encoding.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <format>
 #include <stdexcept>
 
@@ -18,6 +20,55 @@ constexpr std::string_view kBase64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgh
 int Base64Value(const char character) {
 	const auto index = kBase64Alphabet.find(character);
 	return index == std::string_view::npos ? -1 : static_cast<int>(index);
+}
+
+// Writes `value` as JSON text for Flecs to read, with every number in plain digits. nlohmann writes a very small or
+// large number in exponent form (4.7088e-06), which Flecs 4.1's JSON reader misreads (as -6), so a value read back
+// out of a message goes through this rather than dump().
+void WritePlain(const json& value, std::string& out) {
+	switch (value.type()) {
+	case json::value_t::object: {
+		out += '{';
+		bool first = true;
+		for (const auto& [key, member] : value.items()) {
+			out += first ? "" : ",";
+			first = false;
+			out += json(key).dump();
+			out += ':';
+			WritePlain(member, out);
+		}
+		out += '}';
+		return;
+	}
+	case json::value_t::array: {
+		out += '[';
+		bool first = true;
+		for (const auto& element : value) {
+			out += first ? "" : ",";
+			first = false;
+			WritePlain(element, out);
+		}
+		out += ']';
+		return;
+	}
+	case json::value_t::number_float: {
+		// The shortest digits that read back as the same double, never in exponent form.
+		std::array<char, 400> digits{};
+		const auto written =
+			std::to_chars(digits.data(), digits.data() + digits.size(), value.get<double>(), std::chars_format::fixed);
+		out.append(digits.data(), written.ptr);
+		return;
+	}
+	default:
+		out += value.dump(-1, ' ', false, json::error_handler_t::replace);
+		return;
+	}
+}
+
+std::string PlainText(const json& value) {
+	std::string out;
+	WritePlain(value, out);
+	return out;
 }
 
 // A component value sits in a message as JSON, not as a string of JSON, so a message reads as one document. Only
@@ -50,7 +101,7 @@ EntityState EntityFromJson(const json& document) {
 		return entity;
 	}
 	for (const auto& [component, value] : document.at("components").items()) {
-		entity.components.push_back({.component = component, .value = value.dump()});
+		entity.components.push_back({.component = component, .value = PlainText(value)});
 	}
 	if (const auto removed = document.find("removed"); removed != document.end()) {
 		entity.removed = removed->get<std::vector<std::string>>();
@@ -77,7 +128,7 @@ StampedCommand CommandFromJson(const json& document) {
 	return {
 		.tick = document.at("tick").get<std::uint64_t>(),
 		.command = document.at("command").get<std::string>(),
-		.value = document.at("value").dump(),
+		.value = PlainText(document.at("value")),
 	};
 }
 
@@ -212,7 +263,9 @@ DecodeValue(const flecs::world& world, const flecs::id_t type, void* value, cons
 }
 
 std::vector<std::byte> EncodeMessage(const Message& message) {
-	const std::string text = std::visit([](const auto& body) { return ToJson(body); }, message).dump();
+	// JSON carries only UTF-8: a string that isn't goes with each bad byte as U+FFFD, rather than failing the send.
+	const std::string text = std::visit([](const auto& body) { return ToJson(body); }, message)
+								 .dump(-1, ' ', false, json::error_handler_t::replace);
 	const auto* first = reinterpret_cast<const std::byte*>(text.data());
 	return {first, first + text.size()};
 }

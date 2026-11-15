@@ -12,6 +12,7 @@
 #include "engine/engine.hpp"
 #include "logging/logging.hpp"
 #include "netcode/conditioner_flags.hpp"
+#include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/server.hpp"
 #include "netcode/server/server_flags.hpp"
 
@@ -44,7 +45,7 @@ std::string AssetDirectory(const char* executable) {
 
 int main(int argc, char** argv) {
 	trillek::logging::InitLogging("trillek_server.log");
-	// Parsed now so a bad flag fails at launch; nothing reads them until the Server opens to outside connections.
+	// Parsed now so a bad flag fails at launch.
 	const std::vector<std::string_view> arguments(argv, argv + argc);
 	const auto conditioner = trillek::netcode::ParseConditionerFlags(arguments);
 	if (!conditioner) {
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
 	}
 	if (!conditioner->IsOff()) {
 		spdlog::info(
-			"Network Conditioner: {} ms lag, {} ms jitter, {}% loss (no transport to wrap yet)",
+			"Network Conditioner: {} ms lag, {} ms jitter, {}% loss",
 			conditioner->lag.count(),
 			conditioner->jitter.count(),
 			conditioner->lossPercent
@@ -68,10 +69,12 @@ int main(int argc, char** argv) {
 	std::signal(SIGTERM, HandleSignal);
 
 	trillek::netcode::Server server(AssetDirectory(argv[0]), trillek::netcode::RestApi{.port = kRestPort});
-	engine::ecs::WorldLog(server.World())
-		.info(
-			"Trillek server started (UDP port {} and {} Players, neither used yet)", flags->port, flags->maxPlayers
-		);
+	server.World().get_mut<trillek::netcode::JoinConfig>().maxPlayers = flags->maxPlayers;
+	if (const auto opened = server.Open(flags->port, *conditioner); !opened) {
+		engine::ecs::WorldLog(server.World()).error("Can't open the Server: {}", opened.error());
+		return 1;
+	}
+	engine::ecs::WorldLog(server.World()).info("Trillek server started for up to {} Players", flags->maxPlayers);
 
 	// Each Frame passes the real time since the last one, so a late wake-up runs the Ticks it owes (up to the fixed
 	// step's catch-up cap) rather than slowing the simulation.

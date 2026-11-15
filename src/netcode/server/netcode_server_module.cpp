@@ -32,6 +32,8 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 	world.import<NetcodeModule>();
 	world.module<NetcodeServerModule>();
 
+	world.component<JoinConfig>().member("maxPlayers", &JoinConfig::maxPlayers);
+	world.set<JoinConfig>({});
 	world.component<ReplicationConfig>()
 		.member("sendIntervalTicks", &ReplicationConfig::sendIntervalTicks)
 		.member("ringSize", &ReplicationConfig::ringSize)
@@ -40,11 +42,17 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 	world.component<PlayerCommands>();
 
 	// The world pauses from the next Frame: a Frame's Ticks have already been counted out when this runs.
+	// Pause and Resume only reach a Server nobody else plays on.
+	world.component<OpenToOutside>();
 	HandleCommand<Pause>(world, [](const flecs::entity avatar, const Pause&) {
-		avatar.world().add<engine::scene::Paused>();
+		if (!avatar.world().has<OpenToOutside>()) {
+			avatar.world().add<engine::scene::Paused>();
+		}
 	});
 	HandleCommand<Resume>(world, [](const flecs::entity avatar, const Resume&) {
-		avatar.world().remove<engine::scene::Paused>();
+		if (!avatar.world().has<OpenToOutside>()) {
+			avatar.world().remove<engine::scene::Paused>();
+		}
 	});
 
 	// Immediate, so a handler's writes are in place before the systems behind it in the Tick read them.

@@ -28,11 +28,15 @@ std::vector<flecs::entity> SpawnPoints(const flecs::world& world) {
 
 AvatarSpawner::AvatarSpawner(flecs::world& world) : world(world) {}
 
-std::expected<flecs::entity, std::string> AvatarSpawner::Spawn() {
+std::expected<flecs::entity, std::string> AvatarSpawner::Instantiate() {
 	const flecs::entity prefab = world.lookup(std::string(kAvatarPrefab).c_str());
 	if (!prefab || !prefab.has(flecs::Prefab)) {
 		return std::unexpected("the 'avatar' prefab isn't defined");
 	}
+	return world.entity().is_a(prefab);
+}
+
+std::expected<flecs::entity, std::string> AvatarSpawner::Spawn() {
 	const auto points = SpawnPoints(world);
 	if (points.empty()) {
 		return std::unexpected("the level has no Spawn Point");
@@ -41,9 +45,12 @@ std::expected<flecs::entity, std::string> AvatarSpawner::Spawn() {
 	const Transform place = points[next % points.size()].get<Transform>();
 	++next;
 
-	const flecs::entity spawned = world.entity().is_a(prefab);
-	spawned.set<Transform>({.position = place.position, .rotation = place.rotation});
-	spawned.set<movement::ViewAngles>({.yaw = place.rotation.y});
+	const auto spawned = Instantiate();
+	if (!spawned) {
+		return spawned;
+	}
+	spawned->set<Transform>({.position = place.position, .rotation = place.rotation});
+	spawned->set<movement::ViewAngles>({.yaw = place.rotation.y});
 	return spawned;
 }
 

@@ -83,6 +83,9 @@ MovementModule::MovementModule(flecs::world& world) {
 	// entity's only travels if it moves away from where the level put it.
 	netcode::MarkReplicated<engine::spatial::Transform, netcode::Snapshot>(world);
 	netcode::MarkReplicated<ViewAngles, netcode::Snapshot>(world);
+	// And both are where a Player comes back to: a Player Record keeps them.
+	netcode::MarkPlayerState<engine::spatial::Transform>(world);
+	netcode::MarkPlayerState<ViewAngles>(world);
 
 	world.component<InputCommand>()
 		.member("axes", &InputCommand::axes)

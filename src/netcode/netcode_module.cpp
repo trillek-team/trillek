@@ -15,6 +15,7 @@ NetcodeModule::NetcodeModule(flecs::world& world) {
 	world.component<Replicated>().add(flecs::Exclusive);
 	world.component<Snapshot>();
 	world.component<Stream>();
+	world.component<PlayerState>();
 	RegisterByteBuffer(world);
 
 	world.component<CommandConfig>()
@@ -27,13 +28,25 @@ NetcodeModule::NetcodeModule(flecs::world& world) {
 	RegisterCommand<Resume>(world, "resume", CommandKind::Action);
 }
 
-std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, const flecs::id_t mode) {
+namespace {
+
+std::vector<ReplicatedComponent> FindComponents(const flecs::world& world, const flecs::id_t with) {
 	std::vector<ReplicatedComponent> components;
-	world.query_builder().with<Replicated>(mode).build().each([&](const flecs::entity component) {
+	world.query_builder().with(with).build().each([&](const flecs::entity component) {
 		components.push_back({.id = component.id(), .name = std::string(component.path(".", "").c_str())});
 	});
 	std::ranges::sort(components, {}, &ReplicatedComponent::name);
 	return components;
+}
+
+} // namespace
+
+std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, const flecs::id_t mode) {
+	return FindComponents(world, world.pair(world.component<Replicated>().id(), mode));
+}
+
+std::vector<ReplicatedComponent> FindPlayerStateComponents(const flecs::world& world) {
+	return FindComponents(world, world.component<PlayerState>().id());
 }
 
 } // namespace trillek::netcode

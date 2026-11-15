@@ -120,9 +120,145 @@ TEST_F(Joining, a_protocol_version_mismatch_is_rejected_with_a_reason_and_no_ava
 	EXPECT_EQ(client.Connection().State(), JoinState::Rejected);
 	EXPECT_NE(client.Connection().Reason().find("protocol version mismatch"), std::string::npos)
 		<< client.Connection().Reason();
+	ASSERT_TRUE(client.World().has<ConnectionLost>()) << "for the Disconnected overlay";
+	EXPECT_EQ(client.World().get<ConnectionLost>().reason, client.Connection().Reason());
 	EXPECT_FALSE(client.Connection().OwnAvatar());
 	EXPECT_FALSE(client.World().has<Welcome>());
 	EXPECT_EQ(CountAvatars(TheServer().World()), 0);
+}
+
+TEST_F(Joining, a_username_is_trimmed_and_kept_as_given) {
+	HarnessClient& client = AddClient({.join = {.username = "  Ålice Smith \t"}});
+
+	StepUntilAnswered(client);
+
+	ASSERT_EQ(client.Connection().State(), JoinState::Joined) << client.Connection().Reason();
+	EXPECT_EQ(client.World().get<Welcome>().username, "Ålice Smith");
+}
+
+TEST_F(Joining, a_username_breaking_the_rules_is_rejected_as_a_bad_username) {
+	for (const std::string& username : {std::string(33, 'a'), std::string("bad\x01name"), std::string("bad\xff")}) {
+		HarnessClient& client = AddClient({.join = {.username = username}});
+
+		StepUntilAnswered(client);
+
+		EXPECT_EQ(client.Connection().State(), JoinState::Rejected) << username;
+		EXPECT_NE(client.Connection().Reason().find("bad username"), std::string::npos) << client.Connection().Reason();
+	}
+	EXPECT_EQ(CountAvatars(TheServer().World()), 0);
+}
+
+TEST_F(Joining, a_username_some_connected_player_holds_in_any_case_is_rejected_until_it_frees) {
+	HarnessClient& alice = AddClient({.join = {.username = "alice"}});
+	StepUntilAnswered(alice);
+
+	HarnessClient& impostor = AddClient({.join = {.username = "ALICE"}});
+	StepUntilAnswered(impostor);
+
+	EXPECT_EQ(impostor.Connection().State(), JoinState::Rejected);
+	const std::string& reason = impostor.Connection().Reason();
+	EXPECT_NE(reason.find("username in use"), std::string::npos) << reason;
+	EXPECT_NE(reason.find("times out"), std::string::npos) << "says when the name frees: " << reason;
+	EXPECT_EQ(CountAvatars(TheServer().World()), 1);
+}
+
+TEST_F(Joining, a_full_server_rejects_the_next_player) {
+	UseMaxPlayers(2);
+	StepUntilAnswered(AddClient());
+	StepUntilAnswered(AddClient());
+
+	HarnessClient& third = AddClient({.join = {.username = "carol"}});
+	StepUntilAnswered(third);
+
+	EXPECT_EQ(third.Connection().State(), JoinState::Rejected);
+	EXPECT_NE(third.Connection().Reason().find("server full"), std::string::npos) << third.Connection().Reason();
+	EXPECT_EQ(CountAvatars(TheServer().World()), 2);
+}
+
+TEST_F(Joining, a_guest_gets_the_lowest_player_number_no_connected_player_holds) {
+	HarnessClient& first = AddClient();
+	StepUntilAnswered(first);
+	HarnessClient& second = AddClient();
+	StepUntilAnswered(second);
+	Leave(first);
+	Step(5);
+
+	HarnessClient& third = AddClient();
+	StepUntilAnswered(third);
+	HarnessClient& fourth = AddClient();
+	StepUntilAnswered(fourth);
+
+	EXPECT_EQ(second.World().get<Welcome>().username, "Player 2");
+	EXPECT_EQ(third.World().get<Welcome>().username, "Player 1");
+	EXPECT_EQ(fourth.World().get<Welcome>().username, "Player 3");
+}
+
+TEST_F(Joining, a_player_who_leaves_vanishes_from_every_world) {
+	HarnessClient& first = AddClient();
+	StepUntilAnswered(first);
+	HarnessClient& second = AddClient();
+	StepUntilAnswered(second);
+	const NetworkId secondId = second.World().get<Welcome>().avatar;
+	ASSERT_TRUE(AvatarNamed(first.World(), secondId));
+
+	Leave(second);
+	Step(10);
+
+	EXPECT_FALSE(AvatarNamed(TheServer().World(), secondId));
+	EXPECT_FALSE(AvatarNamed(first.World(), secondId)) << "the destroy reached the other Client";
+	EXPECT_EQ(CountAvatars(TheServer().World()), 1);
+	EXPECT_EQ(CountAvatars(first.World()), 1);
+}
+
+TEST_F(Joining, a_named_player_who_rejoins_comes_back_where_they_left_with_a_fresh_avatar) {
+	HarnessClient& before = AddClient({.join = {.username = "bob"}});
+	StepUntilAnswered(before);
+	const NetworkId firstId = before.World().get<Welcome>().avatar;
+	// Here the Server's Avatar comes to rest a few micrometres off the floor, a height the wire carries in exponent
+	// form, so this also proves the restored state survives the encoding seam.
+	const glm::vec3 moved{0.48F, 0.0F, -6.66F};
+	const flecs::entity served = AvatarNamed(TheServer().World(), firstId);
+	served.set<Transform>({.position = moved});
+	before.Connection().OwnAvatar().set<ViewAngles>({.yaw = 0.75F, .pitch = 0.1F});
+	Step(10);
+	Leave(before);
+	Step(5);
+
+	HarnessClient& after = AddClient({.join = {.username = "Bob"}});
+	StepUntilAnswered(after);
+	// Long enough that an Avatar with nothing under it would have fallen well clear of where it should stand.
+	Step(60);
+
+	ASSERT_EQ(after.Connection().State(), JoinState::Joined);
+	EXPECT_EQ(after.World().get<Welcome>().username, "Bob") << "displayed as given this time";
+	const NetworkId secondId = after.World().get<Welcome>().avatar;
+	EXPECT_NE(secondId, firstId) << "a fresh Avatar";
+	{
+		SCOPED_TRACE("the Server's copy");
+		ExpectStandsAt(AvatarNamed(TheServer().World(), secondId), moved);
+	}
+	{
+		SCOPED_TRACE("the Client's own");
+		ExpectStandsAt(after.Connection().OwnAvatar(), moved);
+	}
+	EXPECT_NEAR(after.Connection().OwnAvatar().get<ViewAngles>().yaw, 0.75F, 1e-4F);
+	EXPECT_NEAR(after.Connection().OwnAvatar().get<ViewAngles>().pitch, 0.1F, 1e-4F);
+}
+
+TEST_F(Joining, a_guest_who_leaves_leaves_no_record_for_the_next_guest_of_that_name) {
+	HarnessClient& before = AddClient();
+	StepUntilAnswered(before);
+	AvatarNamed(TheServer().World(), before.World().get<Welcome>().avatar).set<Transform>({.position = {-5.0F, 0.0F, 3.0F}});
+	Step(10);
+	Leave(before);
+	Step(5);
+
+	HarnessClient& after = AddClient();
+	StepUntilAnswered(after);
+
+	EXPECT_EQ(after.World().get<Welcome>().username, "Player 1");
+	// The Spawn Points go round in turn, so the second Avatar the Server spawns takes the second.
+	ExpectStandsAt(after.Connection().OwnAvatar(), kSecondSpawnPoint);
 }
 
 TEST_F(Joining, two_clients_get_different_spawn_points_and_each_others_avatars) {
@@ -202,6 +338,34 @@ TEST_F(Joining, a_client_joins_over_a_laggy_lossy_network) {
 	Step(30);
 
 	ASSERT_EQ(client.Connection().State(), JoinState::Joined);
+	ExpectStandsAt(client.Connection().OwnAvatar(), kFirstSpawnPoint);
+}
+
+TEST_F(Joining, a_client_whose_server_shuts_down_is_disconnected_saying_so) {
+	HarnessClient& client = AddClient();
+	StepUntilAnswered(client);
+
+	ShutDownServer();
+	Step(5);
+
+	EXPECT_EQ(client.Connection().State(), JoinState::Disconnected);
+	ASSERT_TRUE(client.World().has<ConnectionLost>());
+	EXPECT_EQ(client.World().get<ConnectionLost>().reason, "the Server shut down");
+}
+
+TEST_F(Joining, the_level_survives_snapshots_that_overtake_the_level_bindings) {
+	HarnessClient& client = AddClient();
+	client.HoldReliableAfterWelcome(true);
+	StepUntilAnswered(client);
+	Step(10);
+	ASSERT_FALSE(client.SnapshotsReceived().empty()) << "Snapshot messages arrived ahead of the bindings";
+
+	client.HoldReliableAfterWelcome(false);
+	Step(30);
+
+	ASSERT_EQ(client.Connection().State(), JoinState::Joined);
+	EXPECT_TRUE(client.World().lookup("HangarSceneRoot::floor")) << "the level is still there";
+	EXPECT_TRUE(client.World().lookup("HangarSceneRoot::vidstand_a::computer"));
 	ExpectStandsAt(client.Connection().OwnAvatar(), kFirstSpawnPoint);
 }
 

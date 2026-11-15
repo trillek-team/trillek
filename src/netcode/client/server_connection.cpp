@@ -24,9 +24,8 @@ ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transpor
 
 	const auto connected = this->transport->Connect(this->request.address);
 	if (!connected) {
-		state = JoinState::Disconnected;
-		reason = connected.error();
-		engine::ecs::WorldLog(world).error("[Netcode] Can't connect to the Server: {}", reason);
+		engine::ecs::WorldLog(world).error("[Netcode] Can't connect to the Server: {}", connected.error());
+		Lose(JoinState::Disconnected, connected.error());
 		return;
 	}
 	connection = *connected;
@@ -51,9 +50,8 @@ void ServerConnection::Poll() {
 		else if (const auto* disconnected = std::get_if<Disconnected>(&event)) {
 			// A Reject already said why; the close that follows it adds nothing.
 			if (state != JoinState::Rejected) {
-				state = JoinState::Disconnected;
-				reason = disconnected->reason;
-				engine::ecs::WorldLog(world).warn("[Netcode] Disconnected: {}", reason);
+				engine::ecs::WorldLog(world).warn("[Netcode] Disconnected: {}", disconnected->reason);
+				Lose(JoinState::Disconnected, disconnected->reason);
 			}
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
@@ -107,15 +105,20 @@ void ServerConnection::Handle(const Message& message) {
 		return;
 	}
 	if (const auto* reject = std::get_if<Reject>(&message)) {
-		state = JoinState::Rejected;
-		reason = reject->reason;
-		engine::ecs::WorldLog(world).warn("[Netcode] Rejected: {}", reason);
+		engine::ecs::WorldLog(world).warn("[Netcode] Rejected: {}", reject->reason);
+		Lose(JoinState::Rejected, reject->reason);
 		return;
 	}
 	if (std::holds_alternative<Hello>(message) || state != JoinState::Joined) {
 		return;
 	}
 	world.get_mut<ReceivedReplication>().pending.push_back(message);
+}
+
+void ServerConnection::Lose(const JoinState lost, std::string why) {
+	state = lost;
+	reason = std::move(why);
+	world.set<ConnectionLost>({reason});
 }
 
 void ServerConnection::Flush() {

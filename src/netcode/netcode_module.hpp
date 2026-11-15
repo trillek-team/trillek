@@ -28,14 +28,19 @@ struct Snapshot {};
 // Stream Replication: reliably and in order, every change.
 struct Stream {};
 
-// A Replicated Component as the netcode found it in a world.
+// The player_state trait: on a component's own entity, it says a Player Record keeps the component. When a named
+// Player leaves, the Server writes each such component on their Avatar into their record, and puts it back on the
+// fresh Avatar they get when they join again. Add it where the component is registered, with MarkPlayerState.
+struct PlayerState {};
+
+// A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
 struct ReplicatedComponent {
 	flecs::id_t id;
 	// Its name on the wire: the component's path, which is the same in both worlds.
 	std::string name;
 };
 
-// Flecs module for both worlds: registers the components above, the byte-buffer type the encoding seam sends as
+// Flecs module for both worlds: registers the components and the trait above, the byte-buffer type the encoding seam sends as
 // base64 (see encoding.hpp), and the Command registry with the session's Pause and Resume (see commands.hpp).
 class NetcodeModule {
 public:
@@ -49,6 +54,16 @@ template<typename Component, typename Mode>
 void MarkReplicated(flecs::world& world) {
 	world.component<Component>().template add<Replicated, Mode>();
 }
+
+// Gives `Component` the player_state trait. The component must be reflected, since a Player Record holds its value
+// encoded through Flecs reflection. Call it in a module constructor, after importing NetcodeModule.
+template<typename Component>
+void MarkPlayerState(flecs::world& world) {
+	world.component<Component>().template add<PlayerState>();
+}
+
+// Every component in `world` with the player_state trait, ordered by name.
+[[nodiscard]] std::vector<ReplicatedComponent> FindPlayerStateComponents(const flecs::world& world);
 
 // Every component in `world` marked (Replicated, mode), ordered by name.
 [[nodiscard]] std::vector<ReplicatedComponent> FindReplicatedComponents(const flecs::world& world, flecs::id_t mode);

@@ -13,6 +13,18 @@ The tools for checking a running Game, and when to use each. `AGENTS.md` points 
 - **Stop only the processes you started**, by PID (`Stop-Process -Id $proc.Id`). Killing by image name also kills the
   user's instances.
 - **Every build copies `assets/`** next to the executables, so after editing a level or model, build before relaunching.
+- **A multiplayer session**: `pwsh tools/launch-session.ps1 -Setup Dedicated` starts a Dedicated Server and two
+  Clients, alice (REST 27760) and bob (REST 27763), joined with `--connect`; `-Setup Hosting` has alice `--host`
+  instead (her Integrated Server on 27762). `-Lag` gives both Clients `--net-lag 100 --net-jitter 20 --net-loss 5`.
+  It prints each PID and log; each process runs in its own `session-logs/<name>/` beside the executable, so their
+  logs don't collide. Stop them by PID. Close a Client's window (`(Get-Process -Id $id).CloseMainWindow()`) rather
+  than killing it when the Server should see a clean leave: a killed Client is only noticed once it times out, about
+  10 s, and its username stays in use until then.
+- **The Client's launch flags**: none plays offline; `--host [port]` opens the Integrated Server on UDP 27800 (or the
+  port), `--connect [address[:port]]` joins another Server (bare means `localhost:27800`), `--username <name>` picks
+  the name (else the Server assigns `Player N`), and `--max-players N` caps a Hosting Server. The Dedicated Server
+  takes `--port N` and `--max-players N`. Every Game takes the `--net-*` flags, which put a Network Conditioner on
+  that process's own ends: a Client's connection, and a Hosting or Dedicated Server's listener.
 
 ## Flecs Remote API
 
@@ -39,8 +51,13 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   Client moves its own Avatar locally and sends the same input to the Server as Input Commands, so the Server's copy
   walks in step. Nothing corrects the Client's copy yet, so a `set` on its `Transform` moves only that world's, and
   the two copies stay apart from then on.
-- **Pausing the Client pauses its Integrated Server too**: `pause` on 27760 sends `Pause`, and `resume` sends
-  `Resume`. Pausing 27762 directly pauses only the Server.
+- **Pausing an offline Client pauses its Integrated Server too**: `pause` on 27760 sends `Pause`, and `resume` sends
+  `Resume`. Pausing 27762 directly pauses only the Server. A Server open to outside connections (Hosting, Dedicated)
+  ignores both, so one Player's pause never stops the others; the paused Client's own world still stops.
+- **Avatar ids follow join order**, so in a two-Client session alice isn't always `avatar_18`. Read each Client's
+  `Welcome` singleton for its own.
+- **A lost connection** shows the Disconnected overlay ("Disconnected: <reason>"); any key quits. The world's
+  `trillek.netcode.NetcodeClientModule.ConnectionLost` singleton holds the reason.
 - **`PlaceholderCamera`** at a world's root is a workaround for a Framework bug (see `levels/level.hpp`): a Server's
   world keeps it, and a Client's has it until its own Avatar arrives.
 - **`set` can report `applied: false` when the value did land.** Confirm with a `query` or `entity` read.

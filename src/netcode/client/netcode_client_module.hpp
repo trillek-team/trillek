@@ -40,6 +40,9 @@ struct SnapshotHistory {
 	// The level's state as this Client loaded it, which a Full Sync is a Delta Update against. Taken when the level's
 	// bindings arrive.
 	EntityStates levelBaseline;
+	// Whether the bindings have arrived. Until they have, a Snapshot message is dropped unacknowledged: without the
+	// level's Baseline the Client would rebuild a state with no level in it, and the next send would destroy the level.
+	bool levelBound{false};
 	// Parts of sends not yet whole, by Server Tick.
 	std::map<std::uint64_t, std::vector<SnapshotUpdate>> parts;
 	// Whole sends rebuilt, by Server Tick, the newest `capacity` kept.
@@ -53,6 +56,13 @@ struct SnapshotHistory {
 	std::optional<std::uint64_t> newestServerTick;
 	// From that send's header: the number of the last Input Command the Server applied for this Client's Player.
 	std::optional<std::uint64_t> lastInputCommand;
+};
+
+// Client-local singleton, set once the Client has lost its Server: it was refused, the connection couldn't be made,
+// or the connection was lost (the Server quit, the host closed, a timeout). ServerConnection sets it; the Disconnected
+// overlay shows it.
+struct ConnectionLost {
+	std::string reason;
 };
 
 // Client-local singleton: Commands waiting to go to the Server. ServerConnection::Flush sends them once per Frame
@@ -75,7 +85,8 @@ struct OutgoingCommands {
 //   names, which rebuilds the Server's state as of its Tick, and whatever differs from what the world holds is
 //   written: components set or removed, entities destroyed. The own Avatar's state goes to Prediction instead
 //   (prediction.hpp). State for a Network Id the Client can't place yet waits until it can. A send whose Baseline
-//   the Client no longer holds, or older than one applied, is dropped.
+//   the Client no longer holds, or older than one applied, is dropped, as is any that arrives ahead of the level's
+//   bindings (an unreliable message can overtake a reliable one).
 // Nothing else in a Client's world writes a Replicated Component from the wire.
 class NetcodeClientModule {
 public:

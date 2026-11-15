@@ -1,7 +1,8 @@
 // The transport contract suite: what every transport behind the seam promises, proven the same way for each. A new
-// transport is trusted once it joins the list at the bottom. This is the only GTest that touches GameNetworkingSockets.
+// transport is trusted once it joins the list at the bottom. This is the only GTest that touches GameNetworkingSockets, and the only one that opens a UDP port.
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <ostream>
 #include <string>
@@ -22,10 +23,26 @@ namespace {
 struct TransportKind {
 	std::string name;
 	std::function<TransportPair()> makePair;
+	// What the connecting end connects to. The pairs ignore it.
+	std::function<std::string()> address;
 	// How long a transport may take to deliver: the in-memory one delivers on the next poll, GNS on its own thread.
 	int pollAttempts;
 	std::chrono::milliseconds betweenPolls;
 };
+
+// GNS over UDP on localhost. Each pair listens on a port of its own, so two pairs open at once never meet.
+std::uint16_t g_udpPort = 27850;
+
+TransportPair MakeGnsUdpPair() {
+	auto listening = MakeGnsListener(++g_udpPort);
+	EXPECT_TRUE(listening.has_value()) << listening.error();
+	auto connecting = MakeGnsClient();
+	EXPECT_TRUE(connecting.has_value()) << connecting.error();
+	if (!listening || !connecting) {
+		return {};
+	}
+	return {.connecting = std::move(*connecting), .listening = std::move(*listening)};
+}
 
 // So a failing test names the transport rather than dumping its bytes.
 void PrintTo(const TransportKind& kind, std::ostream* out) {
@@ -79,7 +96,7 @@ protected:
 
 	// Connects and waits until both ends have seen it, returning each end's id for the connection.
 	std::pair<ConnectionId, ConnectionId> Join() {
-		const auto connecting = pair.connecting->Connect("loopback");
+		const auto connecting = pair.connecting->Connect(GetParam().address());
 		EXPECT_TRUE(connecting.has_value());
 		EXPECT_TRUE(PollUntil([&] {
 			return !Only<Connected>(connectingEvents).empty() && !Only<Accepted>(listeningEvents).empty();
@@ -96,7 +113,7 @@ protected:
 };
 
 TEST_P(TransportContract, ConnectingIsSeenAsConnectedAtOneEndAndAcceptedAtTheOther) {
-	const auto connecting = pair.connecting->Connect("loopback");
+	const auto connecting = pair.connecting->Connect(GetParam().address());
 	ASSERT_TRUE(connecting.has_value());
 
 	ASSERT_TRUE(PollUntil([&] { return !Only<Accepted>(listeningEvents).empty(); }));
@@ -172,6 +189,21 @@ TEST_P(TransportContract, ThePeerSeesADisconnectWithItsReason) {
 	EXPECT_TRUE(Only<Disconnected>(listeningEvents).empty());
 }
 
+TEST_P(TransportContract, AReliableMessageSentJustBeforeADisconnectArrivesAheadOfIt) {
+	const auto [client, server] = Join();
+
+	// As the Server refuses a Client: a Reject, and the close straight after.
+	pair.listening->Send(server, Lane::Reliable, Bytes("Reject: server full"));
+	pair.listening->Disconnect(server, "server full");
+
+	ASSERT_TRUE(PollUntil([&] { return !Only<Disconnected>(connectingEvents).empty(); }));
+	ASSERT_EQ(connectingEvents.size(), 2U);
+	const auto* reject = std::get_if<Received>(&connectingEvents.front());
+	ASSERT_NE(reject, nullptr) << "the Reject arrives first";
+	EXPECT_EQ(Text(reject->payload), "Reject: server full");
+	EXPECT_TRUE(std::holds_alternative<Disconnected>(connectingEvents.back()));
+}
+
 TEST_P(TransportContract, NothingArrivesAfterADisconnect) {
 	const auto [client, server] = Join();
 
@@ -187,7 +219,7 @@ TEST_P(TransportContract, ConnectionIdsAreUniqueAcrossTransports) {
 	const auto [client, server] = Join();
 	TransportPair other = GetParam().makePair();
 
-	const auto otherClient = other.connecting->Connect("loopback");
+	const auto otherClient = other.connecting->Connect(GetParam().address());
 
 	ASSERT_TRUE(otherClient.has_value());
 	EXPECT_NE(client, server);
@@ -196,12 +228,13 @@ TEST_P(TransportContract, ConnectionIdsAreUniqueAcrossTransports) {
 }
 
 TEST_P(TransportContract, TheListeningEndOnlyAccepts) {
-	EXPECT_FALSE(pair.listening->Connect("loopback").has_value());
+	EXPECT_FALSE(pair.listening->Connect(GetParam().address()).has_value());
 }
 
 INSTANTIATE_TEST_SUITE_P(Transports, TransportContract,
 		testing::Values(TransportKind{.name = "InMemory",
 								.makePair = [] { return MakeInMemoryPair(); },
+								.address = [] { return std::string("loopback"); },
 								.pollAttempts = 2,
 								.betweenPolls = std::chrono::milliseconds{0}},
 				TransportKind{.name = "GnsSocketPair",
@@ -211,7 +244,14 @@ INSTANTIATE_TEST_SUITE_P(Transports, TransportContract,
 									EXPECT_TRUE(pair.has_value()) << pair.error();
 									return pair ? std::move(*pair) : TransportPair{};
 								},
+						.address = [] { return std::string("loopback"); },
 						.pollAttempts = 2000,
+						.betweenPolls = std::chrono::milliseconds{1}},
+				TransportKind{.name = "GnsUdp",
+						.makePair = MakeGnsUdpPair,
+						// The port the newest pair listens on, which the test's own pair is.
+						.address = [] { return "localhost:" + std::to_string(g_udpPort); },
+						.pollAttempts = 5000,
 						.betweenPolls = std::chrono::milliseconds{1}}),
 		[](const testing::TestParamInfo<TransportKind>& info) { return info.param.name; });
 

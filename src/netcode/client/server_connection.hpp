@@ -27,9 +27,9 @@ enum class JoinState : std::uint8_t {
 	Joining,
 	// Welcomed: the world's Welcome singleton says as whom, and Replication flows.
 	Joined,
-	// The Server answered Reject. Reason() says why.
+	// The Server answered Reject. Reason() and the world's ConnectionLost say why.
 	Rejected,
-	// The connection couldn't be made, or was lost. Reason() says why.
+	// The connection couldn't be made, or was lost. Reason() and the world's ConnectionLost say why.
 	Disconnected,
 };
 
@@ -69,6 +69,8 @@ public:
 
 private:
 	void Handle(const Message& message);
+	// Ends the join: the Client is rejected or disconnected, for `why`, which the world's ConnectionLost says.
+	void Lose(JoinState lost, std::string why);
 	void QueuePauseChange();
 
 	flecs::world& world;

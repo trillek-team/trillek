@@ -19,6 +19,10 @@ public:
 	// error says why it couldn't: the level has no Spawn Point, or the prefab isn't defined.
 	std::expected<flecs::entity, std::string> Spawn();
 
+	// Spawns an Avatar from the `avatar` prefab where the prefab puts it, for a caller that places it itself, as a
+	// Player Record does. It takes no Spawn Point. The error says the prefab isn't defined.
+	std::expected<flecs::entity, std::string> Instantiate();
+
 private:
 	flecs::world& world;
 	std::size_t next = 0;

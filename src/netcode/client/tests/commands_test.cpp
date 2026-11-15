@@ -217,5 +217,26 @@ TEST_F(Commands, pausing_offline_stops_the_servers_tick_and_resuming_restarts_it
 	ExpectSamePlace(Served(client), client.Connection().OwnAvatar());
 }
 
+TEST_F(Commands, a_server_open_to_outside_connections_ignores_pause_so_nobody_stops_the_others) {
+	// A port of its own, clear of the Games' 27800 and the transport contract suite's.
+	ASSERT_TRUE(TheServer().Open(27840).has_value());
+	HarnessClient& host = AddClient();
+	StepUntilAnswered(host);
+	HarnessClient& friendClient = AddClient();
+	StepUntilAnswered(friendClient);
+	Hold(friendClient, "W");
+	Step(5);
+
+	host.World().add<engine::scene::Paused>();
+	Step(10);
+	const std::uint64_t serverPaused = TickOf(TheServer().World());
+	const glm::vec3 friendPaused = Served(friendClient).get<Transform>().position;
+	Step(20);
+
+	EXPECT_FALSE(TheServer().World().has<engine::scene::Paused>());
+	EXPECT_GT(TickOf(TheServer().World()), serverPaused);
+	EXPECT_NE(Served(friendClient).get<Transform>().position, friendPaused) << "the friend still walks";
+}
+
 } // namespace
 } // namespace trillek::netcode

@@ -76,4 +76,9 @@ private:
 	std::set<ConnectionId> closed;
 };
 
+// `transport` behind a Network Conditioner on the steady clock, as a Game runs one, or `transport` itself when
+// `settings` is off.
+[[nodiscard]] std::unique_ptr<Transport>
+ConditionOnSteadyClock(std::unique_ptr<Transport> transport, ConditionerSettings settings, std::uint64_t seed);
+
 } // namespace trillek::netcode
