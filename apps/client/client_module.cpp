@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "avatar/client/avatar_body.hpp"
 #include "computers/client/screen_texture_module.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
@@ -18,6 +19,7 @@ ClientModule::ClientModule(flecs::world& world) {
 	// and the Avatar's character body.
 	world.get<engine::EngineContextRef>().ptr->GetModuleRegistry().Import(world, {"physics"});
 	world.import<movement::AvatarInputModule>();
+	world.import<avatar::AvatarBodyModule>();
 	world.import<computers::ScreenTextureModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<netcode::DisconnectedOverlayModule>();

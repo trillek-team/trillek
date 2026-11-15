@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <flecs.h>
@@ -32,6 +33,18 @@ struct Stream {};
 // Player leaves, the Server writes each such component on their Avatar into their record, and puts it back on the
 // fresh Avatar they get when they join again. Add it where the component is registered, with MarkPlayerState.
 struct PlayerState {};
+
+// The interpolated trait: on a Snapshot component's own entity, it says a Client shows the component on a remote
+// entity by Interpolation between the states it received, at the Playback Clock's time, rather than taking each state
+// as it arrives (netcode/client/interpolation.hpp). Add it where the component is registered, with MarkInterpolated.
+// A trait holding a function rather than plain data, because only the Module that owns a component knows how to blend
+// it (an angle turns the short way round), while the Client blends any interpolated component without knowing its
+// type. Not reflected, since a function can't be.
+struct Interpolated {
+	// Writes the value `t` (0 to 1) of the way from the value at `from` to the one at `to` into `out`. All three are
+	// the component's type.
+	void (*blend)(const void* from, const void* to, float t, void* out){nullptr};
+};
 
 // A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
 struct ReplicatedComponent {
@@ -64,6 +77,22 @@ void MarkReplicated(flecs::world& world) {
 template<typename Component>
 void MarkPlayerState(flecs::world& world) {
 	world.component<Component>().template add<PlayerState>();
+}
+
+// Gives `Component`, a Snapshot Replicated Component, the interpolated trait, blending two of its values with
+// `blend`. A Client buffers its states as bytes, so it must be trivially copyable. Call it in a module constructor,
+// after importing NetcodeModule.
+template<typename Component, auto blend>
+void MarkInterpolated(flecs::world& world) {
+	static_assert(std::is_trivially_copyable_v<Component>, "a Client buffers interpolated states as bytes");
+	static_assert(std::is_invocable_r_v<Component, decltype(blend), const Component&, const Component&, float>);
+	world.component<Component>().template set<Interpolated>({
+		.blend =
+			[](const void* from, const void* to, const float t, void* out) {
+				*static_cast<Component*>(out) =
+					blend(*static_cast<const Component*>(from), *static_cast<const Component*>(to), t);
+			},
+	});
 }
 
 // Every component in `world` with the player_state trait, ordered by name.

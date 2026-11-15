@@ -4,10 +4,13 @@
 #include <format>
 #include <utility>
 
+#include "avatar/avatar_module.hpp"
 #include "avatar/client/own_avatar.hpp"
+#include "avatar/client/remote_avatar.hpp"
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "netcode/client/interpolation.hpp"
 #include "netcode/client/own_avatar_state.hpp"
 #include "netcode/encoding.hpp"
 
@@ -78,9 +81,14 @@ void Apply(flecs::world& world, const Spawn& spawn) {
 	entity.set_name(std::format("{}_{}", spawn.prefab, spawn.id.value).c_str());
 	world.get_mut<ReplicatedEntities>().byId[spawn.id.value] = entity.id();
 
+	// The Welcome comes first on the reliable lane, and ServerConnection keeps it as it arrives, so it is here before
+	// any Spawn: an Avatar spawned without one would be taken for a remote one and lose its character for good.
 	const auto* welcome = world.try_get<Welcome>();
 	if (welcome != nullptr && welcome->avatar == spawn.id) {
 		avatar::MakeOwnAvatar(world, entity);
+	}
+	else if (entity.has<avatar::Avatar>()) {
+		avatar::MakeRemoteAvatar(entity);
 	}
 }
 
@@ -91,7 +99,9 @@ const ComponentState* FindState(const std::vector<ComponentState>& components, c
 
 // Makes the world hold `state`, the Server's as of a whole send, writing only what differs from `applied`, and
 // returns what it now holds.
-EntityStates WriteSnapshot(flecs::world& world, const EntityStates& state, const EntityStates& applied) {
+EntityStates WriteSnapshot(
+	flecs::world& world, const std::uint64_t serverTick, const EntityStates& state, const EntityStates& applied
+) {
 	auto& entities = world.get_mut<ReplicatedEntities>();
 	EntityStates written;
 	for (const auto& [id, components] : state) {
@@ -101,12 +111,14 @@ EntityStates WriteSnapshot(flecs::world& world, const EntityStates& state, const
 		}
 		written[id] = components;
 		if (entity.has<movement::OwnAvatar>()) {
-			ReceiveOwnAvatarState(world, entity, {.id = id, .components = components, .removed = {}, .destroyed = false});
+			ReceiveOwnAvatarState(
+				world, entity, {.id = id, .components = components, .removed = {}, .destroyed = false}
+			);
 			continue;
 		}
 		const auto before = applied.find(id);
 		EntityState changed{.id = id, .components = {}, .removed = {}, .destroyed = false};
-		for (const auto& component : components) {
+		for (const auto& component : BufferInterpolatedState(world, entity, serverTick, components)) {
 			const ComponentState* old = before == applied.end() ? nullptr : FindState(before->second, component.component);
 			if (old == nullptr || old->value != component.value) {
 				changed.components.push_back(component);
@@ -172,7 +184,7 @@ void Apply(flecs::world& world, const SnapshotUpdate& update) {
 	}
 
 	EntityStates state = ApplyDelta(*baseline, delta);
-	history.applied = WriteSnapshot(world, state, history.applied);
+	history.applied = WriteSnapshot(world, update.serverTick, state, history.applied);
 	history.received[update.serverTick] = std::move(state);
 	while (history.received.size() > history.capacity) {
 		history.received.erase(history.received.begin());

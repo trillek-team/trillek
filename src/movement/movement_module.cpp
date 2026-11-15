@@ -42,6 +42,33 @@ void RegisterLevelLoaders(const flecs::world& world) {
 	});
 }
 
+// The angle `t` of the way from `from` to `to`, in radians, turning the short way round.
+float BlendAngle(const float from, const float to, const float t) {
+	constexpr float pi = glm::pi<float>();
+	float turn = std::fmod(to - from + pi, glm::two_pi<float>());
+	if (turn < 0.0F) {
+		turn += glm::two_pi<float>();
+	}
+	return from + (turn - pi) * t;
+}
+
+// Interpolation's blends: an Avatar facing either side of yaw ±π turns through it rather than spinning the long way.
+engine::spatial::Transform
+BlendTransform(const engine::spatial::Transform& from, const engine::spatial::Transform& to, const float t) {
+	return {
+		.position = glm::mix(from.position, to.position, t),
+		.rotation =
+			{BlendAngle(from.rotation.x, to.rotation.x, t),
+			 BlendAngle(from.rotation.y, to.rotation.y, t),
+			 BlendAngle(from.rotation.z, to.rotation.z, t)},
+		.scale = glm::mix(from.scale, to.scale, t),
+	};
+}
+
+ViewAngles BlendViewAngles(const ViewAngles& from, const ViewAngles& to, const float t) {
+	return ClampViewAngles({.yaw = BlendAngle(from.yaw, to.yaw, t), .pitch = glm::mix(from.pitch, to.pitch, t)});
+}
+
 } // namespace
 
 glm::vec3 MoveVelocity(const MoveIntent& intent, const float yaw, const MoveSpeeds& speeds) {
@@ -87,6 +114,10 @@ MovementModule::MovementModule(flecs::world& world) {
 	netcode::MarkReplicated<engine::spatial::Transform, netcode::Snapshot>(world);
 	netcode::MarkReplicated<ViewAngles, netcode::Snapshot>(world);
 	netcode::MarkReplicated<AvatarVelocity, netcode::Snapshot>(world);
+	// A Client shows another Avatar moving and looking smoothly between the Server's 30 Hz sends. AvatarVelocity takes
+	// the latest: Extrapolation carries the position on by it.
+	netcode::MarkInterpolated<engine::spatial::Transform, BlendTransform>(world);
+	netcode::MarkInterpolated<ViewAngles, BlendViewAngles>(world);
 	// And both are where a Player comes back to: a Player Record keeps them.
 	netcode::MarkPlayerState<engine::spatial::Transform>(world);
 	netcode::MarkPlayerState<ViewAngles>(world);

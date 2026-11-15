@@ -8,6 +8,7 @@
 #include <spdlog/spdlog.h>
 
 #include "avatar/avatar_module.hpp"
+#include "avatar/client/avatar_body.hpp"
 #include "client_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
@@ -84,7 +85,7 @@ int main(int argc, char** argv) {
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
 	context->GetWorld()->import<trillek::computers::ComputerServerModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
-	if (const auto prefab = trillek::avatar::DefineAvatarPrefab(*context->GetWorld()); !prefab) {
+	if (const auto prefab = trillek::avatar::DefineClientAvatarPrefab(*context->GetWorld()); !prefab) {
 		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefab.error());
 		return 1;
 	}

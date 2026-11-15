@@ -80,6 +80,12 @@ _Avoid_: client (that is the Game), user (outside a game)
 The in-world entity that represents one Player and that the Player moves only through commands. NPCs are not Avatars.
 _Avoid_: player entity, pawn, character
 
+**Avatar body**:
+What a Client draws for an Avatar: the round floating `botplay` model, a child of the Avatar centered on its eye, tilted
+by where its Player looks. Presentation only, with no physics: not the Avatar's character body, which the Framework
+simulates. The own Avatar's is hidden from its first-person view.
+_Avoid_: bot (a bot is a User driving a Player), model, mesh
+
 **Spawn Point**:
 A place in a level where the Server puts a joining Player's new Avatar: a level entity with the `spawn_point`
 component. A level needs at least one, and joining Players take them in turn.
@@ -281,6 +287,11 @@ Estimating a remote entity's state beyond the latest received Server state, for 
 when no newer update has arrived. It is limited by a configurable duration, after which the entity snaps back to its last
 known good state.
 _Avoid_: dead reckoning
+
+**Teleport**:
+A remote entity moving farther between two consecutive received states than a configurable distance, as a respawn
+does. Interpolation shows it as a jump, never a slide.
+_Avoid_: warp
 
 **Baseline**:
 The Replicated Component state the Server knows a given Client holds, which Delta Updates for that Client are computed

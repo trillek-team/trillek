@@ -80,14 +80,15 @@ struct OutgoingCommands {
 // an update:
 // - LevelBindings give level entities, found by their path under the level's root, their Network Ids, and their
 //   state as loaded becomes the Baseline for Full Syncs.
-// - A Spawn instantiates this world's prefab of that name as `<prefab>_<id>`. The one the Welcome named becomes the
-//   Client's own Avatar (avatar::MakeOwnAvatar).
+// - A Spawn instantiates this world's prefab of that name as `<prefab>_<id>`. The Avatar the Welcome named becomes
+//   the Client's own (avatar::MakeOwnAvatar), and any other a remote one (avatar::MakeRemoteAvatar).
 // - A Snapshot message is held until every part of its send has arrived. The whole send is applied to the Baseline it
 //   names, which rebuilds the Server's state as of its Tick, and whatever differs from what the world holds is
 //   written: components set or removed, entities destroyed. The own Avatar's state isn't written after its first
-//   (own_avatar_state.hpp); Prediction reconciles against it. State for a Network Id the Client can't place yet
-//   waits until it can. A send whose Baseline the Client no longer holds, or older than one applied, is dropped, as
-//   is any that arrives ahead of the level's bindings (an unreliable message can overtake a reliable one).
+//   (own_avatar_state.hpp); Prediction reconciles against it. Another entity's interpolated components go to its
+//   InterpolationBuffer rather than straight onto it (interpolation.hpp). State for a Network Id the Client can't
+//   place yet waits until it can. A send whose Baseline the Client no longer holds, or older than one applied, is
+//   dropped, as is any that arrives ahead of the level's bindings (an unreliable message can overtake a reliable one).
 // Nothing else in a Client's world writes a Replicated Component from the wire.
 class NetcodeClientModule {
 public:

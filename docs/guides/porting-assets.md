@@ -18,7 +18,7 @@ once, commit the result in its final form, keep no conversion script, and give t
    second opinion on skinned models. Save the screenshots for the PR.
 
 The step is done when the validator is clean, Raylib loads the asset with the expected counts and no new warnings, and
-the screenshots show it upright, textured, facing +Z, and (if skinned) animating without twisted joints.
+the screenshots show it upright, textured, facing +Z (the Avatar body faces -Z, see below), and (if skinned) animating without twisted joints.
 
 ## Ported assets that needed no conversion
 
@@ -26,6 +26,18 @@ the screenshots show it upright, textured, facing +Z, and (if skinned) animating
   byte from TEC's `assets/asm/` (the `tec-assets` submodule at `598cf7f`, "Add DCPU computer stand and sample asm
   files"; TEC at `fef5f94`). Their sources, `type1.asm` (TR3200) and `hello.asm` (DCPU-16N), stay in TEC.
   `.gitattributes` marks `*.ffi` binary so line-ending conversion never touches them.
+
+## Converted assets
+
+- **The Avatar body** (`assets/models/botplay.glb`): TEC's `assets/bot/botplay.obj` and `botplay.mtl` (the `tec-assets`
+  submodule at `175983d`, last changed in `6b0f2b1`; TEC at `fef5f94`), exported once through Blender 4.5. One node and mesh, `botplay`, of 3112 triangles in five primitives,
+  one per material. The OBJ's materials keep their diffuse colors as `baseColorFactor`, renamed for what they are
+  (`Accent1` is `accent_orange`, `Accent2` `accent_red`, and `Base`, `Inside` and `Lens` lowercased), with
+  `metallicFactor` 0. The bot is about 0.55 m across, centered on its origin. It is the one model that faces **-Z**,
+  not +Z: it is drawn as the Avatar, whose forward and camera look down -Z, so its lens faces where the Player looks.
+  The OBJ is Y-up with the lens on +X, so the export maps OBJ `(x, y, z)` to glTF `(z, y, -x)`. To do that in
+  Blender, import with no axis conversion (`forward_axis="Y"`, `up_axis="Z"`), transform the mesh data so Blender
+  holds `(z, x, y)`, and export Y-up. The validator reports 0 errors, 0 warnings.
 
 ## Raylib 5.5 glTF constraints
 

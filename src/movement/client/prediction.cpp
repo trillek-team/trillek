@@ -105,11 +105,7 @@ void Reconcile(const flecs::world& world, const flecs::entity avatar, const std:
 		}
 	}
 
-	glm::vec3& offset = avatar.get_mut<VisualOffset>().offset;
-	offset += before - avatar.get<Transform>().position;
-	if (glm::length(offset) > config.snapDistance) {
-		offset = glm::vec3{0.0F};
-	}
+	AddVisualOffset(avatar, before - avatar.get<Transform>().position);
 }
 
 // Moves `entity`'s WorldTransform, and its descendants', by `offset`.
@@ -194,6 +190,17 @@ PredictionModule::PredictionModule(flecs::world& world) {
 			ShiftDrawn(it.entity(i), visual.offset);
 		})
 		.add<engine::ecs::Pausable>();
+}
+
+void AddVisualOffset(const flecs::entity entity, const glm::vec3 jump) {
+	auto* visual = entity.try_get_mut<VisualOffset>();
+	if (visual == nullptr) {
+		return;
+	}
+	visual->offset += jump;
+	if (glm::length(visual->offset) > entity.world().get<PredictionConfig>().snapDistance) {
+		visual->offset = glm::vec3{0.0F};
+	}
 }
 
 void RecordPredictedCommand(const flecs::entity avatar, const std::uint64_t tick, const InputCommand& command) {

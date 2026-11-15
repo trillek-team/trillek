@@ -54,6 +54,12 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   the Client's own commands set it, so aim the view on the Client's world. The own Avatar's
   `trillek.movement.PredictionModule.PredictionStats` counts Mispredictions, and its `VisualOffset` shows the
   Reconciliation still easing in.
+- **Remote Avatars** (every Avatar on a Client but its own) have no `CharacterBody` or `MoveIntent`: Replication
+  alone places them. They show a Snapshot delay (100 ms) behind the Server, so a read on the Client trails one on the
+  Server while the Avatar moves and matches once it stops. Their `trillek.netcode.InterpolationModule.InterpolationBuffer`
+  says whether they are being extrapolated (`shown`), and the `trillek.netcode.InterpolationModule.PlaybackClock`
+  singleton is the Server Tick they're shown at. Each Avatar's `body` child draws the `botplay` bot, tilted by its
+  `ViewAngles.pitch`; the own Avatar's body is `Disabled`, so it never shows from the first-person camera.
 - **Pausing an offline Client pauses its Integrated Server too**: `pause` on 27760 sends `Pause`, and `resume` sends
   `Resume`. Pausing 27762 directly pauses only the Server. A Server open to outside connections (Hosting, Dedicated)
   ignores both, so one Player's pause never stops the others; the paused Client's own world still stops.

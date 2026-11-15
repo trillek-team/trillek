@@ -6,6 +6,7 @@
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "netcode/client/playback_clock.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 
@@ -16,6 +17,9 @@ ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transpor
 	// Numbering and what was received start over with each connection.
 	world.set<SnapshotHistory>({});
 	world.set<OutgoingCommands>({});
+	if (world.has<PlaybackClock>()) {
+		world.set<PlaybackClock>({});
+	}
 	// The apply side can only write what this world replicates, so it learns the set once every Module is in.
 	auto& components = world.get_mut<ReplicatedEntities>().components;
 	for (const auto& [id, name] : FindReplicatedComponents<Snapshot>(world)) {

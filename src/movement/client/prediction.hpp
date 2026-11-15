@@ -57,10 +57,16 @@ struct PredictionStats {
 // WorldTransform and its descendants' are moved by `offset` (meters, world space) each Frame, after
 // TransformPropagation and before rendering, and the offset decays by PredictionConfig::offsetHalfLife. Its
 // Transform, which the simulation and gameplay read, never moves. Reconciliation adds the jump it makes, so the view
-// eases from the old prediction to the new.
+// eases from the old prediction to the new, and so does Interpolation when a remote entity goes back from
+// Extrapolation onto the states received (netcode/client/interpolation.hpp). Both add it through AddVisualOffset.
 struct VisualOffset {
 	glm::vec3 offset{0.0F};
 };
+
+// Adds `jump`, how far `entity` just moved in the simulation, to its Visual Offset, so the view eases across it rather
+// than jumping. An offset past PredictionConfig::snapDistance is dropped and the view jumps. An entity without a
+// VisualOffset jumps.
+void AddVisualOffset(flecs::entity entity, glm::vec3 jump);
 
 // Client Module: Prediction of the own Avatar (the entity tagged OwnAvatar, given PredictionHistory, PredictionStats
 // and VisualOffset by avatar::MakeOwnAvatar).

@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "avatar/avatar_module.hpp"
+#include "avatar/client/avatar_body.hpp"
 #include "computers/computer_module.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "movement/client/avatar_input_module.hpp"
@@ -75,7 +76,8 @@ private:
 	std::vector<TransportEvent> heldReliable;
 };
 
-// A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers.
+} // namespace
+
 std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	auto context = std::make_unique<engine::EngineContext>(
 		std::make_unique<engine::platform::HeadlessPlatform>(TRILLEK_ASSET_DIR)
@@ -88,15 +90,14 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<computers::ComputerModule>();
 	world.import<movement::AvatarInputModule>();
 	world.import<NetcodeClientModule>();
-	EXPECT_TRUE(avatar::DefineAvatarPrefab(world).has_value());
+	world.import<avatar::AvatarBodyModule>();
+	EXPECT_TRUE(avatar::DefineClientAvatarPrefab(world).has_value());
 
 	world.component<hangar::HangarSceneTag>();
 	engine::scene::RegisterScene<hangar::HangarSceneTag>(world, std::make_shared<hangar::HangarScene>());
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(world);
 	return context;
 }
-
-} // namespace
 
 NetcodeHarness::NetcodeHarness() : server(std::make_unique<Server>(TRILLEK_ASSET_DIR)) {}
 

@@ -16,6 +16,7 @@ NetcodeModule::NetcodeModule(flecs::world& world) {
 	world.component<Snapshot>();
 	world.component<Stream>();
 	world.component<PlayerState>();
+	world.component<Interpolated>();
 	RegisterByteBuffer(world);
 
 	world.component<CommandConfig>()
