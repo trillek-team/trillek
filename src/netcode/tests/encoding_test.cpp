@@ -1,8 +1,10 @@
 // The encoding seam: every Replicated Component, every Command and every message survives a trip through it.
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -10,6 +12,8 @@
 #include <flecs.h>
 #include <gtest/gtest.h>
 
+#include "computers/focus.hpp"
+#include "computers/screen.hpp"
 #include "engine/engine.hpp"
 #include "movement/input_command.hpp"
 #include "movement/movement_module.hpp"
@@ -17,6 +21,7 @@
 #include "netcode/encoding.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/server/server.hpp"
+#include "netcode/stream.hpp"
 
 namespace trillek::netcode {
 namespace {
@@ -44,6 +49,32 @@ const std::map<std::string, std::function<void(flecs::entity)>>& Samples() {
 		 }},
 		{"trillek.movement.MovementModule.ViewAngles",
 		 [](const flecs::entity entity) { entity.set<ViewAngles>({.yaw = -1.5708F, .pitch = 0.3F}); }},
+		{"trillek.computers.ComputerModule.ServerFocus",
+		 [](const flecs::entity entity) {
+			 entity.set<computers::ServerFocus>({.keyboard = {17}, .command = 123456789012ULL});
+		 }},
+		{"trillek.computers.ComputerModule.ScreenOutput",
+		 [](const flecs::entity entity) {
+			 computers::ScreenOutput output;
+			 for (std::size_t i = 0; i < output.text.size(); ++i) {
+				 output.text[i] = static_cast<std::uint16_t>(0xF000U + i);
+			 }
+			 for (std::size_t i = 0; i < output.font.size(); ++i) {
+				 output.font[i] = static_cast<std::uint8_t>(i * 7U);
+			 }
+			 output.userFont = true;
+			 output.cursor = true;
+			 output.cursorBlink = true;
+			 output.cursorColumn = 39;
+			 output.cursorRow = 29;
+			 output.cursorColor = 14;
+			 output.cursorStart = 2;
+			 output.cursorEnd = 7;
+			 output.cursorShown = true;
+			 output.driven = true;
+			 output.revision = 4242;
+			 entity.set<computers::ScreenOutput>(output);
+		 }},
 	};
 	return samples;
 }
@@ -53,6 +84,24 @@ std::vector<ReplicatedComponent> AllReplicatedComponents(const flecs::world& wor
 	const auto streamed = FindReplicatedComponents<Stream>(world);
 	components.insert(components.end(), streamed.begin(), streamed.end());
 	return components;
+}
+
+// A component's full value as it goes on the wire: whole through the encoding seam for a Snapshot component, and as
+// a Stream Full Sync for a Stream one, which may be its own delta.
+std::string EncodeFull(const flecs::world& world, const flecs::id_t component, const void* value) {
+	if (!world.entity(component).has<Replicated, Stream>()) {
+		return EncodeValue(world, component, value);
+	}
+	std::optional<StreamHeld> none;
+	return EncodeStreamChange(world, component, value, none).value_or("");
+}
+
+std::expected<void, std::string>
+DecodeFull(const flecs::world& world, const flecs::id_t component, void* value, const std::string& encoded) {
+	if (!world.entity(component).has<Replicated, Stream>()) {
+		return DecodeValue(world, component, value, encoded);
+	}
+	return ApplyStreamChange(world, component, value, encoded);
 }
 
 // The Server's world has every Module that marks a Replicated Component, so its set is the game's.
@@ -67,17 +116,17 @@ TEST(Encoding, every_replicated_component_round_trips) {
 		ASSERT_NE(sample, Samples().end()) << name << " is a Replicated Component with no sample in this test";
 		const flecs::entity source = world.entity();
 		sample->second(source);
-		const std::string encoded = EncodeValue(world, id, source.try_get(id));
+		const std::string encoded = EncodeFull(world, id, source.try_get(id));
 
 		const flecs::entity target = world.entity();
-		const auto decoded = DecodeValue(world, id, target.ensure(id), encoded);
+		const auto decoded = DecodeFull(world, id, target.ensure(id), encoded);
 
 		ASSERT_TRUE(decoded.has_value()) << name << ": " << decoded.error();
-		EXPECT_EQ(EncodeValue(world, id, target.try_get(id)), encoded) << name;
+		EXPECT_EQ(EncodeFull(world, id, target.try_get(id)), encoded) << name;
 	}
 }
 
-TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_and_velocity) {
+TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_and_focus_and_the_screens) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::vector<std::string> names;
@@ -91,6 +140,8 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_and_veloc
 			"engine.spatial.SpatialModule.Transform",
 			"trillek.movement.MovementModule.AvatarVelocity",
 			"trillek.movement.MovementModule.ViewAngles",
+			"trillek.computers.ComputerModule.ScreenOutput",
+			"trillek.computers.ComputerModule.ServerFocus",
 		})
 	);
 }
@@ -100,6 +151,9 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_and_veloc
 const std::map<std::string, std::string>& CommandSamples() {
 	static const std::map<std::string, std::string> samples{
 		{"input", R"({"axes":{"x":-1, "y":0.5}, "yaw":-1.5708, "pitch":0.3})"},
+		{"enter_focus", R"({"keyboard":{"value":17}})"},
+		{"type",
+		 R"({"keystrokes":[{"scancode":65, "keycode":97, "modifiers":0}, {"scancode":257, "keycode":13, "modifiers":1}]})"},
 	};
 	return samples;
 }
@@ -133,7 +187,7 @@ TEST(Encoding, every_command_round_trips) {
 	}
 }
 
-TEST(Encoding, the_command_registry_is_input_pause_and_resume) {
+TEST(Encoding, the_command_registry_is_input_pause_resume_and_focus) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::map<std::string, CommandKind> kinds;
@@ -144,9 +198,12 @@ TEST(Encoding, the_command_registry_is_input_pause_and_resume) {
 	EXPECT_EQ(
 		kinds,
 		(std::map<std::string, CommandKind>{
+			{"enter_focus", CommandKind::Action},
 			{"input", CommandKind::Input},
+			{"leave_focus", CommandKind::Action},
 			{"pause", CommandKind::Action},
 			{"resume", CommandKind::Action},
+			{"type", CommandKind::Action},
 		})
 	);
 }

@@ -4,9 +4,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "engine/engine.hpp"
+#include "netcode/netcode_module.hpp"
 
 namespace trillek::computers {
 
@@ -80,6 +82,8 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 
 ComputerModule::ComputerModule(flecs::world& world) {
 	world.import<engine::core::CoreModule>();
+	// Before this module's scope: ScreenOutput and ServerFocus are Replicated Components, and Focus has Commands.
+	world.import<netcode::NetcodeModule>();
 	// The Computer code logs through WorldLog from systems and observers; a bare world (a test) has no EngineContext to
 	// register the singleton first.
 	world.component<engine::ecs::WorldLogger>();
@@ -111,6 +115,8 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	// Device types. A new one is its own file and one line here, and one in ComputerServerModule for its library device.
 	RegisterScreen(world);
 	RegisterKeyboard(world);
+	// After the Keyboard, whose keystrokes the Type Command carries.
+	RegisterFocus(world);
 }
 
 } // namespace trillek::computers

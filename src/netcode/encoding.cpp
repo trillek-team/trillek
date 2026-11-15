@@ -173,6 +173,14 @@ json ToJson(const SnapshotUpdate& snapshot) {
 	};
 }
 
+json ToJson(const StreamUpdate& stream) {
+	json entities = json::array();
+	for (const auto& entity : stream.entities) {
+		entities.push_back(ToJson(entity));
+	}
+	return {{"type", "stream"}, {"entities", std::move(entities)}};
+}
+
 json ToJson(const InputCommands& message) {
 	json commands = json::array();
 	for (const auto& command : message.commands) {
@@ -229,6 +237,13 @@ Message MessageFromJson(const json& document) {
 			snapshot.entities.push_back(EntityFromJson(entity));
 		}
 		return snapshot;
+	}
+	if (type == "stream") {
+		StreamUpdate stream;
+		for (const auto& entity : document.at("entities")) {
+			stream.entities.push_back(EntityFromJson(entity));
+		}
+		return stream;
 	}
 	if (type == "input") {
 		InputCommands message{.acknowledged = OptionalFromJson(document, "acknowledged"), .commands = {}};

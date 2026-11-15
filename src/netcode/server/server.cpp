@@ -7,6 +7,7 @@
 #include "avatar/avatar_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
+#include "computers/server/focus_server_module.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "movement/movement_module.hpp"
@@ -41,6 +42,7 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	world.import<avatar::AvatarModule>();
 	world.import<computers::ComputerModule>();
 	world.import<computers::ComputerServerModule>();
+	world.import<computers::FocusServerModule>();
 	world.import<NetcodeServerModule>();
 	world.import<movement::MovementServerModule>();
 	if (const auto prefab = avatar::DefineAvatarPrefab(world); !prefab) {
@@ -264,6 +266,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 	for (const auto& message : replication_->Introduction()) {
 		send(message);
 	}
+	send(StreamUpdate{replication_->StreamChanges(connection.stream)});
 	// The Clients already playing learn of the new Avatar.
 	const auto spawn = EncodeMessage(replication_->SpawnMessage(connection.avatar));
 	for (const auto& [otherId, other] : connections_) {
@@ -326,8 +329,16 @@ void Server::SendReplication() {
 	const auto current = std::make_shared<const EntityStates>(replication_->Capture());
 	for (auto& [id, connection] : connections_) {
 		if (connection.welcomed) {
+			SendStream(id, connection);
 			SendSnapshot(id, connection, tick, current);
 		}
+	}
+}
+
+void Server::SendStream(const ConnectionId id, Connection& connection) {
+	auto changes = replication_->StreamChanges(connection.stream);
+	if (!changes.empty()) {
+		connection.transport->Send(id, Lane::Reliable, EncodeMessage(StreamUpdate{std::move(changes)}));
 	}
 }
 

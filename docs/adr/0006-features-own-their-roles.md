@@ -33,8 +33,9 @@ feature keeps a feature in one place, and the directory a file sits in says whic
 - The linker catches any use of compiled Client code. `src/` is one include root, so code outside `client/` can still
   include a Client header and use only what is header-only (a component struct, an inline function); review catches
   that.
-- During the move, before a Server exists, the Client's world imports both halves of `computers/`, so offline play is
-  unchanged until the slice that first replicates Screens.
+- During the move, before a Server existed, the Client's world imported both halves of `computers/`, so offline play
+  was unchanged until the slice that first replicated Screens. Since then the Client's world imports only the half for
+  both worlds, and Computers run on the Server alone.
 - `SimulationTick` sat in a temporary `simulation/` feature until the Framework's Tick counter (`FixedStepState::tick`)
   replaced it.
 - REST component paths follow the feature namespaces, for example `trillek.movement.MovementModule.ViewAngles`.

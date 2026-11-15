@@ -38,6 +38,9 @@ enum class JoinState : std::uint8_t {
 // Server sends, and sends the Server the world's Commands. The world needs NetcodeClientModule imported and must
 // outlive this. Destroying it leaves the Server.
 //
+// Constructing it starts what is numbered or received per connection over: SnapshotHistory, OutgoingCommands, the
+// PlaybackClock and the last Focus Command sent.
+//
 // Single-threaded: call Poll() once per Frame before the world's Frame runs, and Flush() once after it, from the
 // thread that owns the world.
 class ServerConnection {

@@ -14,6 +14,9 @@
 		"move_speeds": {},
 		"move_intent": {},
 		"avatar_velocity": {},
-		"view_angles": {}
+		"view_angles": {},
+		"interaction_range": {
+			"radius": 2.0
+		}
 	}
 }

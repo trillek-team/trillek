@@ -1,6 +1,7 @@
 #include "movement/client/avatar_input_module.hpp"
 
 #include "computers/client/focus_module.hpp"
+#include "computers/focus.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/prediction.hpp"
 #include "movement/input_command.hpp"
@@ -50,11 +51,11 @@ Focus* TryGetFocus(const flecs::entity avatar) {
 
 AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.module<AvatarInputModule>();
+	// Before FocusModule and PredictionModule, whose systems match it, so it is registered in this Module's scope.
+	world.component<OwnAvatar>();
 	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in the Frame sample.
 	world.import<computers::FocusModule>();
 	world.import<netcode::NetcodeClientModule>();
-	// Before PredictionModule, whose systems match it, so it is registered in this Module's scope.
-	world.component<OwnAvatar>();
 	world.import<PredictionModule>();
 
 	// A run() rather than each(), so the cursor lock toggles once per Frame however many entities match. A FrameSample

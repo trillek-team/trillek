@@ -8,6 +8,7 @@
 #include <vcomputer.hpp>
 
 #include "engine/engine.hpp"
+#include "netcode/netcode_module.hpp"
 
 namespace trillek::computers {
 
@@ -54,6 +55,8 @@ std::vector<std::uint8_t> RasterizeScreen(const ScreenOutput& output) {
 void RegisterScreen(flecs::world& world) {
 	world.component<Screen>();
 	world.component<ScreenOutput>().member("driven", &ScreenOutput::driven).member("revision", &ScreenOutput::revision);
+	netcode::MarkReplicated<ScreenOutput, netcode::Stream>(world);
+	netcode::MarkStreamDelta<ScreenOutput, EncodeScreenDelta, ApplyScreenDelta>(world);
 	engine::level::RegisterTag<Screen>(world, "screen");
 }
 

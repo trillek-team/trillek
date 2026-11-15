@@ -8,11 +8,14 @@
 #include <glm/gtc/constants.hpp>
 
 #include "computers/client/focus_module.hpp"
+#include "computers/computer_module.hpp"
+#include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
-#include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/client/netcode_client_module.hpp"
+#include "netcode/encoding.hpp"
 
 using engine::input::InputState;
 using engine::input::TypedText;
@@ -21,18 +24,20 @@ using trillek::computers::Focus;
 using trillek::computers::FocusHint;
 using trillek::computers::InteractionRange;
 using trillek::computers::Keyboard;
-using trillek::computers::KeyboardInput;
 using trillek::computers::Keystroke;
+using trillek::netcode::NetworkId;
+using trillek::netcode::OutgoingCommands;
 using trillek::movement::MoveIntent;
 using trillek::movement::ViewAngles;
 namespace KeyCode = engine::input::KeyCode;
 
 namespace {
 
-// A headless Client world: movement, both Computer halves, and the Client's avatar input and Focus modules over the
-// Framework's HeadlessPlatform, with InputState and TypedText written directly each frame instead of polled. The Avatar
-// is the Client's own and stands at the origin, facing yaw 0, with the default 2 m Interaction Range and a Camera
-// child, and the hint label waits hidden.
+// A headless Client world: movement, the Computer Module for both worlds (no Computer runs on a Client), and the
+// Client's avatar input and Focus modules over the Framework's HeadlessPlatform, with InputState and TypedText written
+// directly each frame instead of polled. The Avatar is the Client's own and stands at the origin, facing yaw 0, with
+// the default 2 m Interaction Range and a Camera child, and the hint label waits hidden. Nothing is connected: the
+// Commands a frame queues stay in OutgoingCommands for the test to read.
 struct FocusWorld {
 	engine::platform::HeadlessPlatform platform;
 	flecs::world world;
@@ -47,7 +52,7 @@ struct FocusWorld {
 		world.set<engine::ui::UIFocus>({});
 		world.import<engine::fixed_step::FixedStepModule>();
 		world.import<trillek::movement::MovementModule>();
-		world.import<trillek::computers::ComputerServerModule>();
+		world.import<trillek::computers::ComputerModule>();
 		world.import<trillek::movement::AvatarInputModule>();
 		avatar = world.entity()
 					 .set<Transform>({})
@@ -64,9 +69,14 @@ struct FocusWorld {
 				   .set<engine::ui::Label>({});
 	}
 
-	flecs::entity MakeKeyboard(const glm::vec3 position) const {
-		return world.entity().add<Keyboard>().set<Transform>({.position = position});
+	// A Keyboard the Server has bound, as every level Keyboard is once the Client joins.
+	flecs::entity MakeKeyboard(const glm::vec3 position) {
+		return world.entity().add<Keyboard>().set<Transform>({.position = position}).set<NetworkId>({++lastId});
 	}
+
+	std::uint32_t lastId = 0;
+	// How long each Frame lasts. A Tick's worth by default, so each Frame runs one Tick.
+	float frameSeconds = 1.0F / 60.0F;
 
 	// One frame in which `pressed` go down (or auto-repeat), `held` stay down and `typed` is the typed text. The
 	// per-frame flags are cleared afterwards, as the Framework's InputResetFrameState does.
@@ -82,7 +92,7 @@ struct FocusWorld {
 			input.keys[key] = {.pressed = true, .state = true, .current = true, .repeat = true};
 		}
 		world.get_mut<TypedText>().text = typed;
-		engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
+		engine::fixed_step::RunFrame(world, frameSeconds);
 		for (auto& key : world.get_mut<InputState>().keys) {
 			key.pressed = false;
 			key.repeat = false;
@@ -113,7 +123,28 @@ struct FocusWorld {
 constexpr float kMouse100PxLeft = -100.0F;
 constexpr float kQuarterTurnLeft = 0.25F;
 
-std::vector<Keystroke> Pending(const flecs::entity keyboard) { return keyboard.get<KeyboardInput>().pending; }
+// The names of the Action Commands queued so far, in order.
+std::vector<std::string> Sent(const flecs::world& world) {
+	std::vector<std::string> names;
+	for (const auto& action : world.get<OutgoingCommands>().actions) {
+		names.push_back(action.command);
+	}
+	return names;
+}
+
+// Every keystroke the queued Type Commands carry, in order.
+std::vector<Keystroke> Typed(const flecs::world& world) {
+	std::vector<Keystroke> keystrokes;
+	for (const auto& action : world.get<OutgoingCommands>().actions) {
+		if (action.command != "type") {
+			continue;
+		}
+		trillek::computers::Type type;
+		EXPECT_TRUE(trillek::netcode::DecodeValue(world, world.component<trillek::computers::Type>(), &type, action.value));
+		keystrokes.append_range(type.keystrokes);
+	}
+	return keystrokes;
+}
 
 } // namespace
 
@@ -147,17 +178,43 @@ TEST(EnterFocus, of_two_keyboards_in_range_the_nearer_wins) {
 	EXPECT_EQ(w.FocusTarget(), nearer);
 }
 
-TEST(EnterFocus, the_entering_e_is_not_queued) {
+TEST(EnterFocus, the_entering_e_is_not_typed) {
 	FocusWorld w;
 	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
 	w.PressE();
 	ASSERT_EQ(w.FocusTarget(), keyboard);
-	EXPECT_TRUE(Pending(keyboard).empty());
+	EXPECT_TRUE(Typed(w.world).empty());
+}
+
+TEST(EnterFocus, entering_sends_enter_focus_naming_the_keyboard_and_notes_its_tick) {
+	FocusWorld w;
+	w.MakeKeyboard({-1.5F, 0.0F, 0.0F});
+	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	const std::uint64_t tick = w.world.get<engine::fixed_step::FixedStepState>().tick;
+	w.PressE();
+
+	const auto& actions = w.world.get<OutgoingCommands>().actions;
+	ASSERT_EQ(Sent(w.world), std::vector<std::string>{"enter_focus"});
+	trillek::computers::EnterFocus enter;
+	ASSERT_TRUE(trillek::netcode::DecodeValue(
+		w.world, w.world.component<trillek::computers::EnterFocus>(), &enter, actions[0].value
+	));
+	EXPECT_EQ(enter.keyboard, keyboard.get<NetworkId>());
+	EXPECT_EQ(actions[0].tick, tick);
+	EXPECT_EQ(w.world.get<trillek::computers::LastFocusCommand>().tick, tick);
+}
+
+TEST(EnterFocus, a_keyboard_the_server_has_not_bound_cannot_be_entered) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F}).remove<NetworkId>();
+	w.PressE();
+	EXPECT_FALSE(w.FocusTarget());
+	EXPECT_TRUE(Sent(w.world).empty());
 }
 
 TEST(InFocus, w_writes_zero_move_axes_and_is_typed_instead) {
 	FocusWorld w;
-	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
 	w.Frame({KeyCode::W}, {}, "w");
 	ASSERT_EQ(w.avatar.get<MoveIntent>().axes, glm::vec2(0.0F, 1.0F));
 
@@ -165,12 +222,12 @@ TEST(InFocus, w_writes_zero_move_axes_and_is_typed_instead) {
 	w.Frame({KeyCode::W}, {}, "w");
 
 	EXPECT_EQ(w.avatar.get<MoveIntent>().axes, glm::vec2(0.0F));
-	EXPECT_EQ(Pending(keyboard), std::vector<Keystroke>({{.scancode = 'W', .keycode = 'w'}}));
+	EXPECT_EQ(Typed(w.world), std::vector<Keystroke>({{.scancode = 'W', .keycode = 'w'}}));
 }
 
 TEST(InFocus, typing_and_editing_keys_arrive_in_order_with_the_librarys_codes_and_modifiers) {
 	FocusWorld w;
-	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
 	w.PressE();
 
 	w.Frame({}, {}, "a");
@@ -190,18 +247,29 @@ TEST(InFocus, typing_and_editing_keys_arrive_in_order_with_the_librarys_codes_an
 		{.scancode = 259, .keycode = 0x08, .modifiers = 0},
 		{.scancode = 263, .keycode = 0x14, .modifiers = 0},
 	};
-	EXPECT_EQ(Pending(keyboard), expected);
+	EXPECT_EQ(Typed(w.world), expected);
+}
+
+TEST(InFocus, each_frame_of_typing_is_one_type_command) {
+	FocusWorld w;
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.PressE();
+	w.Frame({}, {}, "ab");
+	w.Frame();
+	w.Frame({KeyCode::Return}, {}, "c");
+
+	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus", "type", "type"}));
 }
 
 TEST(InFocus, a_shifted_symbol_is_sent_on_its_unshifted_key) {
 	FocusWorld w;
-	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.MakeKeyboard({1.0F, 0.0F, 0.0F});
 	w.PressE();
 	w.Frame({}, {KeyCode::RightShift}, "!");
-	EXPECT_EQ(Pending(keyboard), std::vector<Keystroke>({{.scancode = '1', .keycode = '!', .modifiers = 0x1}}));
+	EXPECT_EQ(Typed(w.world), std::vector<Keystroke>({{.scancode = '1', .keycode = '!', .modifiers = 0x1}}));
 }
 
-TEST(LeaveFocus, esc_leaves_focus_queues_nothing_and_keeps_the_cursor_lock) {
+TEST(LeaveFocus, esc_leaves_focus_sends_leave_focus_types_nothing_and_keeps_the_cursor_lock) {
 	FocusWorld w;
 	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
 	w.platform.SetCursorLocked(true);
@@ -211,12 +279,29 @@ TEST(LeaveFocus, esc_leaves_focus_queues_nothing_and_keeps_the_cursor_lock) {
 	w.Frame({KeyCode::Escape});
 
 	EXPECT_FALSE(w.FocusTarget());
-	EXPECT_TRUE(Pending(keyboard).empty());
+	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus", "leave_focus"}));
 	EXPECT_TRUE(w.platform.IsCursorLocked());
 
 	// Out of Focus, Esc releases the lock as before.
 	w.Frame({KeyCode::Escape});
 	EXPECT_FALSE(w.platform.IsCursorLocked());
+}
+
+TEST(LeaveFocus, esc_in_the_same_client_tick_as_entering_does_nothing) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard({1.0F, 0.0F, 0.0F});
+	w.frameSeconds = 1.0F / 240.0F;
+	w.PressE();
+	w.Frame({KeyCode::Escape});
+
+	EXPECT_EQ(w.FocusTarget(), keyboard);
+	EXPECT_EQ(Sent(w.world), std::vector<std::string>{"enter_focus"});
+
+	// Once a Tick has run, Esc leaves as usual.
+	w.frameSeconds = 1.0F / 60.0F;
+	w.Frame();
+	w.Frame({KeyCode::Escape});
+	EXPECT_FALSE(w.FocusTarget());
 }
 
 TEST(LeaveFocus, a_focused_ui_element_blocks_routing_and_focus_stays) {
@@ -228,7 +313,7 @@ TEST(LeaveFocus, a_focused_ui_element_blocks_routing_and_focus_stays) {
 	w.Frame({KeyCode::Return}, {}, "x");
 	w.Frame({KeyCode::Escape});
 
-	EXPECT_TRUE(Pending(keyboard).empty());
+	EXPECT_TRUE(Typed(w.world).empty());
 	EXPECT_EQ(w.FocusTarget(), keyboard);
 }
 
@@ -255,6 +340,7 @@ TEST(LeaveFocus, moving_out_of_range_ends_focus) {
 	w.Frame();
 
 	EXPECT_FALSE(w.FocusTarget());
+	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus", "leave_focus"}));
 }
 
 TEST(LookInFocus, out_of_focus_mouse_motion_turns_the_avatar) {

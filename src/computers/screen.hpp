@@ -2,6 +2,10 @@
 
 #include <array>
 #include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <flecs.h>
@@ -19,8 +23,9 @@ inline constexpr std::uint32_t kScreenFontBytes = 256 * kScreenCellPixels;
 inline constexpr std::uint32_t kScreenWidth = kScreenColumns * kScreenCellPixels;
 inline constexpr std::uint32_t kScreenHeight = kScreenRows * kScreenCellPixels;
 
-// A snapshot of a Screen's output as plain data, taken once per Tick, so tests and the Client read it without the
-// library. A Local Component for now. Only `driven` and `revision` are reflected, which keeps the REST
+// A snapshot of a Screen's output as plain data, taken once per Tick on the Server, so tests and the Client read it
+// without the library. A Stream Replicated Component with its own delta (EncodeScreenDelta): a Client never runs a
+// Computer, and shows what the Server's Screens show. Only `driven` and `revision` are reflected, which keeps the REST
 // payload small.
 struct ScreenOutput {
 	// One cell per character, row-major: glyph in the low byte, ink and paper colors in the high byte.
@@ -45,12 +50,21 @@ struct ScreenOutput {
 	[[nodiscard]] bool operator==(const ScreenOutput&) const = default;
 };
 
+// Stream Replication's delta for a Screen: what turns `baseline` into `current`, as JSON text. The changed runs of
+// `text` cells as (start, cells), the cursor fields when any changed, and the font only when it changed; `driven` and
+// `revision` always. The full value against a null baseline, and none when `revision` hasn't moved.
+[[nodiscard]] std::optional<std::string> EncodeScreenDelta(const ScreenOutput* baseline, const ScreenOutput& current);
+
+// Applies a delta EncodeScreenDelta wrote to `output`. An error for text that isn't one, or a run outside the Screen;
+// `output` may then be partly written.
+std::expected<void, std::string> ApplyScreenDelta(ScreenOutput& output, std::string_view delta);
+
 // Rasterizes a snapshot with the library's TDA rasterizer to kScreenWidth x kScreenHeight RGBA8, row-major from the
 // top-left. Plain pixels, no renderer: the Client uploads them.
 [[nodiscard]] std::vector<std::uint8_t> RasterizeScreen(const ScreenOutput& output);
 
-// Registers the Screen Device type's components and its level tag. Called by ComputerModule; the library device and the
-// per-tick capture are RegisterScreenDevice's.
+// Registers the Screen Device type's components, marking ScreenOutput for Stream Replication, and its level tag.
+// Called by ComputerModule; the library device and the per-tick capture are RegisterScreenDevice's.
 void RegisterScreen(flecs::world& world);
 
 } // namespace trillek::computers

@@ -19,8 +19,8 @@
 
 namespace trillek::netcode {
 
-// Client-local singleton: the Replication messages (bindings, spawns and Snapshot updates) that arrived and wait for
-// the next Tick to start. ServerConnection fills it once per Frame; ApplyReceivedReplication empties it.
+// Client-local singleton: the Replication messages (bindings, spawns, Snapshot and Stream updates) that arrived and
+// wait for the next Tick to start. ServerConnection fills it once per Frame; ApplyReceivedReplication empties it.
 struct ReceivedReplication {
 	std::vector<Message> pending;
 };
@@ -89,6 +89,8 @@ struct OutgoingCommands {
 //   InterpolationBuffer rather than straight onto it (interpolation.hpp). State for a Network Id the Client can't
 //   place yet waits until it can. A send whose Baseline the Client no longer holds, or older than one applied, is
 //   dropped, as is any that arrives ahead of the level's bindings (an unreliable message can overtake a reliable one).
+// - A Stream message writes each Stream component it carries, applying its own delta when it has one (StreamDelta),
+//   and removes those it names as lost.
 // Nothing else in a Client's world writes a Replicated Component from the wire.
 class NetcodeClientModule {
 public:

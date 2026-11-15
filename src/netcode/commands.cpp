@@ -18,7 +18,7 @@ std::expected<void, std::string> DispatchCommand(const flecs::entity avatar, con
 	if (!type->handler) {
 		return std::unexpected(std::format("nothing handles the Command '{}'", command.command));
 	}
-	return type->handler(avatar, command.value);
+	return type->handler(avatar, command.tick, command.value);
 }
 
 } // namespace trillek::netcode

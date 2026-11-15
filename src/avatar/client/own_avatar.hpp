@@ -6,7 +6,7 @@
 
 namespace trillek::avatar {
 
-// What a Client adds to its own Avatar and to no other: the Interaction Range and the camera child.
+// What a Client adds to its own Avatar and to no other: the camera child.
 inline constexpr std::string_view kOwnAvatarPath = "prefabs/own_avatar.json";
 
 // Makes `avatar` the one this Client's Player controls: tags it movement::OwnAvatar, so the Player's input drives it,

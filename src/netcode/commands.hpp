@@ -36,9 +36,10 @@ struct CommandConfig {
 	std::uint32_t queueCapacity{4};
 };
 
-// What the Server does with a Command for the Player whose Avatar is `avatar`. The value is undecoded until the
-// handler is set, so an error means it didn't decode.
-using CommandHandler = std::function<std::expected<void, std::string>(flecs::entity avatar, const std::string& value)>;
+// What the Server does with a Command, stamped with Client Tick `tick`, for the Player whose Avatar is `avatar`. The
+// value is undecoded until the handler is set, so an error means it didn't decode.
+using CommandHandler = std::function<
+	std::expected<void, std::string>(flecs::entity avatar, std::uint64_t tick, const std::string& value)>;
 
 struct CommandType {
 	flecs::id_t type{0};
@@ -83,9 +84,12 @@ template<typename Command>
 	return none;
 }
 
-// Gives the registered `Command` its handler. Call it in a Server Module constructor.
-template<typename Command>
-void HandleCommand(flecs::world& world, std::function<void(flecs::entity avatar, const Command&)> handler) {
+// Gives the registered `Command` its handler, called as `handler(avatar, command)` or, for one that needs the Client
+// Tick the Command was stamped with, `handler(avatar, tick, command)`. Call it in a Server Module constructor.
+template<typename Command, typename Handler>
+void HandleCommand(flecs::world& world, Handler handler) {
+	constexpr bool kTakesTick = std::is_invocable_v<Handler&, flecs::entity, std::uint64_t, const Command&>;
+	static_assert(kTakesTick || std::is_invocable_v<Handler&, flecs::entity, const Command&>);
 	auto& registry = world.get_mut<CommandRegistry>();
 	const auto entry = registry.byName.find(CommandName<Command>(world));
 	if (entry == registry.byName.end()) {
@@ -93,8 +97,8 @@ void HandleCommand(flecs::world& world, std::function<void(flecs::entity avatar,
 	}
 	const flecs::id_t type = entry->second.type;
 	entry->second.handler = [type, handler = std::move(handler)](
-		const flecs::entity avatar, const std::string& value
-	) -> std::expected<void, std::string> {
+		const flecs::entity avatar, const std::uint64_t tick, const std::string& value
+	) mutable -> std::expected<void, std::string> {
 		Command command{};
 		if constexpr (std::is_empty_v<Command>) {
 			// An empty Command has nothing to decode.
@@ -104,7 +108,13 @@ void HandleCommand(flecs::world& world, std::function<void(flecs::entity avatar,
 		else if (auto decoded = DecodeValue(avatar.world(), type, &command, value); !decoded) {
 			return decoded;
 		}
-		handler(avatar, command);
+		if constexpr (kTakesTick) {
+			handler(avatar, tick, command);
+		}
+		else {
+			static_cast<void>(tick);
+			handler(avatar, command);
+		}
 		return {};
 	};
 }

@@ -12,6 +12,7 @@
 #include "netcode/messages.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/snapshot.hpp"
+#include "netcode/stream.hpp"
 
 namespace trillek::netcode {
 
@@ -64,6 +65,12 @@ public:
 	// for level entities, which a Client holds already because it loaded the same level.
 	[[nodiscard]] const EntityStates& LevelBaseline() const { return levelBaseline; }
 
+	// Stream Replication for one Client: every change to a replicated entity's Stream components since `baseline`,
+	// which this advances to the state now, with the components an entity has lost. Against an empty Baseline it is
+	// that Client's Full Sync, every Stream component's full value. Entities that are gone leave the Baseline unsaid:
+	// Snapshot Replication tells the Client they were destroyed.
+	[[nodiscard]] std::vector<EntityState> StreamChanges(StreamBaseline& baseline) const;
+
 	// The Delta Update `delta` as Snapshot messages under `header`, encoded for the unreliable lane and split so no
 	// message is larger than `largestMessage` bytes, each carrying whole entities and numbered as parts of one send.
 	// There is always at least one, so a send with nothing to say is still acknowledged. An entity too large to fit
@@ -76,6 +83,7 @@ private:
 
 	flecs::world& world;
 	std::vector<ReplicatedComponent> snapshotComponents;
+	std::vector<ReplicatedComponent> streamComponents;
 	flecs::query<const NetworkId> replicated;
 	std::uint32_t lastId = 0;
 	std::vector<LevelBinding> levelBindings;

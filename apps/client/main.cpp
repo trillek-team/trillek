@@ -11,7 +11,6 @@
 #include "avatar/client/avatar_body.hpp"
 #include "client_module.hpp"
 #include "computers/computer_module.hpp"
-#include "computers/server/computer_server_module.hpp"
 #include "engine/app/app.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
@@ -78,12 +77,10 @@ int main(int argc, char** argv) {
 	engine::ecs::InitializeRemoteAPI(*context->GetWorld(), kRestPort);
 
 	const engine::App app(context.get());
-	// The Modules for both worlds, then the Server Module that runs the Computers (their Screens don't replicate from
-	// the Integrated Server yet, so the Client still runs its own), then the Client Modules.
+	// The Modules for both worlds, then the Client Modules. No Computer runs here: the Server's Screens replicate.
 	context->GetWorld()->import<trillek::movement::MovementModule>();
 	context->GetWorld()->import<trillek::avatar::AvatarModule>();
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
-	context->GetWorld()->import<trillek::computers::ComputerServerModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
 	if (const auto prefab = trillek::avatar::DefineClientAvatarPrefab(*context->GetWorld()); !prefab) {
 		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefab.error());

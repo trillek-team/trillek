@@ -45,7 +45,8 @@ struct RestApi {
 // destroyed, which the next Delta Update tells every other Client. A welcomed Client is sent the level's
 // bindings and every spawn on the reliable lane, then Snapshot Replication on the unreliable lane every
 // ReplicationConfig::sendIntervalTicks Ticks: a Delta Update against the state it last acknowledged, or a Full Sync
-// until it has acknowledged one, or once what it acknowledged has left its ring.
+// until it has acknowledged one, or once what it acknowledged has left its ring. Stream Replication goes on the
+// reliable lane: a Full Sync right after the spawns, then on each send whatever Stream components changed.
 //
 // From then on the Client's Commands go into its Player's queue (PlayerCommands on the Avatar), which applies them
 // on the Tick; each Snapshot message tells the Client the last Input Command applied.
@@ -92,6 +93,8 @@ private:
 		// What each recent send told the Client the state was, by Server Tick: the Baselines a Delta Update can use.
 		std::map<std::uint64_t, std::shared_ptr<const EntityStates>> ring;
 		std::optional<std::uint64_t> lastFullSync;
+		// What Stream Replication has sent the Client, which the next send's changes are computed against.
+		StreamBaseline stream;
 	};
 
 	void Handle(Transport& transport, const TransportEvent& event);
@@ -107,6 +110,7 @@ private:
 	// "Player N", N the lowest number from 1 that no connected Player holds.
 	[[nodiscard]] std::string GuestName() const;
 	void SendReplication();
+	void SendStream(ConnectionId id, Connection& connection);
 	void SendSnapshot(
 		ConnectionId id, Connection& connection, std::uint64_t tick, const std::shared_ptr<const EntityStates>& current
 	);

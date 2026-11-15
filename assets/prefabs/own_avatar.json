@@ -1,9 +1,4 @@
 {
-	"components": {
-		"interaction_range": {
-			"radius": 2.0
-		}
-	},
 	"children": [
 		{
 			"name": "camera",

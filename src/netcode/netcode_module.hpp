@@ -1,7 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -44,6 +47,19 @@ struct Interpolated {
 	// Writes the value `t` (0 to 1) of the way from the value at `from` to the one at `to` into `out`. All three are
 	// the component's type.
 	void (*blend)(const void* from, const void* to, float t, void* out){nullptr};
+};
+
+// The stream_delta trait: on a Stream component's own entity, it says the component travels as its own delta, which
+// the Module that owns it writes, rather than whole. For a component whose whole value is wasteful to send on every
+// change, such as a Screen's buffers. A trait holding functions, like Interpolated, so the netcode sends and applies
+// the delta without knowing the type. Not reflected, since a function can't be.
+struct StreamDelta {
+	// Writes what turns the value at `baseline` into the one at `current` as JSON text, or the full value when
+	// `baseline` is null (a Full Sync). None when nothing changed that a Client needs, so nothing is sent.
+	std::optional<std::string> (*encode)(const void* baseline, const void* current){nullptr};
+	// Applies what `encode` wrote to the value at `value`. An error for text it can't read; the value may then be
+	// partly written.
+	std::expected<void, std::string> (*apply)(void* value, std::string_view delta){nullptr};
 };
 
 // A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
@@ -92,6 +108,25 @@ void MarkInterpolated(flecs::world& world) {
 				*static_cast<Component*>(out) =
 					blend(*static_cast<const Component*>(from), *static_cast<const Component*>(to), t);
 			},
+	});
+}
+
+// Gives `Component`, a Stream Replicated Component, the stream_delta trait: `encode` writes its delta and `apply`
+// applies one (see StreamDelta). The Server holds what it last sent each Client as bytes, so it must be trivially
+// copyable. Call it in a module constructor, after importing NetcodeModule.
+template<typename Component, auto encode, auto apply>
+void MarkStreamDelta(flecs::world& world) {
+	static_assert(std::is_trivially_copyable_v<Component>, "the Server holds each Client's Baseline as bytes");
+	static_assert(std::is_invocable_r_v<
+				  std::optional<std::string>,
+				  decltype(encode),
+				  const Component*,
+				  const Component&>);
+	static_assert(std::is_invocable_r_v<std::expected<void, std::string>, decltype(apply), Component&, std::string_view>);
+	world.component<Component>().template set<StreamDelta>({
+		.encode = [](const void* baseline, const void* current
+				  ) { return encode(static_cast<const Component*>(baseline), *static_cast<const Component*>(current)); },
+		.apply = [](void* value, const std::string_view delta) { return apply(*static_cast<Component*>(value), delta); },
 	});
 }
 

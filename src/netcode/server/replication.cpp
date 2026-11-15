@@ -45,6 +45,7 @@ constexpr std::uint32_t kWidestPartNumber = 9999;
 Replication::Replication(flecs::world& world) :
 		world(world),
 		snapshotComponents(FindReplicatedComponents<Snapshot>(world)),
+		streamComponents(FindReplicatedComponents<Stream>(world)),
 		replicated(world.query<const NetworkId>()) {}
 
 void Replication::BindLevel() {
@@ -141,6 +142,41 @@ std::vector<std::vector<std::byte>> Replication::Pack(
 		messages.push_back(EncodeMessage(parts[i]));
 	}
 	return messages;
+}
+
+std::vector<EntityState> Replication::StreamChanges(StreamBaseline& baseline) const {
+	std::vector<EntityState> changes;
+	StreamBaseline now;
+	replicated.each([&](const flecs::entity entity, const NetworkId& id) {
+		EntityState change{.id = id, .components = {}, .removed = {}, .destroyed = false};
+		auto& held = baseline[id];
+		auto& kept = now[id];
+		for (const auto& [component, name] : streamComponents) {
+			const void* value = entity.try_get(component);
+			if (value == nullptr) {
+				if (held.contains(name)) {
+					change.removed.push_back(name);
+				}
+				continue;
+			}
+			std::optional<StreamHeld> was;
+			if (const auto found = held.find(name); found != held.end()) {
+				was = std::move(found->second);
+			}
+			if (auto encoded = EncodeStreamChange(world, component, value, was)) {
+				change.components.push_back({.component = name, .value = std::move(*encoded)});
+			}
+			kept[name] = std::move(*was);
+		}
+		if (kept.empty()) {
+			now.erase(id);
+		}
+		if (!change.components.empty() || !change.removed.empty()) {
+			changes.push_back(std::move(change));
+		}
+	});
+	baseline = std::move(now);
+	return changes;
 }
 
 NetworkId Replication::NextId() { return {++lastId}; }

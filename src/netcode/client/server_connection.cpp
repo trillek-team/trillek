@@ -3,6 +3,7 @@
 #include <utility>
 #include <variant>
 
+#include "computers/client/focus_module.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
@@ -20,10 +21,16 @@ ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transpor
 	if (world.has<PlaybackClock>()) {
 		world.set<PlaybackClock>({});
 	}
+	// So the new Server's first answer to a Focus Command is never held against one sent to the last.
+	if (world.has<computers::LastFocusCommand>()) {
+		world.set<computers::LastFocusCommand>({});
+	}
 	// The apply side can only write what this world replicates, so it learns the set once every Module is in.
 	auto& components = world.get_mut<ReplicatedEntities>().components;
-	for (const auto& [id, name] : FindReplicatedComponents<Snapshot>(world)) {
-		components[name] = id;
+	for (const flecs::id_t mode : {world.component<Snapshot>().id(), world.component<Stream>().id()}) {
+		for (const auto& [id, name] : FindReplicatedComponents(world, mode)) {
+			components[name] = id;
+		}
 	}
 
 	const auto connected = this->transport->Connect(this->request.address);

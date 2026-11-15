@@ -13,6 +13,7 @@
 #include "netcode/client/interpolation.hpp"
 #include "netcode/client/own_avatar_state.hpp"
 #include "netcode/encoding.hpp"
+#include "netcode/stream.hpp"
 
 namespace trillek::netcode {
 
@@ -191,6 +192,35 @@ void Apply(flecs::world& world, const SnapshotUpdate& update) {
 	}
 	history.newestServerTick = update.serverTick;
 	history.lastInputCommand = update.lastInputCommand;
+}
+
+// Stream components are written as they arrive, every one in order. An entity the Client doesn't hold has been
+// destroyed here already (Snapshot Replication can run ahead of the reliable lane), so what it carries is dropped.
+void Apply(flecs::world& world, const StreamUpdate& update) {
+	const auto& components = world.get<ReplicatedEntities>().components;
+	for (const auto& state : update.entities) {
+		const flecs::entity entity = FindReplicated(world, state.id);
+		if (!entity) {
+			continue;
+		}
+		for (const auto& [name, value] : state.components) {
+			const auto component = components.find(name);
+			if (component == components.end()) {
+				engine::ecs::WorldLog(world).warn("[Replication] '{}' isn't a Replicated Component here", name);
+				continue;
+			}
+			void* target = entity.ensure(component->second);
+			if (const auto applied = ApplyStreamChange(world, component->second, target, value); !applied) {
+				engine::ecs::WorldLog(world).warn("[Replication] {}: {}", name, applied.error());
+			}
+			entity.modified(component->second);
+		}
+		for (const auto& name : state.removed) {
+			if (const auto component = components.find(name); component != components.end()) {
+				entity.remove(component->second);
+			}
+		}
+	}
 }
 
 // The handshake's messages never reach the buffer.

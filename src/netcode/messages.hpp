@@ -13,7 +13,7 @@ namespace trillek::netcode {
 
 // Bumped by hand whenever a message, a Replicated Component or the level changes in a way an older build can't
 // follow. A Client and a Server must agree on it to play together.
-inline constexpr std::uint32_t kProtocolVersion = 2;
+inline constexpr std::uint32_t kProtocolVersion = 3;
 
 // The Client's first message, on the reliable lane. An empty username asks the Server to assign one.
 struct Hello {
@@ -89,6 +89,14 @@ struct SnapshotUpdate {
 	std::vector<EntityState> entities;
 };
 
+// Stream Replication's message, on the reliable lane: what changed in the Stream components since the last one this
+// Client was sent, or a Full Sync, the full value of every one, when it joins. Each component value is what its own
+// delta says (StreamDelta), or the whole value for one with none. A Client applies every one in order, so none is
+// skipped. Entities are created and destroyed by Snapshot Replication and spawns, never here.
+struct StreamUpdate {
+	std::vector<EntityState> entities;
+};
+
 // One Command as the encoding seam encoded it, stamped with the Client Tick it belongs to. `command` is its name in
 // the Command registry (commands.hpp). A Command never names a Player: the Server knows whose it is from the
 // connection it arrived on.
@@ -114,6 +122,6 @@ struct ActionCommand {
 };
 
 using Message =
-	std::variant<Hello, Welcome, Reject, LevelBindings, Spawn, SnapshotUpdate, InputCommands, ActionCommand>;
+	std::variant<Hello, Welcome, Reject, LevelBindings, Spawn, SnapshotUpdate, StreamUpdate, InputCommands, ActionCommand>;
 
 } // namespace trillek::netcode
