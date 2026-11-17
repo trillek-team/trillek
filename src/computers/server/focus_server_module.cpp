@@ -1,5 +1,6 @@
 #include "computers/server/focus_server_module.hpp"
 
+#include "aim/aim.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -11,13 +12,7 @@ namespace trillek::computers {
 namespace {
 
 using engine::spatial::Transform;
-using engine::spatial::WorldTransform;
 using KeyboardQuery = flecs::query<const netcode::NetworkId>;
-
-// How far past its Interaction Range the Server still lets an Avatar enter Focus. The Server applies EnterFocus just
-// before the Input Command of the same Tick, where its Avatar stands where the Client's stood, so this only covers a
-// Client's small Misprediction at the edge of range.
-constexpr float kRangeSlack = 0.1F;
 
 flecs::entity FindKeyboard(const flecs::world& world, const KeyboardQuery& keyboards, const netcode::NetworkId id) {
 	flecs::entity found;
@@ -32,17 +27,17 @@ flecs::entity FindKeyboard(const flecs::world& world, const KeyboardQuery& keybo
 	return found;
 }
 
-// Whether `avatar` may use `keyboard`. An Avatar is a root entity, so its Transform is where it stands; the Server runs
-// no Frame pipeline to propagate WorldTransform, which a Keyboard, a static level entity, has from its Transform.
-bool CanReach(const flecs::entity avatar, const flecs::entity keyboard) {
-	const auto* range = avatar.try_get<InteractionRange>();
+// Whether `keyboard` is within `avatar`'s Interaction Range: from its eye to the nearest point of the box around the
+// Keyboard (aim::CollisionBox). An Avatar is a root entity, so its Transform is where it stands; the Server runs no
+// Frame pipeline to propagate WorldTransform, which a static body has from its Transform.
+bool WithinRangeOf(const flecs::entity avatar, const flecs::entity keyboard) {
+	const auto* range = avatar.try_get<aim::InteractionRange>();
 	const auto* position = avatar.try_get<Transform>();
-	const auto* keyboardPosition = keyboard.try_get<WorldTransform>();
-	if (range == nullptr || position == nullptr || keyboardPosition == nullptr) {
+	const auto box = aim::CollisionBox(keyboard);
+	if (range == nullptr || position == nullptr || !box) {
 		return false;
 	}
-	const InteractionRange slackened{range->radius + kRangeSlack};
-	return WithinInteractionRange(slackened, position->position, keyboardPosition->position);
+	return aim::WithinInteractionRange(*range, aim::EyePosition(*range, position->position), *box);
 }
 
 // Takes `avatar` out of Focus, for the Focus Command of Client Tick `tick`.
@@ -63,7 +58,7 @@ FocusServerModule::FocusServerModule(flecs::world& world) {
 		[keyboards](const flecs::entity avatar, const std::uint64_t tick, const EnterFocus& command) {
 			const flecs::world stage = avatar.world();
 			const flecs::entity keyboard = FindKeyboard(stage, keyboards, command.keyboard);
-			if (keyboard && CanReach(avatar, keyboard)) {
+			if (keyboard && WithinRangeOf(avatar, keyboard)) {
 				avatar.set<Focus>(keyboard, {});
 				avatar.set<ServerFocus>({.keyboard = command.keyboard, .command = tick});
 				return;

@@ -3,9 +3,7 @@
 		{
 			"name": "camera",
 			"components": {
-				"transform": {
-					"position": [0.0, 1.65, 0.0]
-				},
+				"transform": {},
 				"camera": {
 					"fov": 45.0,
 					"near": 0.1,

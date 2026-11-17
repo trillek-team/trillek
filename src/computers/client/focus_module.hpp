@@ -11,8 +11,8 @@
 
 namespace trillek::computers {
 
-// Tag for the bottom-center UI Label that hints at Focus: "E: use" with a Keyboard in range out of Focus, "Esc: leave"
-// in Focus, hidden otherwise. The entity also needs a UIRect (its size; UpdateFocusHint places it) and a UIElement.
+// Tag for the bottom-center UI Label that hints at Focus: "E: use" out of Focus while the Aim is on a Keyboard,
+// "Esc: leave" in Focus, hidden otherwise. The entity also needs a UIRect (its size; UpdateFocusHint places it) and a UIElement.
 // Level data's "focus_hint" ({}).
 struct FocusHint {};
 
@@ -27,20 +27,24 @@ struct LastFocusCommand {
 // once and tells the Server, whose word is final. Its UpdateFocus system (a FrameSample system in PostLoad,
 // after the Framework's InputPoll, and registered before SampleAvatarInput so it runs first) puts the Player in and out
 // of Focus and sends their typing:
-// - Out of Focus, E puts the Avatar in Focus on the nearest Keyboard within its InteractionRange (planar distance,
-//   the first found wins a tie) that the Server has bound, through PredictEnterFocus. Nothing in range means E does
-//   nothing. The entering E isn't sent.
+// - Out of Focus, E puts the Avatar in Focus on the Keyboard the Aim (aim/client/aim_client_module.hpp) is on, or
+//   inside what it is on, once the Server has bound it, through PredictEnterFocus. The Aim is only as long as the
+//   Interaction Range, so that is the range check. No Keyboard under the Aim means E does nothing. The entering E
+//   isn't sent.
 // - In Focus, each Frame's keys (see TranslateKeys) go to the Server as one Type Command, unless a UI element has
 //   keyboard focus (UIFocus.focused is alive). Keys the debug UI captures never reach InputState at all.
 // - Esc leaves Focus, through PredictLeaveFocus, and is consumed: its press is cleared from InputState, so
-//   SampleAvatarInput doesn't release the cursor lock on it. Moving out of range also leaves Focus.
+//   SampleAvatarInput doesn't release the cursor lock on it. Once entered, Focus no longer follows the Aim: looking
+//   away keeps it, and the Avatar stands still in it.
 // - At most one Focus Command goes per Client Tick, so the Server's answers can be told apart by Tick: an E or Esc in
-//   a second Frame before that Tick runs does nothing, and leaving range waits for the next.
+//   a second Frame before that Tick runs does nothing.
 // Its AdoptServerFocus system, on the Tick after Replication is applied, makes the own Avatar's Focus pair what
 // the Server's ServerFocus says, once that has handled the last Focus Command sent (LastFocusCommand): a rejected
 // or Server-ended Focus takes the Player out of Focus.
 // Its UpdateFocusHint system, in the Frame pipeline after the sample, sets each FocusHint label's text and visibility
-// and keeps it at the bottom center of the window.
+// and keeps it at the bottom center of the window. Its HighlightUsableKeyboard system tints what the Aim is on while
+// E would enter Focus there (aim/client/highlight.hpp). E, the hint and the tint ask the same question, so they never
+// disagree.
 // However Focus ends, the pair's removal hands its yawOffset to the Avatar's ViewAngles (see Focus).
 class FocusModule {
 public:
@@ -48,7 +52,7 @@ public:
 };
 
 // Puts the own Avatar `avatar` in Focus on `keyboard` now, and queues EnterFocus for the Server. `keyboard` needs a
-// Network Id. The caller has checked the Interaction Range.
+// Network Id. The caller has checked it is within the Interaction Range.
 void PredictEnterFocus(flecs::entity avatar, flecs::entity keyboard);
 
 // Takes the own Avatar `avatar` out of Focus now, and queues LeaveFocus for the Server.

@@ -101,9 +101,9 @@ An in-world character the game drives, with no Player behind it.
 _Avoid_: bot (a bot is a User driving a Player), mob, AI
 
 **Aim**:
-What a Player is looking at: the first thing straight ahead of their view, a Part (and which face of it) or the level.
-Using, placing and removing all act on the Aim, and only within Interaction Range. A Player never aims at their own
-Avatar.
+What a Player is looking at: the first thing straight ahead of their view, a Part (and which face of it), the level,
+or another Player's Avatar, which blocks it like a wall. Using, placing and removing all act on the Aim, and only
+within Interaction Range. A Player never aims at their own Avatar.
 _Avoid_: target, focus (Focus is the typing state), crosshair (the crosshair only shows the Aim), hover
 
 **Interaction Range**:

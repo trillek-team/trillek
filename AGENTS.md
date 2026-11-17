@@ -22,8 +22,8 @@ codebase at `D:\src\tec`, which is reference only.
 
 Code is organized by feature (ADR 0006):
 
-- `src/<feature>/`: what both worlds run (`movement/`, `avatar/`, `levels/`, `computers/`, `hangar/`, `logging/`,
-  `netcode/`)
+- `src/<feature>/`: what both worlds run (`aim/`, `movement/`, `avatar/`, `levels/`, `computers/`, `hangar/`,
+  `logging/`, `netcode/`)
 - `src/netcode/server/`: the `Server` class, which owns a headless world with the hangar loaded. The Client steps one
   beside its own world as its Integrated Server, and the Dedicated Server is one stepped alone
 - `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root

@@ -4,7 +4,6 @@
 #include <vector>
 
 #include <flecs.h>
-#include <glm/glm.hpp>
 
 #include "computers/keyboard.hpp"
 #include "netcode/netcode_module.hpp"
@@ -34,19 +33,6 @@ struct ServerFocus {
 	std::uint64_t command{0};
 };
 
-// The Avatar's Interaction Range in meters: how far across the floor its position may be from a Keyboard's to use it.
-// Level data's "interaction_range" ({"radius": ...}), on the `avatar` prefab in both worlds.
-struct InteractionRange {
-	float radius{2.0F};
-};
-
-// The distance across the floor between two positions, ignoring height, as Interaction Range measures it.
-[[nodiscard]] float PlanarDistance(glm::vec3 a, glm::vec3 b);
-
-// Whether a Keyboard at `keyboard` is within `range` of an Avatar at `avatar`, measured across the floor, ignoring
-// height.
-[[nodiscard]] bool WithinInteractionRange(const InteractionRange& range, glm::vec3 avatar, glm::vec3 keyboard);
-
 // The Focus Action Commands. EnterFocus names the Keyboard by its Network Id; LeaveFocus needs nothing. Registered as
 // "enter_focus" and "leave_focus".
 struct EnterFocus {
@@ -60,7 +46,7 @@ struct Type {
 	std::vector<Keystroke> keystrokes;
 };
 
-// Registers the Focus components, the Interaction Range level loader, and the Focus Commands. Called by
+// Registers the Focus components and the Focus Commands. Called by
 // ComputerModule; the Server's handlers are FocusServerModule's.
 void RegisterFocus(flecs::world& world);
 

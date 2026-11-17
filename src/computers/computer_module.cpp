@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "aim/aim.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
@@ -87,6 +88,8 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	// The Computer code logs through WorldLog from systems and observers; a bare world (a test) has no EngineContext to
 	// register the singleton first.
 	world.component<engine::ecs::WorldLogger>();
+	// Focus is entered on what the Avatar aims at, within its Interaction Range.
+	world.import<aim::AimModule>();
 	world.module<ComputerModule>();
 
 	world.component<Cpu>().constant("tr3200", Cpu::tr3200).constant("dcpu16n", Cpu::dcpu16n);

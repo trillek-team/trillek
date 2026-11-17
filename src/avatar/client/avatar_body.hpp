@@ -9,7 +9,8 @@
 namespace trillek::avatar {
 
 // Tag on an Avatar body: the child entity that draws the Avatar, the round floating `botplay` model, as wide as the
-// capsule and centered where the own Avatar's camera is (prefabs/own_avatar.json), so the Player's eye is its lens.
+// capsule and centered on the Avatar's eye (`interaction_range.eye_height` in prefabs/avatar.json, where the own
+// Avatar's camera sits), so the Player's eye is its lens.
 // Only a Client's `avatar` prefab has one. Level data's "avatar_body" ({}).
 struct AvatarBody {};
 

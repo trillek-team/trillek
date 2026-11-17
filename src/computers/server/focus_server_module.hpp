@@ -6,8 +6,9 @@ namespace trillek::computers {
 
 // Server Module for Focus: the Server's handlers for the Focus Commands, and what they keep on each Avatar,
 // the Focus pair and ServerFocus beside it (focus.hpp).
-// - EnterFocus puts the Avatar in Focus on the Keyboard it names if that is within the Avatar's InteractionRange
-//   (with a little slack for a Client's prediction) and rejects it otherwise, which ends any Focus it had.
+// - EnterFocus puts the Avatar in Focus on the Keyboard it names if the nearest point of the box around it is within
+//   the Avatar's Interaction Range of its eye (aim/aim.hpp, with a little slack for a Client's prediction), and
+//   rejects it otherwise, which ends any Focus it had. It never recomputes the Client's ray.
 // - LeaveFocus ends Focus.
 // - Type appends its keystrokes, in order, to the KeyboardInput of the Keyboard the Focus pair names. Out of Focus it
 //   is dropped.

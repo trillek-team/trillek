@@ -205,6 +205,22 @@
 			}
 		},
 		{
+			"name": "crosshair",
+			"components": {
+				"crosshair": {},
+				"ui_rect": {
+					"w": 24.0,
+					"h": 24.0
+				},
+				"ui_element": {},
+				"label": {
+					"text": "+",
+					"font_size": 24.0,
+					"outline": 2.0
+				}
+			}
+		},
+		{
 			"name": "focus_hint",
 			"components": {
 				"focus_hint": {},

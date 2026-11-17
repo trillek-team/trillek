@@ -1,11 +1,11 @@
 #include "computers/client/focus_module.hpp"
 
-#include <limits>
 #include <string>
 
-#include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
+#include "aim/client/aim_client_module.hpp"
+#include "aim/client/highlight.hpp"
 #include "computers/client/key_translation.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
@@ -19,37 +19,38 @@ namespace trillek::computers {
 namespace {
 
 using engine::input::InputState;
-using engine::spatial::WorldTransform;
 namespace KeyCode = engine::input::KeyCode;
 
-using KeyboardQuery = flecs::query<const WorldTransform>;
-using AvatarQuery = flecs::query<const InteractionRange, const WorldTransform>;
+using OwnAvatarQuery = flecs::query<>;
 
 // Gap between the hint label and the bottom of the window, in pixels.
 constexpr float kHintBottomMargin = 48.0F;
+
+// The tint on what the Aim is on when E would enter Focus on its Keyboard.
+constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 bool UiHasKeyboardFocus(const flecs::world& world) {
 	const auto* focus = world.try_get<engine::ui::UIFocus>();
 	return focus != nullptr && focus->focused && focus->focused.is_alive();
 }
 
-// The nearest Keyboard within `range` of `position`, or a null entity.
-flecs::entity NearestKeyboard(
-	const flecs::world& world,
-	const KeyboardQuery& keyboards,
-	const glm::vec3 position,
-	const InteractionRange& range
-) {
-	flecs::entity nearest;
-	float best = std::numeric_limits<float>::max();
-	keyboards.iter(world).each([&](const flecs::entity keyboard, const WorldTransform& transform) {
-		const float distance = PlanarDistance(position, transform.position);
-		if (WithinInteractionRange(range, position, transform.position) && distance < best) {
-			best = distance;
-			nearest = keyboard;
+// The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
+// has bound it, since EnterFocus names it by its Network Id. A null entity when there's none.
+flecs::entity AimedKeyboard(const flecs::world& world) {
+	const flecs::entity aimed = aim::AimedEntity(world);
+	if (!aimed) {
+		return {};
+	}
+	if (aimed.has<Keyboard>()) {
+		return aimed.has<netcode::NetworkId>() ? aimed : flecs::entity{};
+	}
+	flecs::entity keyboard;
+	aimed.children([&keyboard](const flecs::entity child) {
+		if (!keyboard && child.has<Keyboard>() && child.has<netcode::NetworkId>()) {
+			keyboard = child;
 		}
 	});
-	return nearest;
+	return keyboard;
 }
 
 // The Client Tick a Command issued now belongs to: before the Frame's Ticks, the number of the next one.
@@ -59,31 +60,27 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 // by the Tick they carry, so two in one Tick (E and Esc in two Frames before it runs) would read as one.
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
-void UpdateAvatarFocus(
-	const flecs::world& world,
-	const KeyboardQuery& keyboards,
-	const flecs::entity avatar,
-	const InteractionRange& range,
-	const WorldTransform& transform
-) {
+// The Keyboard E would put `avatar` in Focus on now, or a null entity: the aimed one, while the Avatar is out of
+// Focus, no UI element holds keyboard focus and a Focus Command may go. E, the hint and the tint all ask this, so
+// what the Player is shown always matches what E does.
+flecs::entity UsableKeyboard(const flecs::world& world, const flecs::entity avatar) {
+	if (avatar.has<Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world) || !FocusCommandFree(world)) {
+		return {};
+	}
+	return AimedKeyboard(world);
+}
+
+void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 	auto& input = world.get_mut<InputState>();
-	const flecs::entity keyboard = avatar.target<Focus>();
-	if (!keyboard) {
-		if (input.WasKeyPressed(KeyCode::E) && !UiHasKeyboardFocus(world) && FocusCommandFree(world)) {
-			if (const auto nearest = NearestKeyboard(world, keyboards, transform.position, range)) {
-				PredictEnterFocus(avatar, nearest);
+	if (!avatar.has<Focus>(flecs::Wildcard)) {
+		if (input.WasKeyPressed(KeyCode::E)) {
+			if (const flecs::entity keyboard = UsableKeyboard(world, avatar)) {
+				PredictEnterFocus(avatar, keyboard);
 			}
 		}
 		return;
 	}
 
-	const auto* keyboardTransform = keyboard.try_get<WorldTransform>();
-	const bool outOfRange =
-		keyboardTransform == nullptr || !WithinInteractionRange(range, transform.position, keyboardTransform->position);
-	if (outOfRange && FocusCommandFree(world)) {
-		PredictLeaveFocus(avatar);
-		return;
-	}
 	if (UiHasKeyboardFocus(world)) {
 		return;
 	}
@@ -124,22 +121,18 @@ void AdoptServerFocus(const flecs::entity avatar, const ServerFocus& serverFocus
 }
 
 // The hint for the own Avatar, or an empty string for none.
-std::string HintText(const flecs::world& world, const AvatarQuery& avatars, const KeyboardQuery& keyboards) {
-	std::string text;
-	avatars.iter(world).each(
-		[&](const flecs::entity avatar, const InteractionRange& range, const WorldTransform& transform) {
-			if (!text.empty()) {
-				return;
-			}
-			if (avatar.has<Focus>(flecs::Wildcard)) {
-				text = "Esc: leave";
-			}
-			else if (NearestKeyboard(world, keyboards, transform.position, range)) {
-				text = "E: use";
-			}
-		}
-	);
-	return text;
+std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
+	const flecs::entity avatar = avatars.iter(world).first();
+	if (!avatar) {
+		return {};
+	}
+	if (avatar.has<Focus>(flecs::Wildcard)) {
+		return "Esc: leave";
+	}
+	if (UsableKeyboard(world, avatar)) {
+		return "E: use";
+	}
+	return {};
 }
 
 void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platform& platform) {
@@ -174,6 +167,7 @@ void SendTyping(const flecs::world& world, std::vector<Keystroke> keystrokes) {
 FocusModule::FocusModule(flecs::world& world) {
 	world.import<ComputerModule>();
 	world.import<netcode::NetcodeClientModule>();
+	world.import<aim::AimClientModule>();
 	world.module<FocusModule>();
 
 	world.component<FocusHint>();
@@ -186,8 +180,8 @@ FocusModule::FocusModule(flecs::world& world) {
 		e.add<FocusHint>();
 	});
 
-	// Every way out of Focus removes the pair (Esc, leaving range, or Flecs cleaning up after the Keyboard), so the
-	// hand-over lives here rather than at each removal.
+	// Every way out of Focus removes the pair (Esc, the Server ending it, or Flecs cleaning up after the Keyboard), so
+	// the hand-over lives here rather than at each removal.
 	world.observer<const Focus, movement::ViewAngles>("HandFocusYawToAvatar")
 		.term_at(0)
 		.second(flecs::Wildcard)
@@ -199,22 +193,14 @@ FocusModule::FocusModule(flecs::world& world) {
 			angles = movement::ClampViewAngles(angles);
 		});
 
-	// Only a Keyboard the Server has bound: EnterFocus names it by its Network Id.
-	const KeyboardQuery keyboards =
-		world.query_builder<const WorldTransform>().with<Keyboard>().with<netcode::NetworkId>().build();
-	world.system<const InteractionRange, const WorldTransform>("UpdateFocus")
+	world.system("UpdateFocus")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()
 		.write<Focus>(flecs::Wildcard)
 		.write<InputState>()
 		.write<netcode::OutgoingCommands>()
 		.write<LastFocusCommand>()
-		.each([keyboards](
-				  flecs::iter& it,
-				  const size_t i,
-				  const InteractionRange& range,
-				  const WorldTransform& transform
-			  ) { UpdateAvatarFocus(it.world(), keyboards, it.entity(i), range, transform); })
+		.each([](flecs::iter& it, const size_t i) { UpdateAvatarFocus(it.world(), it.entity(i)); })
 		// In the Frame sample beside SampleAvatarInput, which reads the Focus pair it adds or removes.
 		.add<engine::ecs::FrameSample>();
 
@@ -228,14 +214,26 @@ FocusModule::FocusModule(flecs::world& world) {
 		})
 		.add<engine::ecs::FixedStep>();
 
-	const AvatarQuery avatars =
-		world.query_builder<const InteractionRange, const WorldTransform>().with<movement::OwnAvatar>().build();
+	// What the Aim is on is tinted while E would enter Focus on its Keyboard, before ApplyHighlights (PreStore).
+	world.system("HighlightUsableKeyboard")
+		.kind(flecs::PostLoad)
+		.with<movement::OwnAvatar>()
+		.read<Focus>(flecs::Wildcard)
+		.write<aim::Highlights>()
+		.each([](flecs::iter& it, const size_t i) {
+			const flecs::world world = it.world();
+			if (UsableKeyboard(world, it.entity(i))) {
+				aim::Highlight(world, aim::AimedEntity(world), kUsableTint);
+			}
+		});
+
+	const OwnAvatarQuery avatars = world.query_builder<>().with<movement::OwnAvatar>().build();
 	world.system<engine::ui::Label, engine::ui::UIElement, engine::ui::UIRect>("UpdateFocusHint")
 		.kind(flecs::PostLoad)
 		.with<FocusHint>()
 		// Reads the Focus pair UpdateFocus adds or removes this Frame, so Flecs merges those commands first.
 		.read<Focus>(flecs::Wildcard)
-		.each([avatars, keyboards](
+		.each([avatars](
 				  flecs::iter& it,
 				  size_t,
 				  engine::ui::Label& label,
@@ -243,7 +241,7 @@ FocusModule::FocusModule(flecs::world& world) {
 				  engine::ui::UIRect& rect
 			  ) {
 			const auto world = it.world();
-			label.text = HintText(world, avatars, keyboards);
+			label.text = HintText(world, avatars);
 			element.visible = !label.text.empty();
 			PlaceAtBottomCenter(rect, *world.get<engine::platform::PlatformRef>().ptr);
 		});

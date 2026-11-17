@@ -14,6 +14,7 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include "aim/aim.hpp"
 #include "computers/client/focus_module.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -29,8 +30,7 @@
 namespace trillek::computers {
 namespace {
 
-using engine::spatial::Transform;
-using engine::spatial::WorldTransform;
+using aim::InteractionRange;
 using netcode::ConditionerSettings;
 using netcode::HarnessClient;
 using netcode::NetworkId;
@@ -72,13 +72,10 @@ protected:
 		return TheServer().World().lookup(std::format("avatar_{}", id.value).c_str());
 	}
 
-	// Moves the Server's `vidstand` Keyboard to a meter from where `client`'s Avatar stands, within its Interaction
-	// Range, and lets the move replicate.
-	void BringKeyboardTo(HarnessClient& client, const std::string_view vidstand = kEchoingVidstand) {
-		const flecs::entity keyboard = KeyboardOf(TheServer().World(), vidstand);
-		const glm::vec3 avatar = Served(client).get<Transform>().position;
-		const glm::vec3 stand = keyboard.parent().get<WorldTransform>().position;
-		keyboard.set<Transform>({.position = avatar + glm::vec3{1.0F, 0.0F, 0.0F} - stand});
+	// Gives the Server's copy of `client`'s Avatar an Interaction Range long enough for every Keyboard in the hangar
+	// from where it spawned, so the tests can enter Focus without walking there.
+	void LengthenServedInteractionRange(HarnessClient& client) {
+		Served(client).set<InteractionRange>({.distance = 100.0F});
 		Step(30);
 	}
 
@@ -129,7 +126,7 @@ TEST_F(ScreensAndFocus, a_screen_matches_on_two_clients_under_loss) {
 	HarnessClient& bob = AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
 	StepUntilAnswered(alice);
 	StepUntilAnswered(bob);
-	BringKeyboardTo(alice);
+	LengthenServedInteractionRange(alice);
 
 	// Alice types over the wire while the Screens keep changing (the cursor blinks) and bob watches.
 	PredictEnterFocus(alice.Connection().OwnAvatar(), KeyboardOf(alice.World()));
@@ -158,10 +155,10 @@ TEST_F(ScreensAndFocus, a_screen_matches_on_two_clients_under_loss) {
 TEST_F(ScreensAndFocus, an_out_of_range_enter_focus_is_rejected_and_the_client_leaves_focus) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
-	BringKeyboardTo(client);
-	// The Server measures a shorter reach than the Client, so the Client believes the Keyboard in range and the Server
-	// doesn't, as when the two disagree on where the Avatar stands.
-	Served(client).set<InteractionRange>({.radius = 0.5F});
+	LengthenServedInteractionRange(client);
+	// The Server measures a shorter Interaction Range than the Client, so the Client believes the Keyboard in range
+	// and the Server doesn't, as when the two disagree on where the Avatar stands.
+	Served(client).set<InteractionRange>({.distance = 0.5F});
 
 	const flecs::entity own = client.Connection().OwnAvatar();
 	const flecs::entity keyboard = KeyboardOf(client.World());
@@ -179,7 +176,7 @@ TEST_F(ScreensAndFocus, an_out_of_range_enter_focus_is_rejected_and_the_client_l
 TEST_F(ScreensAndFocus, a_stale_not_in_focus_does_not_end_a_just_entered_focus) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
-	BringKeyboardTo(client);
+	LengthenServedInteractionRange(client);
 	const flecs::entity own = client.Connection().OwnAvatar();
 	const flecs::entity keyboard = KeyboardOf(client.World());
 
@@ -205,7 +202,7 @@ TEST_F(ScreensAndFocus, a_stale_not_in_focus_does_not_end_a_just_entered_focus) 
 TEST_F(ScreensAndFocus, keystrokes_arrive_once_and_in_order) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
-	BringKeyboardTo(client);
+	LengthenServedInteractionRange(client);
 	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World()));
 	const std::string blank = FirstRow(ScreenOf(TheServer().World()), 14);
 
@@ -234,7 +231,7 @@ TEST_F(ScreensAndFocus, typing_out_of_focus_reaches_no_computer) {
 TEST_F(ScreensAndFocus, leaving_the_game_ends_the_players_focus_on_the_server) {
 	HarnessClient& client = AddClient();
 	StepUntilAnswered(client);
-	BringKeyboardTo(client);
+	LengthenServedInteractionRange(client);
 	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World()));
 	Step(10);
 	ASSERT_TRUE(FocusTarget(Served(client)));

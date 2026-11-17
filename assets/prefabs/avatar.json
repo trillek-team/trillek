@@ -16,7 +16,8 @@
 		"avatar_velocity": {},
 		"view_angles": {},
 		"interaction_range": {
-			"radius": 2.0
+			"distance": 3.0,
+			"eye_height": 1.65
 		}
 	}
 }
