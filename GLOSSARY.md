@@ -212,8 +212,8 @@ _Avoid_: socket, network layer, connection (that is one link the Transport carri
 
 **Lane**:
 One of a Transport's two ways to send a message. On the reliable lane every message arrives once and in order; on the
-unreliable lane a message arrives once or not at all, possibly out of order, and is no larger than the Transport's
-largest unreliable message.
+unreliable lane a message arrives once or not at all, possibly out of order. A message is no larger than the
+Transport's largest for its lane.
 _Avoid_: channel
 
 **Network Conditioner**:
@@ -318,8 +318,14 @@ Replicating a component's changes reliably and in order, so every change arrives
 changes rarely or in bursts, such as a Screen's output.
 _Avoid_: reliable replication, event replication
 
+**List Delta**:
+How a Stream Replication component that is a list of entries travels: the entries removed and the entries added since
+the Client's Baseline, so one edit is one entry on the wire. A Full Sync is the List Delta from empty, and a large one
+splits across messages at entry boundaries.
+_Avoid_: list diff, patch
+
 **Network Id**:
 The number the Server gives a replicated entity, which both worlds use to name it on the wire. A level entity is matched
-to its Network Id by its place in the level; an entity the Server spawns is created on the Client when its Network Id
-first arrives.
+to its Network Id by its place in the level, and a Device inside a Part by its place in the Structure; an entity the
+Server spawns is created on the Client when its Network Id first arrives.
 _Avoid_: entity id (that is Flecs' own, which differs per world), net id

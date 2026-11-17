@@ -4,6 +4,7 @@
 #include <expected>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,12 +13,18 @@
 #include "netcode/netcode_module.hpp"
 
 // Stream Replication's values as both ends treat them: a Stream component travels as its own delta when it has the
-// stream_delta trait (StreamDelta), and whole through the encoding seam otherwise.
+// stream_delta trait (StreamDelta), as a List Delta when it has the stream_list trait (StreamList), and whole through
+// the encoding seam otherwise.
 namespace trillek::netcode {
 
-// What the Server holds of one Stream component value it last sent a Client: the value's bytes for one with its own
-// delta, which needs the old value to compare against, and its encoding for one sent whole.
-using StreamHeld = std::vector<std::byte>;
+// What the Server holds of one Stream component value it last sent a Client.
+struct StreamHeld {
+	// The value's bytes for one with its own delta, which needs the old value to compare against, and its encoding for
+	// one sent whole.
+	std::vector<std::byte> bytes;
+	// A list's entries, each encoded.
+	std::set<std::string> entries;
+};
 
 // Stream Replication's Baseline for one Client: what it was last sent of each entity's Stream components, by name.
 // It advances on every send, since the reliable lane delivers everything sent.
@@ -30,9 +37,16 @@ using StreamBaseline = std::map<NetworkId, std::map<std::string, StreamHeld>>;
 	const flecs::world& world, flecs::id_t component, const void* current, std::optional<StreamHeld>& held
 );
 
-// Applies what EncodeStreamChange wrote for `component` to the value at `value`, which must already be a constructed
-// `component`. An error for text that doesn't decode; the value may then be partly written.
+// Applies what EncodeStreamChange wrote for `component`, or one piece of it SplitStreamChange cut, to the value at
+// `value`, which must already be a constructed `component`. An error for text that doesn't decode; the value may then
+// be partly written.
 std::expected<void, std::string>
 ApplyStreamChange(const flecs::world& world, flecs::id_t component, void* value, const std::string& encoded);
+
+// Splits what EncodeStreamChange wrote for `component` into pieces that, applied in order, do the same, each no
+// larger than `largest` bytes as a message writes it. Only a List Delta splits, at entry boundaries, its removals
+// first; any other change comes back whole, as does a piece holding one entry larger than `largest` alone.
+[[nodiscard]] std::vector<std::string>
+SplitStreamChange(const flecs::world& world, flecs::id_t component, const std::string& encoded, std::size_t largest);
 
 } // namespace trillek::netcode

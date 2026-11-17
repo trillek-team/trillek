@@ -13,7 +13,7 @@ namespace trillek::netcode {
 
 // Bumped by hand whenever a message, a Replicated Component or the level changes in a way an older build can't
 // follow. A Client and a Server must agree on it to play together.
-inline constexpr std::uint32_t kProtocolVersion = 3;
+inline constexpr std::uint32_t kProtocolVersion = 4;
 
 // The Client's first message, on the reliable lane. An empty username asks the Server to assign one.
 struct Hello {
@@ -35,16 +35,23 @@ struct Reject {
 	std::string reason;
 };
 
-// One level entity's Network Id. `path` is its place in the level: its names from the level's root, joined by '/'
-// (`vidstand_a/computer`).
-struct LevelBinding {
+// One entity's Network Id, by its path: its names joined by '/', from the root its message says.
+struct Binding {
 	std::string path;
 	NetworkId id;
 };
 
-// Binds level entities, which both worlds loaded, to their Network Ids. On the reliable lane, after Welcome.
+// Binds level entities, which both worlds loaded, to their Network Ids, by their paths from the level's root
+// (`vidstand_a/computer`). On the reliable lane, after Welcome.
 struct LevelBindings {
-	std::vector<LevelBinding> bindings;
+	std::vector<Binding> bindings;
+};
+
+// Binds entities both worlds build at the same path after the level loaded, such as a Device inside a placed Part, by
+// their paths from the world's root (`structure_12/p_3_0_-1/screen`). On the reliable lane, at any time: after the
+// state that makes the Client build the entities, and before any Stream state of their own.
+struct Bindings {
+	std::vector<Binding> bindings;
 };
 
 // Tells the Client to create an entity the Server spawned: its own instance of the prefab named `prefab`, known as
@@ -122,6 +129,16 @@ struct ActionCommand {
 };
 
 using Message =
-	std::variant<Hello, Welcome, Reject, LevelBindings, Spawn, SnapshotUpdate, StreamUpdate, InputCommands, ActionCommand>;
+	std::variant<
+		Hello,
+		Welcome,
+		Reject,
+		LevelBindings,
+		Bindings,
+		Spawn,
+		SnapshotUpdate,
+		StreamUpdate,
+		InputCommands,
+		ActionCommand>;
 
 } // namespace trillek::netcode

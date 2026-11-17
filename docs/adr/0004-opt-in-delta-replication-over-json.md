@@ -105,3 +105,16 @@ are the likely mechanism.
 ## Full Sync interval
 
 The periodic Full Sync interval is configurable and off by default. It can be turned on if drift ever shows up.
+
+## Amended 2026-11-15
+
+Amended when Phase 4 decided how Structures replicate (see
+`.scratch/phase4-building/issues/09-how-structures-replicate.md`):
+
+- **Stream messages are split.** One Stream send is split into reliable messages under a cap (64 KB by default,
+  configurable), and a Stream delta that is a list of entries splits at entry boundaries, so a large Structure's Full
+  Sync never needs one oversized message. The reliable-ordered lane means the parts need no numbering or
+  acknowledgement. The transport seam reports the largest reliable message it carries, and the cap stays under it.
+- **Bindings are not only for level entities.** An entity the Server didn't spawn but both worlds build at the same
+  path, such as a Device inside a placed Part, is bound to its Network Id by that path whenever it appears, on the
+  reliable lane after the state that creates it.

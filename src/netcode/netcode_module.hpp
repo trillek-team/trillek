@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -60,6 +61,22 @@ struct StreamDelta {
 	// Applies what `encode` wrote to the value at `value`. An error for text it can't read; the value may then be
 	// partly written.
 	std::expected<void, std::string> (*apply)(void* value, std::string_view delta){nullptr};
+};
+
+// The stream_list trait: on a Stream component's own entity, it says the component is a list of entries and travels
+// as a List Delta, the entries removed and added since the Client's Baseline, so an edit costs one entry on the wire
+// and a send of any size splits at entry boundaries. A Full Sync is the delta from empty. Entries are compared by their
+// encoding, so a list holds no two equal entries, and its order isn't replicated: a Client holds the same entries,
+// added ones last. Add it where the component is registered, with MarkStreamList; a component has this trait or
+// stream_delta, never both. Not reflected, since a function can't be.
+struct StreamList {
+	// The entries' type, which must be reflected.
+	flecs::id_t entry{0};
+	std::size_t (*size)(const void* list){nullptr};
+	const void* (*at)(const void* list, std::size_t index){nullptr};
+	// Appends a copy of the entry at `entry`.
+	void (*append)(void* list, const void* entry){nullptr};
+	void (*erase)(void* list, std::size_t index){nullptr};
 };
 
 // A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
@@ -127,6 +144,27 @@ void MarkStreamDelta(flecs::world& world) {
 		.encode = [](const void* baseline, const void* current
 				  ) { return encode(static_cast<const Component*>(baseline), *static_cast<const Component*>(current)); },
 		.apply = [](void* value, const std::string_view delta) { return apply(*static_cast<Component*>(value), delta); },
+	});
+}
+
+// Gives `Component`, a Stream Replicated Component, the stream_list trait for its list `entries` of `Entry`, a
+// reflected type. Call it in a module constructor, after importing NetcodeModule.
+template<typename Component, typename Entry, std::vector<Entry> Component::*entries>
+void MarkStreamList(flecs::world& world) {
+	world.component<Component>().template set<StreamList>({
+		.entry = world.component<Entry>().id(),
+		.size = [](const void* list) { return (static_cast<const Component*>(list)->*entries).size(); },
+		.at = [](const void* list, const std::size_t index
+			  ) -> const void* { return &(static_cast<const Component*>(list)->*entries)[index]; },
+		.append =
+			[](void* list, const void* entry) {
+				(static_cast<Component*>(list)->*entries).push_back(*static_cast<const Entry*>(entry));
+			},
+		.erase =
+			[](void* list, const std::size_t index) {
+				auto& vector = static_cast<Component*>(list)->*entries;
+				vector.erase(vector.begin() + static_cast<std::ptrdiff_t>(index));
+			},
 	});
 }
 

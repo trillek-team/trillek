@@ -37,7 +37,8 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 	world.component<ReplicationConfig>()
 		.member("sendIntervalTicks", &ReplicationConfig::sendIntervalTicks)
 		.member("ringSize", &ReplicationConfig::ringSize)
-		.member("fullSyncIntervalTicks", &ReplicationConfig::fullSyncIntervalTicks);
+		.member("fullSyncIntervalTicks", &ReplicationConfig::fullSyncIntervalTicks)
+		.member("streamMessageCap", &ReplicationConfig::streamMessageCap);
 	world.set<ReplicationConfig>({});
 	world.component<PlayerCommands>();
 

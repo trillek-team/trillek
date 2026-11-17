@@ -47,7 +47,10 @@ public:
 	}
 
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
-		assert(lane == Lane::Reliable || payload.size() <= link->largestUnreliableMessage);
+		assert(
+			payload.size()
+			<= (lane == Lane::Reliable ? kInMemoryLargestReliableMessage : link->largestUnreliableMessage)
+		);
 		if (!IsOpen(connection)) {
 			return;
 		}
@@ -69,6 +72,7 @@ public:
 	}
 
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return link->largestUnreliableMessage; }
+	[[nodiscard]] std::size_t LargestReliableMessage() const override { return kInMemoryLargestReliableMessage; }
 
 	std::vector<TransportEvent> Poll() override { return std::exchange(link->inbox[end], {}); }
 

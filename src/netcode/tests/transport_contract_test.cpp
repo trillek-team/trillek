@@ -15,6 +15,7 @@
 
 #include "netcode/gns_transport.hpp"
 #include "netcode/in_memory_transport.hpp"
+#include "netcode/server/replication.hpp"
 #include "netcode/transport.hpp"
 
 namespace trillek::netcode {
@@ -174,6 +175,24 @@ TEST_P(TransportContract, TheLargestUnreliableMessageArrivesWhole) {
 	ASSERT_TRUE(PollUntil([&] { return !Only<Received>(listeningEvents).empty(); }));
 	const auto received = Only<Received>(listeningEvents).front();
 	EXPECT_EQ(received.lane, Lane::Unreliable);
+	EXPECT_EQ(received.payload, message);
+}
+
+TEST_P(TransportContract, TheLargestReliableMessageArrivesWholeAndTheStreamCapFitsUnderIt) {
+	const auto [client, server] = Join();
+	const std::size_t largest = pair.listening->LargestReliableMessage();
+	// The Server splits every Stream send under its cap, which must be one the transport carries whole.
+	EXPECT_LE(ReplicationConfig{}.streamMessageCap, largest);
+
+	std::vector<std::byte> message(largest);
+	for (std::size_t i = 0; i < message.size(); ++i) {
+		message[i] = static_cast<std::byte>(i % 251);
+	}
+	pair.listening->Send(server, Lane::Reliable, message);
+
+	ASSERT_TRUE(PollUntil([&] { return !Only<Received>(connectingEvents).empty(); }));
+	const auto received = Only<Received>(connectingEvents).front();
+	EXPECT_EQ(received.lane, Lane::Reliable);
 	EXPECT_EQ(received.payload, message);
 }
 

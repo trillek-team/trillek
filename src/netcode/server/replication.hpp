@@ -24,6 +24,9 @@ struct ReplicationConfig {
 	std::uint32_t ringSize{32};
 	// A Full Sync goes to each Client at least every this many Ticks whatever it acknowledged. 0 is off.
 	std::uint32_t fullSyncIntervalTicks{0};
+	// No Stream message is larger than this many bytes, nor than the transport's largest reliable message: a send
+	// that would be is split across several.
+	std::size_t streamMessageCap{64 * 1024};
 };
 
 // The Server's send side of Replication: it hands out Network Ids and turns the world's Replicated Components into
@@ -45,7 +48,21 @@ public:
 	// Gives `entity` a Network Id as a spawned instance of the prefab named `prefab`, and names it `<prefab>_<id>`.
 	NetworkId Spawn(flecs::entity entity, std::string_view prefab);
 
-	// Stops replicating a spawned entity that is about to be destroyed. Its Network Id is never used again.
+	// Gives `entity` a Network Id, bound by its path from the world's root, for an entity the Client builds at the same
+	// path from state it is sent, such as a Device inside a placed Part. Callable at any time. The binding goes to
+	// every Client after the Stream state that makes it build the entity, and before the entity's own
+	// (TakeNewBindings).
+	NetworkId Bind(flecs::entity entity);
+
+	// The bindings made since the last call, for every Client on the reliable lane with the next Stream send.
+	[[nodiscard]] std::vector<Binding> TakeNewBindings();
+
+	// Every binding Bind made that is still live, for a joining Client's Stream Full Sync.
+	[[nodiscard]] std::vector<Binding> AnyTimeBindings() const;
+
+	// Stops replicating a spawned or Bind-bound entity that is about to be destroyed. Its Network Id is never used
+	// again, and no Client joining later is sent it. Snapshot Replication tells each Client an entity with Snapshot
+	// state is gone; a bound one without is destroyed on the Client by whatever state built it.
 	void Forget(NetworkId id);
 
 	// The entity `id` names, or a null entity.
@@ -78,6 +95,19 @@ public:
 	[[nodiscard]] std::vector<std::vector<std::byte>>
 	Pack(const SnapshotUpdate& header, std::vector<EntityState> delta, std::size_t largestMessage) const;
 
+	// Stream changes as Stream messages for the reliable lane, in order, none larger than `largestMessage` bytes. An
+	// entity's changes that don't fit one message are split by component, and a List Delta that doesn't fit alone at
+	// entry boundaries (SplitStreamChange); applying the messages in order does what the changes say. A piece too large
+	// to fit a message alone (one entry, or a value with no List Delta) is left out, with an error logged. Nothing to
+	// say is no message.
+	[[nodiscard]] std::vector<std::vector<std::byte>>
+	PackStream(std::vector<EntityState> changes, std::size_t largestMessage) const;
+
+	// `bindings` as Bindings messages for the reliable lane, none larger than `largestMessage` bytes. Nothing to say is
+	// no message.
+	[[nodiscard]] static std::vector<std::vector<std::byte>>
+	PackBindings(const std::vector<Binding>& bindings, std::size_t largestMessage);
+
 private:
 	[[nodiscard]] NetworkId NextId();
 
@@ -86,7 +116,10 @@ private:
 	std::vector<ReplicatedComponent> streamComponents;
 	flecs::query<const NetworkId> replicated;
 	std::uint32_t lastId = 0;
-	std::vector<LevelBinding> levelBindings;
+	std::vector<Binding> levelBindings;
+	// Bind's live bindings' paths, and those no Client has been sent yet.
+	std::map<NetworkId, std::string> anyTimeBindings;
+	std::vector<Binding> newBindings;
 	EntityStates levelBaseline;
 	std::map<NetworkId, flecs::entity> entities;
 	// Spawned entities' prefab names.

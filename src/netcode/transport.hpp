@@ -63,8 +63,8 @@ public:
 	// The error says why the address can't be tried at all.
 	virtual std::expected<ConnectionId, std::string> Connect(std::string_view address) = 0;
 
-	// Queues a whole message to the peer. A message to a closed or unknown connection is dropped. An unreliable
-	// message must be no larger than LargestUnreliableMessage().
+	// Queues a whole message to the peer. A message to a closed or unknown connection is dropped. A message must be no
+	// larger than its lane's largest: LargestReliableMessage() or LargestUnreliableMessage().
 	virtual void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) = 0;
 
 	// Closes a connection, telling the peer why. The peer sees Disconnected with this reason.
@@ -73,6 +73,10 @@ public:
 	// The largest unreliable message, in bytes, this transport sends without splitting it. Snapshot messages fit to
 	// it, because a web transport's datagrams can't be split.
 	[[nodiscard]] virtual std::size_t LargestUnreliableMessage() const = 0;
+
+	// The largest reliable message, in bytes, this transport carries. Stream messages are split under it, so no
+	// transport has to carry a send of any size.
+	[[nodiscard]] virtual std::size_t LargestReliableMessage() const = 0;
 
 	// Everything that happened since the last Poll(), in the order it happened. The caller drives this once per
 	// Frame; a transport does no work of its own between polls that the caller can see.

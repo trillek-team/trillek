@@ -53,6 +53,9 @@ private:
 	GnsLibrary() = default;
 };
 
+// The largest message GNS sends at all, on either lane.
+constexpr std::size_t kLargestMessage = k_cbMaxSteamNetworkingSocketsMessageSizeSend;
+
 // The largest message GNS sends in one packet, so it never has to split an unreliable one.
 std::size_t LargestUnfragmentedMessage() {
 	int32 value = 0;
@@ -146,7 +149,7 @@ public:
 	}
 
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
-		assert(lane == Lane::Reliable || payload.size() <= LargestUnreliableMessage());
+		assert(payload.size() <= (lane == Lane::Reliable ? LargestReliableMessage() : LargestUnreliableMessage()));
 		if (!IsOpen(connection)) {
 			return;
 		}
@@ -162,6 +165,7 @@ public:
 	}
 
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return LargestUnfragmentedMessage(); }
+	[[nodiscard]] std::size_t LargestReliableMessage() const override { return kLargestMessage; }
 
 	std::vector<TransportEvent> Poll() override {
 		std::vector<TransportEvent> events;
@@ -273,7 +277,7 @@ public:
 	}
 
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
-		assert(lane == Lane::Reliable || payload.size() <= LargestUnreliableMessage());
+		assert(payload.size() <= (lane == Lane::Reliable ? LargestReliableMessage() : LargestUnreliableMessage()));
 		if (const auto handle = HandleOf(connection)) {
 			SendOn(*handle, lane, payload);
 		}
@@ -286,6 +290,7 @@ public:
 	}
 
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return LargestUnfragmentedMessage(); }
+	[[nodiscard]] std::size_t LargestReliableMessage() const override { return kLargestMessage; }
 
 	std::vector<TransportEvent> Poll() override {
 		SteamNetworkingSockets()->RunCallbacks();

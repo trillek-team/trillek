@@ -46,6 +46,7 @@ public:
 	// Closes after the reliable messages already held for the connection go out, so the peer gets them first.
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override;
+	[[nodiscard]] std::size_t LargestReliableMessage() const override;
 	std::vector<TransportEvent> Poll() override;
 
 private:

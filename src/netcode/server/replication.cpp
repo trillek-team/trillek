@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <ranges>
 #include <utility>
 
 #include "engine/engine.hpp"
@@ -75,9 +76,31 @@ NetworkId Replication::Spawn(const flecs::entity entity, const std::string_view 
 	return id;
 }
 
+NetworkId Replication::Bind(const flecs::entity entity) {
+	const NetworkId id = NextId();
+	entity.set<NetworkId>(id);
+	entities[id] = entity;
+	std::string path(entity.path("/", "").c_str());
+	newBindings.push_back({.path = path, .id = id});
+	anyTimeBindings[id] = std::move(path);
+	return id;
+}
+
+std::vector<Binding> Replication::TakeNewBindings() { return std::exchange(newBindings, {}); }
+
+std::vector<Binding> Replication::AnyTimeBindings() const {
+	std::vector<Binding> bindings;
+	for (const auto& [id, path] : anyTimeBindings) {
+		bindings.push_back({.path = path, .id = id});
+	}
+	return bindings;
+}
+
 void Replication::Forget(const NetworkId id) {
 	entities.erase(id);
 	spawned.erase(id);
+	anyTimeBindings.erase(id);
+	std::erase_if(newBindings, [&](const Binding& binding) { return binding.id == id; });
 }
 
 flecs::entity Replication::Find(const NetworkId id) const {
@@ -140,6 +163,104 @@ std::vector<std::vector<std::byte>> Replication::Pack(
 		parts[i].part = static_cast<std::uint32_t>(i);
 		parts[i].parts = static_cast<std::uint32_t>(parts.size());
 		messages.push_back(EncodeMessage(parts[i]));
+	}
+	return messages;
+}
+
+std::vector<std::vector<std::byte>>
+Replication::PackStream(std::vector<EntityState> changes, const std::size_t largestMessage) const {
+	// A Stream message is its empty form plus each entity's part and the comma before it, so each part is measured
+	// once, alone, rather than the message re-encoded as it grows.
+	const std::size_t empty = EncodeMessage(StreamUpdate{}).size();
+	const auto measure = [&](const EntityState& entity) {
+		return EncodeMessage(StreamUpdate{{entity}}).size() - empty + 1;
+	};
+	const auto tooLarge = [&](const EntityState& entity, const std::size_t size) {
+		engine::ecs::WorldLog(world).error(
+			"[Replication] Entity {} needs {} bytes of Stream state that can't be split, more than the largest Stream "
+			"message ({}); it isn't sent",
+			entity.id.value,
+			size,
+			largestMessage
+		);
+	};
+
+	// Whole entities where they fit, else pieces of them, each with its size in a message.
+	std::vector<std::pair<EntityState, std::size_t>> pieces;
+	const auto add = [&](EntityState piece) {
+		const std::size_t size = measure(piece);
+		if (empty + size > largestMessage) {
+			tooLarge(piece, size);
+			return;
+		}
+		pieces.emplace_back(std::move(piece), size);
+	};
+	for (auto& change : changes) {
+		if (const std::size_t size = measure(change); empty + size <= largestMessage) {
+			pieces.emplace_back(std::move(change), size);
+			continue;
+		}
+		if (!change.removed.empty()) {
+			add({.id = change.id, .components = {}, .removed = std::move(change.removed), .destroyed = false});
+		}
+		for (auto& [name, value] : change.components) {
+			EntityState whole{.id = change.id, .components = {{.component = name, .value = value}}, .removed = {}};
+			if (empty + measure(whole) <= largestMessage) {
+				add(std::move(whole));
+				continue;
+			}
+			const auto component = std::ranges::find(streamComponents, name, &ReplicatedComponent::name);
+			if (component == streamComponents.end()) {
+				tooLarge(whole, measure(whole));
+				continue;
+			}
+			// What the message around the value costs, so the pieces are cut to what is left.
+			const EntityState bare{.id = change.id, .components = {{.component = name, .value = "{}"}}, .removed = {}};
+			const std::size_t around = empty + measure(bare) - 2;
+			const std::size_t room = largestMessage > around ? largestMessage - around : 0;
+			for (auto& piece : SplitStreamChange(world, component->id, value, room)) {
+				add({.id = change.id, .components = {{.component = name, .value = std::move(piece)}}, .removed = {}});
+			}
+		}
+	}
+
+	// Packed greedily, in order.
+	std::vector<std::vector<std::byte>> messages;
+	StreamUpdate update;
+	std::size_t size = empty;
+	for (auto& [piece, pieceSize] : pieces) {
+		if (size + pieceSize > largestMessage && !update.entities.empty()) {
+			messages.push_back(EncodeMessage(std::exchange(update, {})));
+			size = empty;
+		}
+		update.entities.push_back(std::move(piece));
+		size += pieceSize;
+	}
+	if (!update.entities.empty()) {
+		messages.push_back(EncodeMessage(update));
+	}
+	return messages;
+}
+
+std::vector<std::vector<std::byte>>
+Replication::PackBindings(const std::vector<Binding>& bindings, const std::size_t largestMessage) {
+	// As PackStream: the empty message plus each binding and the comma before it, packed greedily. A binding is a path
+	// and a number, so one always fits.
+	const std::size_t empty = EncodeMessage(Bindings{}).size();
+	std::vector<std::vector<std::byte>> messages;
+	Bindings message;
+	std::size_t size = empty;
+	for (const auto& binding : bindings) {
+		const std::size_t bindingSize = EncodeMessage(Bindings{{binding}}).size() - empty + 1;
+		if (size + bindingSize > largestMessage && !message.bindings.empty()) {
+			messages.push_back(EncodeMessage(std::exchange(message, {})));
+			size = empty;
+		}
+		message.bindings.push_back(binding);
+		size += bindingSize;
+	}
+	if (!message.bindings.empty()) {
+		messages.push_back(EncodeMessage(message));
 	}
 	return messages;
 }

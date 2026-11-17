@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <flecs.h>
+#include <nlohmann/json_fwd.hpp>
 
 #include "netcode/messages.hpp"
 
@@ -26,6 +27,10 @@ namespace trillek::netcode {
 std::expected<void, std::string>
 DecodeValue(const flecs::world& world, flecs::id_t type, void* value, const std::string& encoded);
 
+// `value` as JSON text Flecs reads back as written (DecodeValue), with every number in plain digits, never exponent
+// form, which Flecs misreads. For a value a message carried and nlohmann parsed.
+[[nodiscard]] std::string PlainText(const nlohmann::json& value);
+
 // Encodes a whole message for a Transport to send.
 [[nodiscard]] std::vector<std::byte> EncodeMessage(const Message& message);
 
@@ -42,5 +47,30 @@ using ByteBuffer = std::vector<std::uint8_t>;
 
 // Registers ByteBuffer with Flecs reflection. NetcodeModule calls it.
 void RegisterByteBuffer(flecs::world& world);
+
+// Reflects std::vector<Element>, which is opaque to Flecs, as Flecs' own vector of Element, read and written element
+// by element, so a component can have one as a member. Element must be reflected first.
+template<typename Element>
+void RegisterVector(flecs::world& world) {
+	using Vector = std::vector<Element>;
+	world.component<Vector>().opaque([](flecs::world& w) {
+		return flecs::opaque<Vector, Element>()
+			.as_type(w.vector<Element>())
+			.serialize([](const flecs::serializer* s, const Vector* data) {
+				for (const Element& element : *data) {
+					s->value(element);
+				}
+				return 0;
+			})
+			.count([](const Vector* data) { return data->size(); })
+			.resize([](Vector* data, const size_t size) { data->resize(size); })
+			.ensure_element([](Vector* data, const size_t element) {
+				if (data->size() <= element) {
+					data->resize(element + 1);
+				}
+				return &(*data)[element];
+			});
+	});
+}
 
 } // namespace trillek::netcode

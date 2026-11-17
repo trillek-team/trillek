@@ -17,7 +17,7 @@ std::expected<ConnectionId, std::string> NetworkConditioner::Connect(const std::
 }
 
 void NetworkConditioner::Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) {
-	assert(lane == Lane::Reliable || payload.size() <= LargestUnreliableMessage());
+	assert(payload.size() <= (lane == Lane::Reliable ? LargestReliableMessage() : LargestUnreliableMessage()));
 	if (closed.contains(connection) || (lane == Lane::Unreliable && Loses())) {
 		return;
 	}
@@ -40,6 +40,8 @@ void NetworkConditioner::Disconnect(const ConnectionId connection, const std::st
 		return std::visit([&](const auto& event) { return event.connection == connection; }, entry.second);
 	});
 }
+
+std::size_t NetworkConditioner::LargestReliableMessage() const { return inner->LargestReliableMessage(); }
 
 std::size_t NetworkConditioner::LargestUnreliableMessage() const {
 	return inner->LargestUnreliableMessage();

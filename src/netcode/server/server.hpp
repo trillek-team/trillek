@@ -46,7 +46,10 @@ struct RestApi {
 // bindings and every spawn on the reliable lane, then Snapshot Replication on the unreliable lane every
 // ReplicationConfig::sendIntervalTicks Ticks: a Delta Update against the state it last acknowledged, or a Full Sync
 // until it has acknowledged one, or once what it acknowledged has left its ring. Stream Replication goes on the
-// reliable lane: a Full Sync right after the spawns, then on each send whatever Stream components changed.
+// reliable lane: a Full Sync right after the spawns, then on each send whatever Stream components changed, split under
+// ReplicationConfig::streamMessageCap and the transport's largest reliable message. Bindings made after the level
+// loaded (Replication::Bind) go with the Stream send, after the state that builds their entities and before the
+// entities' own; a joining Client is sent every live one with its Full Sync.
 //
 // From then on the Client's Commands go into its Player's queue (PlayerCommands on the Avatar), which applies them
 // on the Tick; each Snapshot message tells the Client the last Input Command applied.
@@ -79,6 +82,9 @@ public:
 	// The Server's world, for the REST API, tests and tools. Game code in another world never reads it.
 	[[nodiscard]] flecs::world& World();
 
+	// The Server's Replication, which hands out Network Ids.
+	[[nodiscard]] Replication& TheReplication() { return *replication_; }
+
 private:
 	// One connection a transport accepted. Its Player exists once it is welcomed.
 	struct Connection {
@@ -110,7 +116,9 @@ private:
 	// "Player N", N the lowest number from 1 that no connected Player holds.
 	[[nodiscard]] std::string GuestName() const;
 	void SendReplication();
-	void SendStream(ConnectionId id, Connection& connection);
+	// Sends the Client its Stream changes and `bindings`: first the changes of every entity it can already place, then
+	// the bindings, which may need those to build their entities, then the bound entities' own changes.
+	void SendStream(ConnectionId id, Connection& connection, const std::vector<Binding>& bindings);
 	void SendSnapshot(
 		ConnectionId id, Connection& connection, std::uint64_t tick, const std::shared_ptr<const EntityStates>& current
 	);

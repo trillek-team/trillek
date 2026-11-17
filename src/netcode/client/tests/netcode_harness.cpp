@@ -40,6 +40,7 @@ public:
 		inner->Disconnect(connection, reason);
 	}
 	[[nodiscard]] std::size_t LargestUnreliableMessage() const override { return inner->LargestUnreliableMessage(); }
+	[[nodiscard]] std::size_t LargestReliableMessage() const override { return inner->LargestReliableMessage(); }
 	std::vector<TransportEvent> Poll() override {
 		std::vector<TransportEvent> events;
 		if (!record->holdReliableAfterWelcome) {

@@ -80,6 +80,8 @@ struct OutgoingCommands {
 // an update:
 // - LevelBindings give level entities, found by their path under the level's root, their Network Ids, and their
 //   state as loaded becomes the Baseline for Full Syncs.
+// - Bindings give entities this Client built after the level loaded, found by their path from the world's root, their
+//   Network Ids. A path it doesn't hold is logged as an error and skipped.
 // - A Spawn instantiates this world's prefab of that name as `<prefab>_<id>`. The Avatar the Welcome named becomes
 //   the Client's own (avatar::MakeOwnAvatar), and any other a remote one (avatar::MakeRemoteAvatar).
 // - A Snapshot message is held until every part of its send has arrived. The whole send is applied to the Baseline it

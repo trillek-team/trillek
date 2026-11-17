@@ -266,7 +266,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 	for (const auto& message : replication_->Introduction()) {
 		send(message);
 	}
-	send(StreamUpdate{replication_->StreamChanges(connection.stream)});
+	SendStream(id, connection, replication_->AnyTimeBindings());
 	// The Clients already playing learn of the new Avatar.
 	const auto spawn = EncodeMessage(replication_->SpawnMessage(connection.avatar));
 	for (const auto& [otherId, other] : connections_) {
@@ -327,19 +327,35 @@ void Server::SendReplication() {
 
 	// Encoded once, and each Client's Delta Update compares against it.
 	const auto current = std::make_shared<const EntityStates>(replication_->Capture());
+	const auto bindings = replication_->TakeNewBindings();
 	for (auto& [id, connection] : connections_) {
 		if (connection.welcomed) {
-			SendStream(id, connection);
+			SendStream(id, connection, bindings);
 			SendSnapshot(id, connection, tick, current);
 		}
 	}
 }
 
-void Server::SendStream(const ConnectionId id, Connection& connection) {
+void Server::SendStream(const ConnectionId id, Connection& connection, const std::vector<Binding>& bindings) {
+	const std::size_t largest =
+		std::min(World().get<ReplicationConfig>().streamMessageCap, connection.transport->LargestReliableMessage());
+	const auto send = [&](std::vector<EntityState> changes) {
+		for (const auto& message : replication_->PackStream(std::move(changes), largest)) {
+			connection.transport->Send(id, Lane::Reliable, message);
+		}
+	};
 	auto changes = replication_->StreamChanges(connection.stream);
-	if (!changes.empty()) {
-		connection.transport->Send(id, Lane::Reliable, EncodeMessage(StreamUpdate{std::move(changes)}));
+	const auto bound = std::ranges::stable_partition(changes, [&](const EntityState& change) {
+		return std::ranges::none_of(bindings, [&](const Binding& binding) { return binding.id == change.id; });
+	});
+	std::vector<EntityState> boundChanges(std::make_move_iterator(bound.begin()), std::make_move_iterator(bound.end()));
+	changes.erase(bound.begin(), bound.end());
+
+	send(std::move(changes));
+	for (const auto& message : Replication::PackBindings(bindings, largest)) {
+		connection.transport->Send(id, Lane::Reliable, message);
 	}
+	send(std::move(boundChanges));
 }
 
 void Server::SendSnapshot(

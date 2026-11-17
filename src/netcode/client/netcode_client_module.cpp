@@ -65,6 +65,23 @@ void Apply(flecs::world& world, const LevelBindings& message) {
 	history.levelBound = true;
 }
 
+void Apply(flecs::world& world, const Bindings& message) {
+	auto& entities = world.get_mut<ReplicatedEntities>();
+	for (const auto& [path, id] : message.bindings) {
+		const flecs::entity entity = world.lookup(path.c_str(), "/", "", false);
+		if (!entity) {
+			engine::ecs::WorldLog(world).error(
+				"[Replication] The Server bound '{}' as Network Id {}, an entity this Client doesn't hold",
+				path,
+				id.value
+			);
+			continue;
+		}
+		entity.set<NetworkId>(id);
+		entities.byId[id.value] = entity.id();
+	}
+}
+
 void Apply(flecs::world& world, const Spawn& spawn) {
 	if (world.get<ReplicatedEntities>().byId.contains(spawn.id.value)) {
 		return;

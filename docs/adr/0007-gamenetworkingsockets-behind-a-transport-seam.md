@@ -2,9 +2,9 @@
 
 The netcode reaches the network only through a transport seam in `src/netcode/transport.hpp`. It moves whole
 messages on a reliable-ordered lane and an unreliable lane, names connections by Trillek's own `ConnectionId`, reports
-the largest unreliable message it sends without splitting, raises connect, accept and disconnect events (a disconnect
-with a reason), and does its work when the caller polls it once per Frame. Addresses are strings the transport
-interprets.
+the largest unreliable message it sends without splitting and the largest reliable message it carries at all, raises
+connect, accept and disconnect events (a disconnect with a reason), and does its work when the caller polls it once
+per Frame. Addresses are strings the transport interprets.
 
 Behind it, GameNetworkingSockets (1.6.1, from vcpkg) is Phase 3's transport, and its socket pair is the Integrated
 Server's loopback. An in-memory transport (two queues, no threads, no clock) carries the netcode's GTests, and a
@@ -16,7 +16,9 @@ Steam path is the shortest, but it doesn't run in a browser. A web Client may la
 WebTransport beside it or in its place, so the seam offers only what those can offer too. Nothing past it names a GNS
 type, handle or flag, and GNS links privately into `trillek_game`, so no other file can include its headers. The
 largest unreliable message matters because WebTransport datagrams can't be split; Replication fits its Snapshot
-messages to it rather than relying on GNS to fragment them.
+messages to it rather than relying on GNS to fragment them. Likewise the Server splits every Stream send under a cap
+that stays under the largest reliable message (ADR 0004, amended 2026-11-15), so no send needs a transport that carries
+any size.
 
 ## Considered options
 

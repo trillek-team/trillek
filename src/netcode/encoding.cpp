@@ -65,12 +65,6 @@ void WritePlain(const json& value, std::string& out) {
 	}
 }
 
-std::string PlainText(const json& value) {
-	std::string out;
-	WritePlain(value, out);
-	return out;
-}
-
 // A component value sits in a message as JSON, not as a string of JSON, so a message reads as one document. Only
 // what an entity's part of a Delta Update says is written: a destroy, removals and components when it has them.
 json ToJson(const EntityState& entity) {
@@ -147,13 +141,29 @@ json ToJson(const Welcome& welcome) {
 
 json ToJson(const Reject& reject) { return {{"type", "reject"}, {"reason", reject.reason}}; }
 
-json ToJson(const LevelBindings& message) {
-	json bindings = json::array();
-	for (const auto& [path, id] : message.bindings) {
-		bindings.push_back({{"path", path}, {"id", id.value}});
+json ToJson(const std::vector<Binding>& bindings) {
+	json document = json::array();
+	for (const auto& [path, id] : bindings) {
+		document.push_back({{"path", path}, {"id", id.value}});
 	}
-	return {{"type", "level_bindings"}, {"bindings", std::move(bindings)}};
+	return document;
 }
+
+std::vector<Binding> BindingsFromJson(const json& document) {
+	std::vector<Binding> bindings;
+	for (const auto& binding : document) {
+		bindings.push_back(
+			{.path = binding.at("path").get<std::string>(), .id = {binding.at("id").get<std::uint32_t>()}}
+		);
+	}
+	return bindings;
+}
+
+json ToJson(const LevelBindings& message) {
+	return {{"type", "level_bindings"}, {"bindings", ToJson(message.bindings)}};
+}
+
+json ToJson(const Bindings& message) { return {{"type", "bindings"}, {"bindings", ToJson(message.bindings)}}; }
 
 json ToJson(const Spawn& spawn) { return {{"type", "spawn"}, {"id", spawn.id.value}, {"prefab", spawn.prefab}}; }
 
@@ -210,13 +220,10 @@ Message MessageFromJson(const json& document) {
 		return Reject{.reason = document.at("reason").get<std::string>()};
 	}
 	if (type == "level_bindings") {
-		LevelBindings message;
-		for (const auto& binding : document.at("bindings")) {
-			message.bindings.push_back(
-				{.path = binding.at("path").get<std::string>(), .id = {binding.at("id").get<std::uint32_t>()}}
-			);
-		}
-		return message;
+		return LevelBindings{BindingsFromJson(document.at("bindings"))};
+	}
+	if (type == "bindings") {
+		return Bindings{BindingsFromJson(document.at("bindings"))};
 	}
 	if (type == "spawn") {
 		return Spawn{
@@ -259,6 +266,12 @@ Message MessageFromJson(const json& document) {
 }
 
 } // namespace
+
+std::string PlainText(const json& value) {
+	std::string out;
+	WritePlain(value, out);
+	return out;
+}
 
 std::string EncodeValue(const flecs::world& world, const flecs::id_t type, const void* value) {
 	char* text = ecs_ptr_to_json(world, type, value);
