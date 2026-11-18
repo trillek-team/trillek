@@ -1,10 +1,13 @@
 #pragma once
 
+#include <expected>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include <flecs.h>
+#include <nlohmann/json_fwd.hpp>
 
 namespace trillek::netcode {
 
@@ -24,10 +27,27 @@ public:
 	// decodes is skipped with a warning.
 	bool Restore(std::string_view username, flecs::entity avatar) const;
 
+	// The Local Player's record, in a slot of its own outside the by-username map. Otherwise as Write and Restore.
+	void WriteLocal(flecs::entity avatar);
+	bool RestoreLocal(flecs::entity avatar) const;
+
+	// Every record as `{"players": {<UsernameKey>: {<component path>: <value>}}, "local_player": {...} or null}`,
+	// each value as the encoding seam wrote it, parsed into JSON.
+	[[nodiscard]] nlohmann::json ToJson() const;
+
+	// Replaces every record with those in `json`, as ToJson writes it. A missing "players" or "local_player" means
+	// none. The error says what in `json` isn't a record; nothing changes then.
+	std::expected<void, std::string> FromJson(const nlohmann::json& json);
+
 private:
+	using Record = std::map<std::string, std::string>;
+	[[nodiscard]] Record Capture(flecs::entity avatar) const;
+	bool Apply(const Record& record, std::string_view who, flecs::entity avatar) const;
+
 	flecs::world& world;
 	// By UsernameKey, then each component's value by its path.
-	std::map<std::string, std::map<std::string, std::string>> records;
+	std::map<std::string, Record> records;
+	std::optional<Record> local;
 };
 
 } // namespace trillek::netcode

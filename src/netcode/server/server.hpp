@@ -2,9 +2,11 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -56,13 +58,22 @@ struct RestApi {
 // From then on the Client's Commands go into its Player's queue (PlayerCommands on the Avatar), which applies them
 // on the Tick; each Snapshot message tells the Client the last Input Command applied.
 //
+// Given a save path, the Server loads the save straight after the level, before any transport exists, and Save writes
+// it (see saving/server/save_file.hpp). It also saves itself after the Tick that reaches kAutosaveTicks Ticks since
+// its last save, never in the middle of one. A save that won't load is reported by LoadError, and then the Server
+// never writes the file: the Game is to stop.
+//
 // Single-threaded: construct it, step it and destroy it on one thread.
 class Server {
 public:
 	// Builds the world and loads the hangar into it. `assetDirectory` is where the level, the colliders' models and
 	// the Computers' ROMs are found, as a Platform's AssetDirectory() reports it. The world logs as `server`, and
 	// serves the REST API when `restApi` says where.
-	explicit Server(std::string assetDirectory, std::optional<RestApi> restApi = std::nullopt);
+	explicit Server(
+		std::string assetDirectory,
+		std::optional<RestApi> restApi = std::nullopt,
+		std::optional<std::filesystem::path> savePath = std::nullopt
+	);
 	~Server();
 
 	Server(const Server&) = delete;
@@ -74,7 +85,21 @@ public:
 	void Step(float dt);
 
 	// Hands the Server one end of a transport to poll, such as the listening end of the Integrated Server's pair.
-	void AddTransport(std::unique_ptr<Transport> transport);
+	// `local` says this is the Client's own in-memory link to its Integrated Server: the first connection on it that
+	// gives no username is the Local Player, whose Avatar is named `Player` and whose Player Record has a slot of its
+	// own. Any other transport's guests are `Player N` and leave no record.
+	void AddTransport(std::unique_ptr<Transport> transport, bool local = false);
+
+	// Writes the save now, after writing a Player Record for every connected named Player and the Local Player from
+	// their live Avatars. Call it between Steps. A no-op without a save path or after a failed load; a failed write
+	// logs the error and leaves the old file.
+	void Save();
+
+	// Why the save wouldn't load, if it wouldn't: the Server is then empty and never writes the file.
+	[[nodiscard]] const std::optional<std::string>& LoadError() const { return loadError_; }
+
+	// Ticks between autosaves: 60 s at the default 60 Hz.
+	static constexpr std::uint64_t kAutosaveTicks = 3600;
 
 	// Opens the Server to connections from outside the process on UDP `port`, behind a Network Conditioner when
 	// `conditioner` asks for a worse network. Callable at any time, once. From then on the Server ignores Pause and
@@ -95,6 +120,10 @@ private:
 		std::string username;
 		// Whether the Player chose the username, so leaving writes a Player Record. A guest's was assigned.
 		bool named{false};
+		// Whether this is the Local Player, who has a Player Record of its own though it is no named Player.
+		bool localPlayer{false};
+		// Whether leaving, and a save, write a Player Record for this Player.
+		[[nodiscard]] bool HasRecord() const { return named || localPlayer; }
 		NetworkId avatar;
 		// The Server Tick of the newest Snapshot send the Client says it received whole.
 		std::optional<std::uint64_t> acknowledged;
@@ -117,6 +146,12 @@ private:
 	[[nodiscard]] PlayerCommands* QueueOf(const Connection& connection) const;
 	// "Player N", N the lowest number from 1 that no connected Player holds.
 	[[nodiscard]] std::string GuestName() const;
+	// Writes `connection`'s Player Record from its live `avatar`, in the by-username map or the Local Player's slot.
+	void WriteRecord(const Connection& connection, flecs::entity avatar);
+	// Puts `connection`'s Player Record on `avatar`, a fresh Avatar, and says whether it had one.
+	bool RestoreRecord(const Connection& connection, flecs::entity avatar) const;
+	// Writes a Player Record for every connected Player who has one.
+	void WritePlayerRecords();
 	void SendReplication();
 	// Sends the Client its Stream changes and `bindings`: first the changes of every entity it can already place, then
 	// the bindings, which may need those to build their entities, then the bound entities' own changes.
@@ -128,12 +163,18 @@ private:
 	// Declared first so it is destroyed last: the transports go before the world they deliver into.
 	std::unique_ptr<engine::EngineContext> context_;
 	std::vector<std::unique_ptr<Transport>> transports_;
+	// The transports that are a Client's link to its own Integrated Server (AddTransport).
+	std::set<const Transport*> localTransports_;
 	std::unique_ptr<Replication> replication_;
 	std::unique_ptr<avatar::AvatarSpawner> spawner_;
 	std::unique_ptr<PlayerRecords> records_;
 	std::map<ConnectionId, Connection> connections_;
 	// The first Tick count at which the next send goes out.
 	std::uint64_t nextSendTick_ = 0;
+	std::optional<std::filesystem::path> savePath_;
+	std::optional<std::string> loadError_;
+	// The Tick count at which the next autosave is due.
+	std::uint64_t nextSaveTick_ = kAutosaveTicks;
 };
 
 } // namespace trillek::netcode

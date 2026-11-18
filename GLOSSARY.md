@@ -93,8 +93,20 @@ _Avoid_: spawn, start position
 
 **Player Record**:
 What the Server remembers about a User's Player after they leave, so they come back as themselves when they join
-again. A Player who joined without choosing a username is a guest and leaves no Player Record.
+again. A Player who joined without choosing a username is a guest and leaves no Player Record, except the Local
+Player, who has one of its own.
 _Avoid_: profile, save, session
+
+**Save**:
+The file a Server keeps its world in between runs: every Structure with its Wires, and the Player Records. It is a
+snapshot independent of the level, written every minute and on a clean shutdown, and loaded before the Server opens to
+connections. A save that won't load stops the Game and is never overwritten (ADR 0009).
+_Avoid_: world file, backup
+
+**Local Player**:
+The Player of a Client on its own Integrated Server, when that Client gave no username. Its Player Record stands apart
+from every username's, so no name a Player types reaches it. A Dedicated Server has none.
+_Avoid_: host player, default user
 
 **NPC**:
 An in-world character the game drives, with no Player behind it.

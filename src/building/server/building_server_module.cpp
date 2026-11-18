@@ -1,5 +1,7 @@
 #include "building/server/building_server_module.hpp"
 
+#include <algorithm>
+
 #include "building/building_module.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
@@ -18,21 +20,32 @@
 
 namespace trillek::building {
 
-namespace {
-
-void StartStructure(const flecs::world& world, const PlaceRoot& command) {
+flecs::entity StartStructure(
+	const flecs::world& world,
+	const StructurePose& pose,
+	PartList parts,
+	WireList wires,
+	const std::optional<std::uint32_t> key
+) {
 	const flecs::entity prefab = world.lookup(std::string(kStructurePrefab).c_str());
 	auto* replication = world.get<netcode::ReplicationRef>().replication;
 	if (!prefab || !prefab.has(flecs::Prefab) || replication == nullptr) {
 		engine::ecs::WorldLog(world).error("[Building] Can't start a Structure: no '{}' prefab or no Replication", kStructurePrefab);
-		return;
+		return {};
 	}
 	const flecs::entity structure = world.entity().is_a(prefab);
+	auto& counter = world.get_mut<SaveKeyCounter>();
+	const std::uint32_t assigned = key.value_or(counter.next);
+	counter.next = std::max(counter.next, assigned + 1);
+	structure.set<SaveKey>({assigned});
 	replication->Spawn(structure, kStructurePrefab);
-	structure.set<StructurePose>({.origin = RootCellCenter(command), .yaw = command.yaw});
-	structure.set<WireList>({});
-	structure.set<PartList>({.parts = {{.type = std::string(kRootPartType), .anchor = {}}}});
+	structure.set<StructurePose>(pose);
+	structure.set<WireList>(std::move(wires));
+	structure.set<PartList>(std::move(parts));
+	return structure;
 }
+
+namespace {
 
 void GrowStructure(const flecs::world& world, const PlacePart& command, PartEntry placed) {
 	const flecs::entity structure = FindStructure(world, command.structure);
@@ -91,6 +104,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 	world.import<computers::ComputerServerModule>();
 	world.import<netcode::NetcodeServerModule>();
 	world.module<BuildingServerModule>();
+	world.component<SaveKey>();
+	world.set<SaveKeyCounter>({});
 
 	netcode::HandleCommand<PlaceRoot>(world, [](const flecs::entity avatar, const PlaceRoot& command) {
 		const flecs::world stage = avatar.world();
@@ -105,7 +120,12 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			);
 			return;
 		}
-		StartStructure(stage, command);
+		StartStructure(
+			stage,
+			{.origin = RootCellCenter(command), .yaw = command.yaw},
+			{.parts = {{.type = std::string(kRootPartType), .anchor = {}}}},
+			{}
+		);
 	});
 
 	netcode::HandleCommand<PlacePart>(world, [](const flecs::entity avatar, const PlacePart& command) {

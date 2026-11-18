@@ -27,6 +27,7 @@
 #include "netcode/network_conditioner.hpp"
 #include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/server.hpp"
+#include "saving/server/save_flags.hpp"
 
 namespace {
 
@@ -61,6 +62,11 @@ int main(int argc, char** argv) {
 	const auto flags = trillek::netcode::ParseClientFlags(arguments);
 	if (!flags) {
 		spdlog::error("{}", flags.error());
+		return 1;
+	}
+	const auto savePath = trillek::saving::ParseSaveFlag(arguments, trillek::saving::ExecutableDirectory(argv[0]));
+	if (!savePath) {
+		spdlog::error("{}", savePath.error());
 		return 1;
 	}
 	if (!conditioner->IsOff()) {
@@ -114,8 +120,13 @@ int main(int argc, char** argv) {
 			trillek::netcode::RestApi{
 				.port = clientRestPort + kIntegratedServerPortOffset,
 				.portEnv = engine::ecs::RestPortEnv::Ignore,
-			}
+			},
+			*savePath
 		);
+		// A save that won't load (the Server logged why) stops the Game rather than start Offline or Hosting over it.
+		if (server->LoadError()) {
+			return 1;
+		}
 		server->World().get_mut<trillek::netcode::JoinConfig>().maxPlayers = flags->maxPlayers;
 		// This Client joins its own Integrated Server like any other Client: through a transport, here the socket pair.
 		auto pair = trillek::netcode::MakeGnsSocketPair();
@@ -123,7 +134,7 @@ int main(int argc, char** argv) {
 			engine::ecs::WorldLog(*context->GetWorld()).error("Can't reach the Integrated Server: {}", pair.error());
 			return 1;
 		}
-		server->AddTransport(std::move(pair->listening));
+		server->AddTransport(std::move(pair->listening), true);
 		transport = std::move(pair->connecting);
 		if (flags->mode == PlayMode::Hosting) {
 			if (const auto opened = server->Open(flags->hostPort, *conditioner); !opened) {
@@ -153,6 +164,10 @@ int main(int argc, char** argv) {
 		connection.Flush();
 		app.PostTick();
 		engine::profiling::MarkFrame();
+	}
+	// Between Frames, before the Integrated Server goes.
+	if (server) {
+		server->Save();
 	}
 	context->GetPlatform()->Shutdown();
 	return 0;

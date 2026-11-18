@@ -15,6 +15,7 @@
 #include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/server.hpp"
 #include "netcode/server/server_flags.hpp"
+#include "saving/server/save_flags.hpp"
 
 namespace {
 
@@ -57,6 +58,11 @@ int main(int argc, char** argv) {
 		spdlog::error("{}", flags.error());
 		return 1;
 	}
+	const auto savePath = trillek::saving::ParseSaveFlag(arguments, trillek::saving::ExecutableDirectory(argv[0]));
+	if (!savePath) {
+		spdlog::error("{}", savePath.error());
+		return 1;
+	}
 	if (!conditioner->IsOff()) {
 		spdlog::info(
 			"Network Conditioner: {} ms lag, {} ms jitter, {}% loss",
@@ -68,7 +74,11 @@ int main(int argc, char** argv) {
 	std::signal(SIGINT, HandleSignal);
 	std::signal(SIGTERM, HandleSignal);
 
-	trillek::netcode::Server server(AssetDirectory(argv[0]), trillek::netcode::RestApi{.port = kRestPort});
+	trillek::netcode::Server server(AssetDirectory(argv[0]), trillek::netcode::RestApi{.port = kRestPort}, *savePath);
+	// A save that won't load stops the Server, which never writes the file in that case.
+	if (server.LoadError()) {
+		return 1;
+	}
 	server.World().get_mut<trillek::netcode::JoinConfig>().maxPlayers = flags->maxPlayers;
 	if (const auto opened = server.Open(flags->port, *conditioner); !opened) {
 		engine::ecs::WorldLog(server.World()).error("Can't open the Server: {}", opened.error());
@@ -88,6 +98,8 @@ int main(int argc, char** argv) {
 		std::this_thread::sleep_until(nextFrame);
 	}
 
+	// Between Frames, so never in the middle of a Tick.
+	server.Save();
 	engine::ecs::WorldLog(server.World()).info("Trillek server stopped");
 	return 0;
 }

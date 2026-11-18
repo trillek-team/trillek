@@ -18,15 +18,28 @@
 #include "netcode/encoding.hpp"
 #include "netcode/gns_transport.hpp"
 #include "netcode/server/usernames.hpp"
+#include "saving/server/save_file.hpp"
 
 namespace trillek::netcode {
 
-Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi) :
+namespace {
+
+// What the Local Player is called in game.
+constexpr std::string_view kLocalPlayerName = "Player";
+
+} // namespace
+
+Server::Server(
+	std::string assetDirectory,
+	const std::optional<RestApi> restApi,
+	std::optional<std::filesystem::path> savePath
+) :
 		context_(
 			std::make_unique<engine::EngineContext>(
 				std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
 			)
-		) {
+		),
+		savePath_(std::move(savePath)) {
 	flecs::world& world = *context_->GetWorld();
 	engine::ecs::SetWorldLogger(world, "server");
 	// Before any Module below, as the Client's main does for its world. Flecs' stats components keep one id for the
@@ -68,6 +81,17 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	world.set<ReplicationRef>({replication_.get()});
 	spawner_ = std::make_unique<avatar::AvatarSpawner>(world);
 	records_ = std::make_unique<PlayerRecords>(world);
+
+	// Before any transport exists, so nobody connects to a half-built world.
+	if (savePath_) {
+		if (const auto loaded = saving::LoadSave(world, *records_, *savePath_); !loaded) {
+			loadError_ = loaded.error();
+			engine::ecs::WorldLog(world).error("[Server] Can't load the save: {}", *loadError_);
+		}
+		else {
+			engine::ecs::WorldLog(world).info("[Server] Save {} loaded", savePath_->string());
+		}
+	}
 }
 
 Server::~Server() {
@@ -87,9 +111,54 @@ void Server::Step(const float dt) {
 	engine::fixed_step::RunFrame(*context_->GetWorld(), dt);
 	context_->GetDeferredTaskQueue().ProcessTasks();
 	SendReplication();
+	const std::uint64_t tick = World().get<engine::fixed_step::FixedStepState>().tick;
+	if (tick >= nextSaveTick_) {
+		nextSaveTick_ = tick + kAutosaveTicks;
+		Save();
+	}
 }
 
-void Server::AddTransport(std::unique_ptr<Transport> transport) { transports_.push_back(std::move(transport)); }
+void Server::AddTransport(std::unique_ptr<Transport> transport, const bool local) {
+	if (local) {
+		localTransports_.insert(transport.get());
+	}
+	transports_.push_back(std::move(transport));
+}
+
+void Server::WritePlayerRecords() {
+	for (const auto& [id, connection] : connections_) {
+		const flecs::entity avatar = connection.welcomed ? replication_->Find(connection.avatar) : flecs::entity();
+		if (!avatar) {
+			continue;
+		}
+		if (connection.HasRecord()) {
+			WriteRecord(connection, avatar);
+		}
+	}
+}
+
+void Server::WriteRecord(const Connection& connection, const flecs::entity avatar) {
+	if (connection.localPlayer) {
+		records_->WriteLocal(avatar);
+	}
+	else {
+		records_->Write(connection.username, avatar);
+	}
+}
+
+bool Server::RestoreRecord(const Connection& connection, const flecs::entity avatar) const {
+	return connection.localPlayer ? records_->RestoreLocal(avatar) : records_->Restore(connection.username, avatar);
+}
+
+void Server::Save() {
+	if (!savePath_ || loadError_) {
+		return;
+	}
+	WritePlayerRecords();
+	if (const auto saved = saving::WriteSave(World(), *records_, *savePath_); !saved) {
+		engine::ecs::WorldLog(World()).error("[Server] Can't save: {}", saved.error());
+	}
+}
 
 std::expected<void, std::string> Server::Open(const std::uint16_t port, const ConditionerSettings conditioner) {
 	flecs::world& world = World();
@@ -233,14 +302,18 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 		return;
 	}
 	connection.named = !admitted->empty();
-	connection.username = connection.named ? std::move(*admitted) : GuestName();
+	// The first guest on the Client's own link is its Local Player, if no other holds the slot.
+	connection.localPlayer = !connection.named && localTransports_.contains(connection.transport)
+		&& std::ranges::none_of(connections_, [](const auto& entry) { return entry.second.localPlayer; });
+	connection.username =
+		connection.named ? std::move(*admitted) : (connection.localPlayer ? std::string(kLocalPlayerName) : GuestName());
 
 	// A known username comes back where its record says, instead of at a Spawn Point. A guest never reads a record,
 	// so a stranger given a name inherits nothing from whoever last had it.
 	std::expected<flecs::entity, std::string> avatar = std::unexpected(std::string());
-	if (connection.named) {
+	if (connection.HasRecord()) {
 		avatar = spawner_->Instantiate();
-		if (avatar && !records_->Restore(connection.username, *avatar)) {
+		if (avatar && !RestoreRecord(connection, *avatar)) {
 			avatar->destruct();
 			avatar = std::unexpected(std::string());
 		}
@@ -296,8 +369,8 @@ void Server::Leave(const ConnectionId id) {
 	if (connection->second.welcomed) {
 		engine::ecs::WorldLog(World()).info("[Server] {} left", connection->second.username);
 		if (const flecs::entity avatar = replication_->Find(connection->second.avatar)) {
-			if (connection->second.named) {
-				records_->Write(connection->second.username, avatar);
+			if (connection->second.HasRecord()) {
+				WriteRecord(connection->second, avatar);
 			}
 			replication_->Forget(connection->second.avatar);
 			avatar.destruct();
