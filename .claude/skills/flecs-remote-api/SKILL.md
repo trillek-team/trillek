@@ -77,7 +77,9 @@ jump directly.
   entity vanishes first, so confirm with a `query`). Omit `entity` for a singleton, whose value lives on the component's own
   entity. A value a scene only reads in `Load` (e.g. a debug-overlay flag) takes effect after `switch-scene` to the
   already-active scene, which reloads it.
-- **Querying:** Use the REST API endpoints to query entities, components, and system state
+- **Reading values:** `get <component> [entity]` prints one component's value as one line of JSON (a singleton by
+  its full path; on an entity, the leaf name will do), and `query "<terms>" --values --compact` prints one line per
+  match: its name, then each term's value. Reach for these over `entity --values`, which dumps every component.
 
 ## Important Notes
 

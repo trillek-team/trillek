@@ -10,11 +10,19 @@ issues, labels or assignees; every one of those becomes a line in the file.
   a Sections table (one row per topic: link + what it covers), out of scope and notes. Each topic lives in
   `.scratch/<feature-slug>/spec/<topic>.md` with its user stories next to its implementation decisions; testing
   decisions get their own section.
-- A ticket's `Spec:` line links the index and names the sections it implements
-  (`Spec: [spec](../spec.md). Read: [Player](../spec/player.md), [Testing](../spec/testing.md).`), so an implementer
-  reads only those.
+- A ticket's `Spec:` line links the index and names the sections it implements, with the parts it needs in
+  parentheses (`Spec: [spec](../spec.md). Read: [Player](../spec/player.md) (Respawning), [Testing](../spec/testing.md).`),
+  so an implementer reads only those. The line after it says the ticket's Settled answers win over the spec, and that
+  a linked section is opened only where they leave a question.
+- A spec or ticket that relies on a Framework capability (a loader, a shape type, a file format) names where in the
+  Framework it was checked, so a claim like "a mesh collider from its `.obj`" is caught while slicing rather than
+  mid-implementation.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from
   `01`, never a single combined tickets file
+- A slice is one session's work: build it, review it, commit it, set its `Status:` to `done`, and stop. Slices are
+  numbered in dependency order, so the next one is always the lowest-numbered slice not `done`.
+- A `done` slice's Comments open with a **Code** bullet: each file it added or reshaped and what it holds. The next
+  slice's implementer reads the Comments of the slices it is blocked by first, as the map of the code to change.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role
   strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
@@ -41,7 +49,9 @@ goes to `.scratch/backlog/issues/`, with a row added to `.scratch/backlog/index.
 ## When a skill says "fetch the relevant ticket"
 
 Read the file at the referenced path. The user will normally pass the path or the issue number directly. Then read the
-spec sections its `Spec:` line names, opening the spec index only for context those sections lack.
+Comments of the tickets it is blocked by (their **Code** bullets map the code), and only the parts of the spec
+sections its `Spec:` line names where its Settled answers leave a question. Open the spec index only for context those
+sections lack.
 
 ## Tracking follow-ups and known limitations
 

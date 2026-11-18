@@ -40,6 +40,9 @@
  *
  * CLI usage:
  *   node flecs-api.js query  "engine.scripting.ScriptComponent" --entity-ids // Fully qualified component name
+ *   node flecs-api.js query  "game.A, game.B" --values --compact  // one line per match: name, then each value
+ *   node flecs-api.js get    Transform avatar_18     // one component's value as one line of JSON
+ *   node flecs-api.js get    trillek.aim.AimClientModule.Aim                // a singleton's value: give the full path
  *   node flecs-api.js entity FallingCube.CubeJumpScript
  *   node flecs-api.js add    "#768" engine.scene.SceneManagementModule.Active
  *   node flecs-api.js remove "#765" engine.scene.SceneManagementModule.Active
@@ -186,6 +189,17 @@ class FlecsClient {
 			return current && Object.entries(wanted).every(([k, v]) => JSON.stringify(current[1][k]) === JSON.stringify(v));
 		});
 		return {entity, component, applied};
+	}
+
+	// One component's value on an entity, or undefined when the entity lacks it. `entity` defaults to the component
+	// itself, where a singleton's value lives. `component` is its full dot-path or just its leaf name.
+	async getComponent(component, entity = component) {
+		const info = await this.entity(entity, {values: true});
+		if (!info || info.error) return {error: (info && info.error) || `no entity ${entity}`};
+		const components = info.components || {};
+		const leaf = String(component).split(".").pop();
+		const found = Object.entries(components).find(([k]) => k === component || k.split(".").pop() === leaf);
+		return found ? {value: found[1]} : {error: `${entity} has no ${component}`};
 	}
 
 	// Remove a component/tag from an entity.
@@ -538,7 +552,27 @@ async function main(argv) {
 				process.exitCode = 1;
 				break;
 			}
-			print(await flecs.query(arg1, opts));
+			const result = await flecs.query(arg1, opts);
+			if (!flags.has("compact") || !result || !Array.isArray(result.results)) {
+				print(result);
+				break;
+			}
+			// One line per match: its name, then each term's value (with --values) as one-line JSON.
+			for (const r of result.results) {
+				const values = (r.fields && r.fields.values) || [];
+				console.log([r.name ?? `#${r.id}`, ...values.map((v) => JSON.stringify(v))].join("\t"));
+			}
+			break;
+		}
+		case "get": {
+			// arg1 = component (full dot-path or leaf), optional arg2 = entity (defaults to the singleton).
+			const got = await flecs.getComponent(arg1, arg2 || arg1);
+			if (got.error) {
+				console.error(`[flecs-api] ${got.error}`);
+				process.exitCode = 1;
+				break;
+			}
+			console.log(JSON.stringify(got.value));
 			break;
 		}
 		case "entity":
@@ -622,10 +656,13 @@ async function main(argv) {
 			break;
 		default:
 			console.log(
-				"Usage: node flecs-api.js <query|entity|add|set|remove|toggle|switch-scene|scenes|list-scenes|\n" +
+				"Usage: node flecs-api.js <query|get|entity|add|set|remove|toggle|switch-scene|scenes|list-scenes|\n" +
 				"                          click|list-buttons|pause|resume|toggle-pause|paused|\n" +
 				"                          override-input|press-keys|restore-input|find|wait> [args] [--host URL]\n" +
-				"       [--entity-ids] [--values] [--full-paths]\n" +
+				"       [--entity-ids] [--values] [--full-paths] [--compact]\n" +
+				"       get <component> [entity] prints one component's value as one line of JSON (the singleton\n" +
+				"       when no entity is given, which takes the full path); with an entity, a leaf name will do.\n" +
+				"       query --compact prints one line per match: its name, then each term's value with --values.\n" +
 				"       switch-scene accepts a scene identity name (e.g. Cube, Title, Tilemap) or a raw #id.\n" +
 				"       click accepts a Button name (e.g. PlayButton) or a raw #id (see list-buttons).\n" +
 				"       set <component> <json> [entity] sets a value (the singleton when no entity is given).\n" +

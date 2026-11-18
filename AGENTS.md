@@ -37,29 +37,14 @@ which links `trillek_game`. The Dedicated Server links only `trillek_game`. Each
 
 ## Build and test
 
-The Framework comes in through CMake `FetchContent`, pinned to a Framework release tag (`GIT_TAG` in `CMakeLists.txt`), and overridable with
-`FETCHCONTENT_SOURCE_DIR_GAME_FRAMEWORK` for working on both repos at once. Dependencies come from vcpkg, with `VCPKG_ROOT`
-pointing at a bootstrapped checkout. `vcpkg.json` lists the Framework's dependencies too, because vcpkg doesn't read a
-`FetchContent` subproject's manifest.
-
 ```bash
 cmake --preset desktop-test                    # configure with tests
 cmake --build --preset desktop-test-release    # build
 ctest --preset desktop-test-release            # run tests
 ```
 
-The team's vcomputer library (`trillek-team/trillek-vcomputer-module`) comes in the same way, pinned to commit `1c2ea94`
-(the one TEC uses) until upstream tags a release that includes it. Only its static core builds; its tools, tests and
-shared library are switched off, and only `trillek_game` links it. Override it with
-`FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER` to work on it alongside Trillek.
-
-GameNetworkingSockets comes from vcpkg and links privately into `trillek_game`, so only `src/netcode/gns_transport.cpp`
-can include its headers (ADR 0007). On a cold vcpkg cache it adds several minutes to the first configure, building
-OpenSSL, protobuf and Abseil.
-
-To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
-at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
-`build/<preset>/_deps/game_framework-*` and configure again.
+Bumping the Framework, a cold-cache or stale-checkout configure, vcpkg, the vcomputer pin and local source overrides:
+`docs/guides/building.md`.
 
 In GitHub workflows, `$/.github/actions/<name>` is the canonical way to reference an action in this repo from the repo
 root. Keep that form; don't rewrite it to `./.github/actions/...`.

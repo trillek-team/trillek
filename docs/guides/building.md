@@ -1,0 +1,28 @@
+# Building
+
+How Trillek's dependencies come in, and how to move them. `AGENTS.md` has the three everyday commands and points here.
+
+## The Framework
+
+The Framework comes in through CMake `FetchContent`, pinned to a Framework release tag (`GIT_TAG` in
+`CMakeLists.txt`). Set `FETCHCONTENT_SOURCE_DIR_GAME_FRAMEWORK` to a local checkout to work on both repos at once.
+
+To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
+at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
+`build/<preset>/_deps/game_framework-*` and configure again.
+
+## vcpkg
+
+Dependencies come from vcpkg, with `VCPKG_ROOT` pointing at a bootstrapped checkout. `vcpkg.json` lists the
+Framework's dependencies too, because vcpkg doesn't read a `FetchContent` subproject's manifest.
+
+GameNetworkingSockets comes from vcpkg and links privately into `trillek_game`, so only `src/netcode/gns_transport.cpp`
+can include its headers (ADR 0007). On a cold vcpkg cache it adds several minutes to the first configure, building
+OpenSSL, protobuf and Abseil.
+
+## The vcomputer library
+
+The team's vcomputer library (`trillek-team/trillek-vcomputer-module`) comes in through `FetchContent` too, pinned to
+commit `1c2ea94` (the one TEC uses) until upstream tags a release that includes it. Only its static core builds; its
+tools, tests and shared library are switched off, and only `trillek_game` links it. Set
+`FETCHCONTENT_SOURCE_DIR_TRILLEK_VCOMPUTER` to a local checkout to work on it alongside Trillek.
