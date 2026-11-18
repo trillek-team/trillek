@@ -12,6 +12,7 @@
 #include <flecs.h>
 #include <gtest/gtest.h>
 
+#include "building/structure.hpp"
 #include "computers/focus.hpp"
 #include "computers/screen.hpp"
 #include "engine/engine.hpp"
@@ -49,6 +50,17 @@ const std::map<std::string, std::function<void(flecs::entity)>>& Samples() {
 		 }},
 		{"trillek.movement.MovementModule.ViewAngles",
 		 [](const flecs::entity entity) { entity.set<ViewAngles>({.yaw = -1.5708F, .pitch = 0.3F}); }},
+		{"trillek.building.BuildingModule.StructurePose",
+		 [](const flecs::entity entity) {
+			 entity.set<building::StructurePose>({.origin = {-6.5F, 0.75F, -3.25F}, .yaw = 0.2617994F});
+		 }},
+		{"trillek.building.BuildingModule.PartList",
+		 [](const flecs::entity entity) {
+			 entity.set<building::PartList>({.parts = {
+				 {.type = "root", .anchor = {0, 0, 0}},
+				 {.type = "cube", .anchor = {-1, 2, 3}},
+			 }});
+		 }},
 		{"trillek.computers.ComputerModule.ServerFocus",
 		 [](const flecs::entity entity) {
 			 entity.set<computers::ServerFocus>({.keyboard = {17}, .command = 123456789012ULL});
@@ -126,7 +138,7 @@ TEST(Encoding, every_replicated_component_round_trips) {
 	}
 }
 
-TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_and_focus_and_the_screens) {
+TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_and_focus_the_structures_and_the_screens) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::vector<std::string> names;
@@ -140,6 +152,8 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_
 			"engine.spatial.SpatialModule.Transform",
 			"trillek.movement.MovementModule.AvatarVelocity",
 			"trillek.movement.MovementModule.ViewAngles",
+			"trillek.building.BuildingModule.PartList",
+			"trillek.building.BuildingModule.StructurePose",
 			"trillek.computers.ComputerModule.ScreenOutput",
 			"trillek.computers.ComputerModule.ServerFocus",
 		})
@@ -152,6 +166,7 @@ const std::map<std::string, std::string>& CommandSamples() {
 	static const std::map<std::string, std::string> samples{
 		{"input", R"({"axes":{"x":-1, "y":0.5}, "yaw":-1.5708, "pitch":0.3})"},
 		{"enter_focus", R"({"keyboard":{"value":17}})"},
+		{"place_root", R"({"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994})"},
 		{"type",
 		 R"({"keystrokes":[{"scancode":65, "keycode":97, "modifiers":0}, {"scancode":257, "keycode":13, "modifiers":1}]})"},
 	};
@@ -187,7 +202,7 @@ TEST(Encoding, every_command_round_trips) {
 	}
 }
 
-TEST(Encoding, the_command_registry_is_input_pause_resume_and_focus) {
+TEST(Encoding, the_command_registry_is_input_pause_resume_focus_and_placing) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::map<std::string, CommandKind> kinds;
@@ -202,6 +217,7 @@ TEST(Encoding, the_command_registry_is_input_pause_resume_and_focus) {
 			{"input", CommandKind::Input},
 			{"leave_focus", CommandKind::Action},
 			{"pause", CommandKind::Action},
+			{"place_root", CommandKind::Action},
 			{"resume", CommandKind::Action},
 			{"type", CommandKind::Action},
 		})

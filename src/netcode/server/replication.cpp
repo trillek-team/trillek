@@ -73,7 +73,16 @@ NetworkId Replication::Spawn(const flecs::entity entity, const std::string_view 
 	entity.set_name(std::format("{}_{}", prefab, id.value).c_str());
 	entities[id] = entity;
 	spawned[id] = std::string(prefab);
+	newSpawns.push_back(id);
 	return id;
+}
+
+std::vector<netcode::Spawn> Replication::TakeNewSpawns() {
+	std::vector<netcode::Spawn> spawns;
+	for (const NetworkId id : std::exchange(newSpawns, {})) {
+		spawns.push_back(SpawnMessage(id));
+	}
+	return spawns;
 }
 
 NetworkId Replication::Bind(const flecs::entity entity) {
@@ -99,6 +108,7 @@ std::vector<Binding> Replication::AnyTimeBindings() const {
 void Replication::Forget(const NetworkId id) {
 	entities.erase(id);
 	spawned.erase(id);
+	std::erase(newSpawns, id);
 	anyTimeBindings.erase(id);
 	std::erase_if(newBindings, [&](const Binding& binding) { return binding.id == id; });
 }

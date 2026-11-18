@@ -47,7 +47,9 @@ struct RestApi {
 // ReplicationConfig::sendIntervalTicks Ticks: a Delta Update against the state it last acknowledged, or a Full Sync
 // until it has acknowledged one, or once what it acknowledged has left its ring. Stream Replication goes on the
 // reliable lane: a Full Sync right after the spawns, then on each send whatever Stream components changed, split under
-// ReplicationConfig::streamMessageCap and the transport's largest reliable message. Bindings made after the level
+// ReplicationConfig::streamMessageCap and the transport's largest reliable message. Each entity spawned since the last
+// send (a joining Player's Avatar, a placed Structure) reaches the Clients already playing ahead of that send's Stream
+// changes. Bindings made after the level
 // loaded (Replication::Bind) go with the Stream send, after the state that builds their entities and before the
 // entities' own; a joining Client is sent every live one with its Full Sync.
 //

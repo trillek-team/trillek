@@ -9,6 +9,7 @@
 
 #include "avatar/avatar_module.hpp"
 #include "avatar/client/avatar_body.hpp"
+#include "building/building_module.hpp"
 #include "client_module.hpp"
 #include "computers/computer_module.hpp"
 #include "engine/app/app.hpp"
@@ -81,9 +82,14 @@ int main(int argc, char** argv) {
 	context->GetWorld()->import<trillek::movement::MovementModule>();
 	context->GetWorld()->import<trillek::avatar::AvatarModule>();
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
+	context->GetWorld()->import<trillek::building::BuildingModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
 	if (const auto prefab = trillek::avatar::DefineClientAvatarPrefab(*context->GetWorld()); !prefab) {
 		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefab.error());
+		return 1;
+	}
+	if (const auto prefabs = trillek::building::DefineBuildingPrefabs(*context->GetWorld()); !prefabs) {
+		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefabs.error());
 		return 1;
 	}
 	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());

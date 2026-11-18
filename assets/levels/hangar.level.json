@@ -236,6 +236,23 @@
 					"outline": 2.0
 				}
 			}
+		},
+		{
+			"name": "build_hint",
+			"components": {
+				"build_hint": {},
+				"ui_rect": {
+					"w": 900.0,
+					"h": 32.0
+				},
+				"ui_element": {
+					"visible": false
+				},
+				"label": {
+					"font_size": 22.0,
+					"outline": 2.0
+				}
+			}
 		}
 	]
 }

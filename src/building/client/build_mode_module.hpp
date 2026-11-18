@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+
+#include <flecs.h>
+
+#include "building/placing.hpp"
+
+namespace trillek::building {
+
+// Client-local singleton: the own Player's Build mode and what they have chosen in it, which is the Client's alone.
+// `selected` indexes kPartTypes. The Height Offset and the Root Part's extra turn (`yawSteps` 15° steps) are kept
+// between placements.
+struct BuildMode {
+	bool active{false};
+	std::uint32_t selected{0};
+	float heightOffset{0.0F};
+	int yawSteps{0};
+};
+
+// Tag for the UI Label that shows Build mode's selection and controls, hidden outside it. The entity also needs a
+// UIRect (its size; UpdateBuildHint places it) and a UIElement. Level data's "build_hint" ({}).
+struct BuildHint {};
+
+// How far = and - move the Height Offset, in meters.
+inline constexpr float kHeightOffsetStep = 0.25F;
+
+// The steps a Root Part's yaw snaps to and R spins it by: 15°, 24 to a full turn.
+inline constexpr int kRootYawStepsPerTurn = 24;
+inline constexpr float kRootYawStep = 6.2831853F / kRootYawStepsPerTurn;
+
+// The steepest ground a Root Part stands on: the Aim's normal within about 30° of up.
+inline constexpr float kSteepestRootGround = 0.866F;
+
+// Client Module for Build mode. Its UpdateBuildMode system (a FrameSample system in PostLoad) reads the own Player's
+// building keys, ignored while the Avatar is in Focus or a UI element has keyboard focus:
+// - B enters and leaves Build mode. In it:
+// - 1 to 7 pick the Part type in kPartTypes' order; a key past the types shipped does nothing.
+// - = and - step the Height Offset by kHeightOffsetStep, never below 0; R spins the Root Part one kRootYawStep.
+// - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it
+//   for the own Avatar, as a PlaceRoot Command. Nothing is predicted: the Structure shows when it arrives.
+// Its UpdateBuildHint system sets each BuildHint label's text and keeps it at the bottom center of the window.
+class BuildModeModule {
+public:
+	explicit BuildModeModule(flecs::world& world);
+};
+
+// The Root Part placement the Aim and `mode` give for the own Avatar looking along `viewYaw`: upright on the aimed
+// point raised by the Height Offset, turned to the view yaw snapped to kRootYawStep plus `mode`'s steps. None unless
+// the Aim is on the level (not a Part or an Avatar) on ground no steeper than kSteepestRootGround.
+[[nodiscard]] std::optional<PlaceRoot> AimedRootPlacement(const flecs::world& world, const BuildMode& mode, float viewYaw);
+
+// Sends `command` for the own Avatar `avatar` if CheckPlaceRoot accepts it, and says whether it did.
+bool SendPlaceRoot(flecs::entity avatar, const PlaceRoot& command);
+
+} // namespace trillek::building

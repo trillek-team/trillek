@@ -5,6 +5,8 @@
 
 #include "avatar/avatar_module.hpp"
 #include "avatar/client/avatar_body.hpp"
+#include "building/building_module.hpp"
+#include "building/client/build_mode_module.hpp"
 #include "computers/computer_module.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "movement/client/avatar_input_module.hpp"
@@ -89,10 +91,14 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<movement::MovementModule>();
 	world.import<avatar::AvatarModule>();
 	world.import<computers::ComputerModule>();
+	world.import<building::BuildingModule>();
 	world.import<movement::AvatarInputModule>();
 	world.import<NetcodeClientModule>();
 	world.import<avatar::AvatarBodyModule>();
+	world.import<building::BuildModeModule>();
 	EXPECT_TRUE(avatar::DefineClientAvatarPrefab(world).has_value());
+	const auto prefabs = building::DefineBuildingPrefabs(world);
+	EXPECT_TRUE(prefabs.has_value()) << prefabs.error();
 
 	world.component<hangar::HangarSceneTag>();
 	engine::scene::RegisterScene<hangar::HangarSceneTag>(world, std::make_shared<hangar::HangarScene>());

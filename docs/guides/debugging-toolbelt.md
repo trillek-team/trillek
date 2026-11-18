@@ -54,6 +54,12 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   the Client's own commands set it, so aim the view on the Client's world. The own Avatar's
   `trillek.movement.PredictionModule.PredictionStats` counts Mispredictions, and its `VisualOffset` shows the
   Reconciliation still easing in.
+- **Structures** are spawned like Avatars: both worlds name one `structure_<id>` at the world's root, with a child per
+  Part named by its anchor Cell (`structure_22.p_0_0_0`). Query `trillek.building.BuildingModule.StructurePose,
+  trillek.building.BuildingModule.PartList` on each port to compare them; a Client builds the Part children from the
+  Part list, so their presence on 27760 shows it applied it. The own Player's Build mode is the Client's
+  `trillek.building.BuildModeModule.BuildMode` singleton. To place by input, `press-keys "B"`, aim the view at the
+  floor (`ViewAngles` pitch about -0.6), then `override-input` a left click and `restore-input` straight after.
 - **Remote Avatars** (every Avatar on a Client but its own) have no `CharacterBody` or `MoveIntent`: Replication
   alone places them. They show a Snapshot delay (100 ms) behind the Server, so a read on the Client trails one on the
   Server while the Avatar moves and matches once it stops. Their `trillek.netcode.InterpolationModule.InterpolationBuffer`
@@ -108,4 +114,4 @@ Framework's for now and all of Flecs', say `[default]`.
 
 A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Failed to load asset` for
 each model, texture and sound (a headless Platform loads none), `Unknown component` for the level key only a Client
-Module registers (`focus_hint`, `crosshair`), and bob's unbound `AnimationPlayer`.
+Module registers (`focus_hint`, `crosshair`, `build_hint`), and bob's unbound `AnimationPlayer`.

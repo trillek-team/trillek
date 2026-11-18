@@ -41,6 +41,7 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 		.member("streamMessageCap", &ReplicationConfig::streamMessageCap);
 	world.set<ReplicationConfig>({});
 	world.component<PlayerCommands>();
+	world.component<ReplicationRef>();
 
 	// The world pauses from the next Frame: a Frame's Ticks have already been counted out when this runs.
 	// Pause and Resume only reach a Server nobody else plays on.

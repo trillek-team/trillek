@@ -5,6 +5,8 @@
 #include <utility>
 
 #include "avatar/avatar_module.hpp"
+#include "building/building_module.hpp"
+#include "building/server/building_server_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "computers/server/focus_server_module.hpp"
@@ -43,10 +45,15 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	world.import<computers::ComputerModule>();
 	world.import<computers::ComputerServerModule>();
 	world.import<computers::FocusServerModule>();
+	world.import<building::BuildingModule>();
+	world.import<building::BuildingServerModule>();
 	world.import<NetcodeServerModule>();
 	world.import<movement::MovementServerModule>();
 	if (const auto prefab = avatar::DefineAvatarPrefab(world); !prefab) {
 		engine::ecs::WorldLog(world).error("[Server] {}", prefab.error());
+	}
+	if (const auto prefabs = building::DefineBuildingPrefabs(world); !prefabs) {
+		engine::ecs::WorldLog(world).error("[Server] {}", prefabs.error());
 	}
 
 	// Activated outside any module constructor, so the scene root sits at the world's root as it does on the Client.
@@ -58,6 +65,7 @@ Server::Server(std::string assetDirectory, const std::optional<RestApi> restApi)
 	// After every Module that marks a Replicated Component, and with the level as it loaded.
 	replication_ = std::make_unique<Replication>(world);
 	replication_->BindLevel();
+	world.set<ReplicationRef>({replication_.get()});
 	spawner_ = std::make_unique<avatar::AvatarSpawner>(world);
 	records_ = std::make_unique<PlayerRecords>(world);
 }
@@ -267,13 +275,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 		send(message);
 	}
 	SendStream(id, connection, replication_->AnyTimeBindings());
-	// The Clients already playing learn of the new Avatar.
-	const auto spawn = EncodeMessage(replication_->SpawnMessage(connection.avatar));
-	for (const auto& [otherId, other] : connections_) {
-		if (otherId != id && other.welcomed) {
-			other.transport->Send(otherId, Lane::Reliable, spawn);
-		}
-	}
+	// The Clients already playing learn of the new Avatar with the next send, as of any spawn (TakeNewSpawns).
 }
 
 void Server::Refuse(const ConnectionId id, Connection& connection, const std::string& reason) {
@@ -328,8 +330,16 @@ void Server::SendReplication() {
 	// Encoded once, and each Client's Delta Update compares against it.
 	const auto current = std::make_shared<const EntityStates>(replication_->Capture());
 	const auto bindings = replication_->TakeNewBindings();
+	std::vector<std::vector<std::byte>> spawns;
+	for (const auto& spawn : replication_->TakeNewSpawns()) {
+		spawns.push_back(EncodeMessage(spawn));
+	}
 	for (auto& [id, connection] : connections_) {
 		if (connection.welcomed) {
+			// Ahead of the Stream state that needs the spawned entities to land on.
+			for (const auto& spawn : spawns) {
+				connection.transport->Send(id, Lane::Reliable, spawn);
+			}
 			SendStream(id, connection, bindings);
 			SendSnapshot(id, connection, tick, current);
 		}

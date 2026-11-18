@@ -46,7 +46,13 @@ public:
 	void BindLevel();
 
 	// Gives `entity` a Network Id as a spawned instance of the prefab named `prefab`, and names it `<prefab>_<id>`.
+	// Callable at any time: the Spawn goes to every Client already playing with the next send (TakeNewSpawns), and to
+	// each that joins later in its Introduction.
 	NetworkId Spawn(flecs::entity entity, std::string_view prefab);
+
+	// The Spawn messages for the entities spawned since the last call, for every Client on the reliable lane ahead of
+	// the next Stream send. A Client that already holds one, having just joined, ignores it.
+	[[nodiscard]] std::vector<netcode::Spawn> TakeNewSpawns();
 
 	// Gives `entity` a Network Id, bound by its path from the world's root, for an entity the Client builds at the same
 	// path from state it is sent, such as a Device inside a placed Part. Callable at any time. The binding goes to
@@ -122,8 +128,15 @@ private:
 	std::vector<Binding> newBindings;
 	EntityStates levelBaseline;
 	std::map<NetworkId, flecs::entity> entities;
-	// Spawned entities' prefab names.
+	// Spawned entities' prefab names, and the spawns no Client has been sent yet.
 	std::map<NetworkId, std::string> spawned;
+	std::vector<NetworkId> newSpawns;
+};
+
+// Server-local singleton: the Server's Replication, for a Server Module that spawns or binds entities as it handles a
+// Command, such as a placed Structure. Set by the Server once Replication is built; it outlives the world's Ticks.
+struct ReplicationRef {
+	Replication* replication{nullptr};
 };
 
 } // namespace trillek::netcode
