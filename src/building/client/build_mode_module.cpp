@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -50,6 +51,21 @@ bool IsLevelEntity(flecs::entity entity) {
 		}
 	}
 	return false;
+}
+
+// Where a Part child's mesh is, for a tint: the Part child itself when it has one, otherwise its children that do (a
+// Screen or Keyboard Part's mesh is on its Device child).
+std::vector<flecs::entity> MeshesOf(const flecs::entity part) {
+	if (part.has<engine::render::MeshPrimitive>()) {
+		return {part};
+	}
+	std::vector<flecs::entity> meshes;
+	part.children([&](const flecs::entity child) {
+		if (child.has<engine::render::MeshPrimitive>()) {
+			meshes.push_back(child);
+		}
+	});
+	return meshes;
 }
 
 bool RootSelected(const BuildMode& mode) { return kPartTypes[mode.selected] == kRootPartType; }
@@ -128,11 +144,10 @@ void HighlightRemovable(const flecs::entity avatar) {
 		return;
 	}
 	if (const auto command = AimedPartRemoval(world)) {
-		aim::Highlight(
-			world,
-			aim::AimedEntity(world),
-			CheckRemovePart(avatar, *command).has_value() ? kRemovableTint : kRefusedTint
-		);
+		const auto tint = CheckRemovePart(avatar, *command).has_value() ? kRemovableTint : kRefusedTint;
+		for (const flecs::entity mesh : MeshesOf(aim::AimedEntity(world))) {
+			aim::Highlight(world, mesh, tint);
+		}
 	}
 }
 

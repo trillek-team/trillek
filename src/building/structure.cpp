@@ -194,6 +194,17 @@ std::optional<PartEntry> EntryOf(const flecs::entity part) {
 	return FindEntryWhere(part.parent(), [&](const PartEntry& entry) { return PartName(entry.anchor) == name; });
 }
 
+std::optional<aim::Box> PartBoxOf(const flecs::entity part) {
+	const auto entry = EntryOf(part);
+	const flecs::entity structure = entry ? part.parent() : flecs::entity{};
+	const auto* pose = structure ? structure.try_get<StructurePose>() : nullptr;
+	const flecs::entity prefab = entry ? FindPartPrefab(WorldOf(part.world()), entry->type) : flecs::entity{};
+	if (pose == nullptr || !prefab) {
+		return std::nullopt;
+	}
+	return PartBox(*pose, entry->anchor, OrientedFootprint(prefab.get<PartType>().footprint, entry->orientation));
+}
+
 void RegisterStructures(flecs::world& world) {
 	world.component<Structure>();
 	world.component<StructurePose>().member("origin", &StructurePose::origin).member("yaw", &StructurePose::yaw);

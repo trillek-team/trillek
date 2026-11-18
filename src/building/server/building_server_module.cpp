@@ -5,6 +5,9 @@
 #include "building/part.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
+#include "computers/computer_module.hpp"
+#include "computers/keyboard.hpp"
+#include "computers/screen.hpp"
 #include "engine/engine.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/server/netcode_server_module.hpp"
@@ -34,6 +37,25 @@ void GrowStructure(const flecs::world& world, const PlacePart& command, PartEntr
 	structure.set<PartList>(std::move(list));
 }
 
+// Binds `device` by its path, if it is inside a Part child.
+void BindPartDevice(const flecs::entity device) {
+	const flecs::world world = device.world();
+	auto* replication = world.get<netcode::ReplicationRef>().replication;
+	if (replication != nullptr && EntryOf(device.parent())) {
+		replication->Bind(device);
+	}
+}
+
+// Forgets the Network Id of every Device bound inside the Part child `part`, before it is destroyed, so no id is reused.
+void ForgetDevicesIn(const flecs::world& world, const flecs::entity part) {
+	auto* replication = world.get<netcode::ReplicationRef>().replication;
+	part.children([&](const flecs::entity device) {
+		if (const auto* id = device.try_get<netcode::NetworkId>()) {
+			replication->Forget(*id);
+		}
+	});
+}
+
 // Takes the Part at `command.anchor` out of the Structure; the last Part ends the Structure, which is forgotten first so
 // its Network Id is never reused.
 void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
@@ -45,6 +67,7 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 		structure.destruct();
 		return;
 	}
+	ForgetDevicesIn(world, FindPart(structure, command.anchor));
 	std::erase_if(list.parts, [&](const PartEntry& entry) { return entry.anchor == command.anchor; });
 	structure.set<PartList>(std::move(list));
 }
@@ -53,6 +76,7 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
 	world.import<BuildingModule>();
+	world.import<computers::ComputerModule>();
 	world.import<netcode::NetcodeServerModule>();
 	world.module<BuildingServerModule>();
 
@@ -103,6 +127,21 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 		}
 		ShrinkStructure(stage, command);
 	});
+
+	// A Part's Device children exist only after the Part list change that makes them is applied, so they are bound here
+	// rather than in the PlacePart handler. A Screen binds for its ScreenOutput and a Keyboard for ServerFocus; a level
+	// Vidstand's have their ids from BindLevel, which `without` skips, and a Computer entity gets none. A binding sent a
+	// Tick after the Part list still arrives after it, which is all a Client needs to find the Device by path.
+	world.system<const computers::Screen>("BindPartDevices")
+		.kind(flecs::PostUpdate)
+		.without<netcode::NetworkId>()
+		.each([](const flecs::entity device, const computers::Screen&) { BindPartDevice(device); })
+		.add<engine::ecs::FixedStep>();
+	world.system<const computers::Keyboard>("BindPartKeyboards")
+		.kind(flecs::PostUpdate)
+		.without<netcode::NetworkId>()
+		.each([](const flecs::entity device, const computers::Keyboard&) { BindPartDevice(device); })
+		.add<engine::ecs::FixedStep>();
 
 	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
 	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {

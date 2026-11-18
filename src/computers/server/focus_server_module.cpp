@@ -1,6 +1,7 @@
 #include "computers/server/focus_server_module.hpp"
 
 #include "aim/aim.hpp"
+#include "building/structure.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -28,12 +29,13 @@ flecs::entity FindKeyboard(const flecs::world& world, const KeyboardQuery& keybo
 }
 
 // Whether `keyboard` is within `avatar`'s Interaction Range: from its eye to the nearest point of the box around the
-// Keyboard (aim::CollisionBox). An Avatar is a root entity, so its Transform is where it stands; the Server runs no
-// Frame pipeline to propagate WorldTransform, which a static body has from its Transform.
+// Keyboard. That box is its Part's whole Cells (building::PartBoxOf) when it is inside a Part, and aim::CollisionBox
+// otherwise. An Avatar is a root entity, so its Transform is where it stands; the Server runs no Frame pipeline to
+// propagate WorldTransform, which a static body has from its Transform and a Part child may lack.
 bool WithinRangeOf(const flecs::entity avatar, const flecs::entity keyboard) {
 	const auto* range = avatar.try_get<aim::InteractionRange>();
 	const auto* position = avatar.try_get<Transform>();
-	const auto box = aim::CollisionBox(keyboard);
+	const auto box = building::PartBoxOf(keyboard.parent()).or_else([&] { return aim::CollisionBox(keyboard); });
 	if (range == nullptr || position == nullptr || !box) {
 		return false;
 	}

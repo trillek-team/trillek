@@ -38,7 +38,9 @@ struct PartType {
 inline constexpr std::string_view kPartsScope = "parts";
 
 // The Part types this build ships, in Build mode's key order: key 1 picks the first.
-inline constexpr std::array<std::string_view, 3> kPartTypes{"root", "cube", "wedge"};
+inline constexpr std::array<std::string_view, 6> kPartTypes{
+	"root", "cube", "wedge", "computer", "screen", "keyboard"
+};
 
 // The Part type a Structure grows out of.
 inline constexpr std::string_view kRootPartType = "root";

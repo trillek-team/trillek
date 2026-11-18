@@ -81,6 +81,11 @@ void BuildStructure(flecs::entity structure);
 // The Part list entry of the Part child `part`, from its Structure's Part list, or none when `part` is no Part child.
 [[nodiscard]] std::optional<PartEntry> EntryOf(flecs::entity part);
 
+// The world-space box of the Part child `part`, its whole Cells (PartBox) from its Structure's pose and its Part list
+// entry, or none when `part` is no Part child. Reads no WorldTransform, which the Server doesn't reliably have for a
+// child of a Structure.
+[[nodiscard]] std::optional<aim::Box> PartBoxOf(flecs::entity part);
+
 // Where the center of a Part anchored at `anchor` sits in its Structure's grid: the center of its footprint, `footprint`
 // already turned by the Part's orientation.
 [[nodiscard]] glm::vec3 PartCenter(const Cell& anchor, const Cell& orientedFootprint);
