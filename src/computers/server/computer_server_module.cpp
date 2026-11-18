@@ -10,12 +10,19 @@
 #include <tr3200/tr3200.hpp>
 #include <vcomputer.hpp>
 
+#include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
 #include "engine/engine.hpp"
 
 namespace trillek::computers {
+
+// Where the library maps each slot's enumeration block: base | slot << 8 (enum_and_ctrl_blk.cpp).
+constexpr std::uint32_t kDeviceBlocksBase = 0x110000;
+
+// The library's slots are the Wire plugging's slots (building/wiring.hpp).
+static_assert(building::kComputerSlots == computer::MAX_N_DEVICES);
 
 ComputerRuntime::ComputerRuntime() = default;
 ComputerRuntime::ComputerRuntime(ComputerRuntime&&) noexcept = default;
@@ -164,6 +171,29 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 			Boot(it.world(), devices, it.entity(i), computer);
 		})
 		.add<engine::ecs::FixedStep>();
+
+	// A Device that leaves its Computer (unwired, removed, or its Computer removed) comes out of the running Computer's
+	// slot, if the slot is still its own, without a reboot. Flecs removes the pair when either end is destroyed, and
+	// during a Computer's own destruction its runtime may already be gone, so every lookup is guarded.
+	world.observer("UnplugDevice")
+		.with<WiredTo>(flecs::Wildcard)
+		.event(flecs::OnRemove)
+		.each([](flecs::iter& it, const size_t i) {
+			const flecs::entity device = it.entity(i);
+			const flecs::entity computer = it.pair(0).second();
+			const auto* slot = device.try_get<DeviceSlot>();
+			const auto* deviceRuntime = device.try_get<DeviceRuntime>();
+			const auto* runtime = computer.is_alive() ? computer.try_get<ComputerRuntime>() : nullptr;
+			if (slot != nullptr && deviceRuntime != nullptr && runtime != nullptr && runtime->libraryComputer
+				&& slot->slot < computer::MAX_N_DEVICES
+				&& runtime->libraryComputer->GetDevice(slot->slot) == deviceRuntime->device) {
+				// The library's RmDevice frees the slot's enumeration block but leaves its address listener registered
+				// (its own TODO), so the program's next read of the slot would hit freed memory. Take the listener out
+				// first; its id is the block's start address.
+				runtime->libraryComputer->RmAddrListener(kDeviceBlocksBase | (slot->slot << 8));
+				runtime->libraryComputer->RmDevice(slot->slot);
+			}
+		});
 
 	// Each Tick steps every Computer by one Tick's cycles, then runs every Device type's per-tick system, so a Device
 	// sees each Tick (a Screen raises VSync once per Tick whatever the Frame rate).

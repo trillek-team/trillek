@@ -11,6 +11,7 @@
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
 #include "building/building_module.hpp"
+#include "building/client/wire_mode_module.hpp"
 #include "building/orientation.hpp"
 #include "building/part.hpp"
 #include "building/structure.hpp"
@@ -51,21 +52,6 @@ bool IsLevelEntity(flecs::entity entity) {
 		}
 	}
 	return false;
-}
-
-// Where a Part child's mesh is, for a tint: the Part child itself when it has one, otherwise its children that do (a
-// Screen or Keyboard Part's mesh is on its Device child).
-std::vector<flecs::entity> MeshesOf(const flecs::entity part) {
-	if (part.has<engine::render::MeshPrimitive>()) {
-		return {part};
-	}
-	std::vector<flecs::entity> meshes;
-	part.children([&](const flecs::entity child) {
-		if (child.has<engine::render::MeshPrimitive>()) {
-			meshes.push_back(child);
-		}
-	});
-	return meshes;
 }
 
 bool RootSelected(const BuildMode& mode) { return kPartTypes[mode.selected] == kRootPartType; }
@@ -145,7 +131,7 @@ void HighlightRemovable(const flecs::entity avatar) {
 	}
 	if (const auto command = AimedPartRemoval(world)) {
 		const auto tint = CheckRemovePart(avatar, *command).has_value() ? kRemovableTint : kRefusedTint;
-		for (const flecs::entity mesh : MeshesOf(aim::AimedEntity(world))) {
+		for (const flecs::entity mesh : PartMeshes(aim::AimedEntity(world))) {
 			aim::Highlight(world, mesh, tint);
 		}
 	}
@@ -166,6 +152,19 @@ std::string HintText(const BuildMode& mode) {
 }
 
 } // namespace
+
+std::vector<flecs::entity> PartMeshes(const flecs::entity part) {
+	if (part.has<engine::render::MeshPrimitive>()) {
+		return {part};
+	}
+	std::vector<flecs::entity> meshes;
+	part.children([&](const flecs::entity child) {
+		if (child.has<engine::render::MeshPrimitive>()) {
+			meshes.push_back(child);
+		}
+	});
+	return meshes;
+}
 
 std::optional<PlaceRoot> AimedRootPlacement(const flecs::world& world, const BuildMode& mode, const float viewYaw) {
 	const auto& aim = world.get<aim::Aim>();
@@ -265,6 +264,9 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.member("attach", &BuildMode::attach)
 		.member("spin", &BuildMode::spin);
 	world.set<BuildMode>({});
+	// After BuildMode, which Wire mode leaves Build mode through, and before this module's own systems, so Wire mode reads
+	// its keys first.
+	world.import<WireModeModule>();
 	world.component<BuildHint>();
 	// Registered here too (a no-op once the Framework's UIModule has), so UpdateBuildMode never registers it lazily.
 	world.component<engine::ui::UIFocus>();
@@ -296,7 +298,8 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.read<BuildMode>()
 		.each([](flecs::iter& it, size_t, engine::ui::Label& label, engine::ui::UIElement& element, engine::ui::UIRect& rect) {
 			const auto world = it.world();
-			label.text = HintText(world.get<BuildMode>());
+			const auto& wire = world.get<WireMode>();
+			label.text = wire.active ? WireHintText(wire) : HintText(world.get<BuildMode>());
 			element.visible = !label.text.empty();
 			const auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
 			rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;

@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "building/part.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
 #include "engine/engine.hpp"
 #include "engine/physics/jolt/jolt_backend.hpp"
 #include "netcode/client/netcode_client_module.hpp"
@@ -37,6 +39,17 @@ std::vector<std::tuple<std::string, Cell, std::uint32_t>> SortedParts(const flec
 	}
 	std::ranges::sort(parts);
 	return parts;
+}
+
+std::vector<std::pair<Cell, Cell>> SortedWires(const flecs::entity structure) {
+	std::vector<std::pair<Cell, Cell>> wires;
+	if (const auto* list = structure.try_get<WireList>()) {
+		for (const auto& [a, b] : list->wires) {
+			wires.emplace_back(a, b);
+		}
+	}
+	std::ranges::sort(wires);
+	return wires;
 }
 
 std::vector<Cell> FilledCells(const flecs::entity structure) {
@@ -82,6 +95,7 @@ void ExpectStructuresMatch(const flecs::world& server, const flecs::world& clien
 		EXPECT_EQ(onClient.get<StructurePose>().origin, pose.origin) << where;
 		EXPECT_EQ(onClient.get<StructurePose>().yaw, pose.yaw) << where;
 		EXPECT_EQ(SortedParts(onClient), SortedParts(onServer)) << where;
+		EXPECT_EQ(SortedWires(onClient), SortedWires(onServer)) << where << ": the Wire lists differ";
 		EXPECT_EQ(FilledCells(onClient), FilledCells(onServer)) << where;
 
 		int partsServed = 0;

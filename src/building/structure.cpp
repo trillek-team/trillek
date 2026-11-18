@@ -8,6 +8,7 @@
 
 #include "building/orientation.hpp"
 #include "building/part.hpp"
+#include "building/wiring.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/netcode_module.hpp"
@@ -221,7 +222,7 @@ void RegisterStructures(flecs::world& world) {
 	// A no-op in a world without the Framework's LevelModule. The `structure` prefab carries an empty CellMap, so
 	// BuildStructure, which runs in an observer while the Structure's table is locked, only writes it in place.
 	engine::level::RegisterComponentLoader(world, "structure", [](const flecs::entity e, const nlohmann::json&) {
-		e.add<Structure>().set<CellMap>({});
+		e.add<Structure>().set<CellMap>({}).set<WireList>({});
 	});
 
 	world.observer<const StructurePose, const PartList>("BuildStructure")

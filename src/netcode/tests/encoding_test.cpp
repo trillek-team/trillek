@@ -14,6 +14,7 @@
 
 #include "building/ghost.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
 #include "computers/focus.hpp"
 #include "computers/screen.hpp"
 #include "engine/engine.hpp"
@@ -69,6 +70,10 @@ const std::map<std::string, std::function<void(flecs::entity)>>& Samples() {
 				 {.type = "root", .anchor = {0, 0, 0}},
 				 {.type = "cube", .anchor = {-1, 2, 3}},
 			 }});
+		 }},
+		{"trillek.building.BuildingModule.WireList",
+		 [](const flecs::entity entity) {
+			 entity.set<building::WireList>({.wires = {{.a = {0, 0, 1}, .b = {1, 0, 0}}, {.a = {-1, 2, 3}, .b = {0, 1, 0}}}});
 		 }},
 		{"trillek.computers.ComputerModule.ServerFocus",
 		 [](const flecs::entity entity) {
@@ -147,7 +152,7 @@ TEST(Encoding, every_replicated_component_round_trips) {
 	}
 }
 
-TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_and_focus_the_structures_and_the_screens) {
+TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_and_focus_the_structures_wires_and_the_screens) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::vector<std::string> names;
@@ -164,6 +169,7 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_
 			"trillek.building.BuildingModule.Ghost",
 			"trillek.building.BuildingModule.PartList",
 			"trillek.building.BuildingModule.StructurePose",
+			"trillek.building.BuildingModule.WireList",
 			"trillek.computers.ComputerModule.ScreenOutput",
 			"trillek.computers.ComputerModule.ServerFocus",
 		})
@@ -180,6 +186,10 @@ const std::map<std::string, std::string>& CommandSamples() {
 		{"place_part",
 		 R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1})"},
 		{"remove_part", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}})"},
+		{"place_wire",
+		 R"({"a":{"structure":{"value":4}, "anchor":{"x":1, "y":0, "z":0}}, "b":{"structure":{"value":4}, "anchor":{"x":0, "y":0, "z":1}}})"},
+		{"remove_wire",
+		 R"({"a":{"structure":{"value":4}, "anchor":{"x":1, "y":0, "z":0}}, "b":{"structure":{"value":4}, "anchor":{"x":0, "y":0, "z":1}}})"},
 		{"set_ghost",
 		 R"({"shown":true, "ghost":{"kind":"Root", "part":{"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1}, "root":{"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994}}})"},
 		{"type",
@@ -217,7 +227,7 @@ TEST(Encoding, every_command_round_trips) {
 	}
 }
 
-TEST(Encoding, the_command_registry_is_input_pause_resume_focus_and_placing) {
+TEST(Encoding, the_command_registry_is_input_pause_resume_focus_placing_and_wiring) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	std::map<std::string, CommandKind> kinds;
@@ -234,7 +244,9 @@ TEST(Encoding, the_command_registry_is_input_pause_resume_focus_and_placing) {
 			{"pause", CommandKind::Action},
 			{"place_part", CommandKind::Action},
 			{"place_root", CommandKind::Action},
+			{"place_wire", CommandKind::Action},
 			{"remove_part", CommandKind::Action},
+			{"remove_wire", CommandKind::Action},
 			{"resume", CommandKind::Action},
 			{"set_ghost", CommandKind::Action},
 			{"type", CommandKind::Action},

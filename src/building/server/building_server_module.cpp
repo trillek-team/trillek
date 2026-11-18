@@ -4,10 +4,13 @@
 #include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/placing.hpp"
+#include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
+#include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/server/netcode_server_module.hpp"
@@ -27,6 +30,7 @@ void StartStructure(const flecs::world& world, const PlaceRoot& command) {
 	const flecs::entity structure = world.entity().is_a(prefab);
 	replication->Spawn(structure, kStructurePrefab);
 	structure.set<StructurePose>({.origin = RootCellCenter(command), .yaw = command.yaw});
+	structure.set<WireList>({});
 	structure.set<PartList>({.parts = {{.type = std::string(kRootPartType), .anchor = {}}}});
 }
 
@@ -70,6 +74,13 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 	ForgetDevicesIn(world, FindPart(structure, command.anchor));
 	std::erase_if(list.parts, [&](const PartEntry& entry) { return entry.anchor == command.anchor; });
 	structure.set<PartList>(std::move(list));
+	// Its Wires go with it, and the reconcile unplugs what they plugged.
+	WireList wires = structure.get<WireList>();
+	const auto dropped =
+		std::erase_if(wires.wires, [&](const WireEntry& wire) { return wire.a == command.anchor || wire.b == command.anchor; });
+	if (dropped > 0) {
+		structure.set<WireList>(std::move(wires));
+	}
 }
 
 } // namespace
@@ -77,6 +88,7 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
 	world.import<BuildingModule>();
 	world.import<computers::ComputerModule>();
+	world.import<computers::ComputerServerModule>();
 	world.import<netcode::NetcodeServerModule>();
 	world.module<BuildingServerModule>();
 
@@ -142,6 +154,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 		.without<netcode::NetworkId>()
 		.each([](const flecs::entity device, const computers::Keyboard&) { BindPartDevice(device); })
 		.add<engine::ecs::FixedStep>();
+
+	RegisterWiringServer(world);
 
 	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
 	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {

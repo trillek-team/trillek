@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include <flecs.h>
 
@@ -72,6 +73,10 @@ bool SendPlaceRoot(flecs::entity avatar, const PlaceRoot& command);
 
 // Sends `command` for the own Avatar `avatar` if CheckPlacePart accepts it, and says whether it did.
 bool SendPlacePart(flecs::entity avatar, const PlacePart& command);
+
+// Where a Part child's mesh is, for a tint: the Part child itself when it has one, otherwise its children that do (a
+// Screen or Keyboard Part's mesh is on its Device child).
+[[nodiscard]] std::vector<flecs::entity> PartMeshes(flecs::entity part);
 
 // The removal of the Part the Aim is on, or none when the Aim isn't on a Part.
 [[nodiscard]] std::optional<RemovePart> AimedPartRemoval(const flecs::world& world);

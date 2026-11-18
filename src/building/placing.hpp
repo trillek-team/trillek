@@ -90,6 +90,9 @@ struct RemovePart {
 //    only as the last Part.
 [[nodiscard]] std::expected<void, std::string> CheckRemovePart(flecs::entity placer, const RemovePart& command);
 
+// Whether `box` is within `placer`'s Interaction Range of its eye, or why not.
+[[nodiscard]] std::expected<void, std::string> CheckRange(flecs::entity placer, const aim::Box& box);
+
 // The face of the Part `entry`, in the Structure posed at `pose`, that the world-space point `hit` is on: the dominant
 // axis of `hit` in the Part's box along the grid, so a point on a wedge's slope gives the box face nearest it.
 // `orientedFootprint` is the Part type's footprint turned by the Part's orientation.

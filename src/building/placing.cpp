@@ -58,16 +58,6 @@ std::optional<std::string> FindOverlap(const flecs::world& world, const aim::Box
 	return found;
 }
 
-std::expected<void, std::string> CheckRange(const flecs::entity placer, const aim::Box& box) {
-	const auto* range = placer.try_get<aim::InteractionRange>();
-	const auto* standing = placer.try_get<Transform>();
-	if (range == nullptr || standing == nullptr
-		|| !aim::WithinInteractionRange(*range, aim::EyePosition(*range, standing->position), box)) {
-		return std::unexpected("it is out of the placer's Interaction Range");
-	}
-	return {};
-}
-
 // The aimed Part's Connection Point on `face`, from the Part's center along the grid, or none.
 std::optional<ConnectionPoint> TargetPoint(const PartType& type, const PartEntry& entry, const Face face) {
 	const glm::vec3 normal = FaceNormal(face);
@@ -183,6 +173,16 @@ std::expected<PartEntry, std::string> SnapChecked(const flecs::world& world, con
 }
 
 } // namespace
+
+std::expected<void, std::string> CheckRange(const flecs::entity placer, const aim::Box& box) {
+	const auto* range = placer.try_get<aim::InteractionRange>();
+	const auto* standing = placer.try_get<Transform>();
+	if (range == nullptr || standing == nullptr
+		|| !aim::WithinInteractionRange(*range, aim::EyePosition(*range, standing->position), box)) {
+		return std::unexpected("it is out of the placer's Interaction Range");
+	}
+	return {};
+}
 
 glm::vec3 RootCellCenter(const PlaceRoot& command) { return command.position + glm::vec3{0.0F, 0.5F, 0.0F}; }
 

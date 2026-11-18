@@ -1,0 +1,392 @@
+// Wiring Devices to a Computer over the wire, on the Netcode Harness: Wires replicate to every world, a Server plugs a
+// wired Device into the lowest free slot and reboots its Computer, unplugging never reboots, and a refused Wire changes
+// nothing.
+
+#include <chrono>
+#include <cstdint>
+#include <optional>
+#include <format>
+#include <string>
+
+#include <flecs.h>
+#include <gtest/gtest.h>
+
+#include "aim/aim.hpp"
+#include "building/client/build_mode_module.hpp"
+#include "building/client/tests/structures_match.hpp"
+#include "building/client/wire_mode_module.hpp"
+#include "building/orientation.hpp"
+#include "building/placing.hpp"
+#include "building/server/wiring_server.hpp"
+#include "building/structure.hpp"
+#include "building/wiring.hpp"
+#include "computers/client/focus_module.hpp"
+#include "computers/computer_module.hpp"
+#include "computers/focus.hpp"
+#include "computers/screen.hpp"
+#include "computers/server/computer_server_module.hpp"
+#include "engine/engine.hpp"
+#include "netcode/client/netcode_client_module.hpp"
+#include "netcode/client/server_connection.hpp"
+#include "netcode/client/tests/netcode_harness.hpp"
+
+namespace trillek::building {
+namespace {
+
+using netcode::ConditionerSettings;
+using netcode::HarnessClient;
+using netcode::NetworkId;
+using std::chrono_literals::operator""ms;
+
+const ConditionerSettings kBadNetwork{.lag = 50ms, .jitter = 20ms, .lossPercent = 10.0F};
+
+// Beside alice's Spawn Point, within reach of her and of bob's.
+constexpr PlaceRoot kRoot{.position = {-6.5F, 0.0F, -3.0F}, .yaw = 0.0F};
+
+constexpr std::uint32_t kCubeLeft = 2;
+constexpr std::uint32_t kCubeBack = 5;
+constexpr std::uint32_t kOnlyPoint = 0;
+
+constexpr Cell kScreenAnchor{0, 0, 1};
+constexpr Cell kKeyboardAnchor{0, 1, 0};
+constexpr Cell kComputerAnchor{1, 0, 0};
+constexpr Cell kCubeAnchor{0, 0, -1};
+
+class WiringTest : public netcode::NetcodeHarness {
+protected:
+	static flecs::entity Structure0(const flecs::world& world) {
+		flecs::entity found;
+		world.each(world.id<Structure>(), [&](const flecs::entity structure) {
+			if (!structure.has(flecs::Prefab)) {
+				found = structure;
+			}
+		});
+		return found;
+	}
+
+	static flecs::entity DeviceIn(const flecs::world& world, const Cell anchor, const char* kind) {
+		const flecs::entity structure = Structure0(world);
+		const flecs::entity part = structure ? FindPart(structure, anchor) : flecs::entity{};
+		return part ? part.lookup(kind) : flecs::entity{};
+	}
+
+	static NetworkId StructureId(HarnessClient& client) { return Structure0(client.World()).get<NetworkId>(); }
+
+	static PlacePart Place(
+		HarnessClient& client,
+		const Face face,
+		std::string type,
+		const std::uint32_t orientation,
+		const std::uint32_t connectionPoint
+	) {
+		return {
+			.structure = StructureId(client),
+			.anchor = {},
+			.face = face,
+			.type = std::move(type),
+			.orientation = orientation,
+			.connectionPoint = connectionPoint,
+		};
+	}
+
+	static WireEnd End(HarnessClient& client, const Cell anchor) { return {.structure = StructureId(client), .anchor = anchor}; }
+
+	// Alice joins beside a Root Part that carries a Screen, a Keyboard, a Computer and a plain cube.
+	HarnessClient& JoinWithTerminalParts(const char* name, const ConditionerSettings& conditioner = {}) {
+		HarnessClient& client = AddClient({.join = {.username = name}, .conditioner = conditioner});
+		StepUntilAnswered(client);
+		Step(30);
+		const flecs::entity own = client.Connection().OwnAvatar();
+		EXPECT_TRUE(SendPlaceRoot(own, kRoot));
+		Step(60);
+		const auto turned = OrientationFacing({0.0F, 0.0F, 1.0F}, Face::Back, 0);
+		EXPECT_TRUE(turned.has_value());
+		EXPECT_TRUE(SendPlacePart(own, Place(client, Face::Back, "screen", turned.value_or(0), kOnlyPoint)));
+		Step(60);
+		EXPECT_TRUE(SendPlacePart(own, Place(client, Face::Top, "keyboard", 0, kOnlyPoint)));
+		Step(60);
+		EXPECT_TRUE(SendPlacePart(own, Place(client, Face::Right, "computer", 0, kCubeLeft)));
+		Step(60);
+		EXPECT_TRUE(SendPlacePart(own, Place(client, Face::Front, "cube", 0, kCubeBack)));
+		Step(90);
+		return client;
+	}
+
+	bool Wire(HarnessClient& client, const Cell computer, const Cell device) {
+		return SendPlaceWire(client.Connection().OwnAvatar(), {.a = End(client, computer), .b = End(client, device)});
+	}
+
+	bool Unwire(HarnessClient& client, const Cell a, const Cell b) {
+		return SendRemoveWire(client.Connection().OwnAvatar(), {.a = End(client, a), .b = End(client, b)});
+	}
+
+	flecs::world ServerWorld() { return TheServer().World(); }
+
+	flecs::entity Served(HarnessClient& client) {
+		const NetworkId id = client.World().get<netcode::Welcome>().avatar;
+		return TheServer().World().lookup(std::format("avatar_{}", id.value).c_str());
+	}
+
+	static const computers::ComputerRuntime* RuntimeOf(const flecs::world& world) {
+		const flecs::entity computer = DeviceIn(world, kComputerAnchor, "computer");
+		return computer ? computer.try_get<computers::ComputerRuntime>() : nullptr;
+	}
+
+	static std::optional<std::uint32_t> SlotOf(const flecs::entity device) {
+		const auto* slot = device ? device.try_get<computers::DeviceSlot>() : nullptr;
+		return slot != nullptr ? std::optional{slot->slot} : std::nullopt;
+	}
+};
+
+TEST_F(WiringTest, wiring_and_unwiring_under_loss_converge_and_plug_the_computer_without_a_reboot_on_unplugging) {
+	HarnessClient& alice = JoinWithTerminalParts("alice", kBadNetwork);
+	HarnessClient& bob = AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
+	StepUntilAnswered(bob);
+	Step(120);
+	const flecs::world server = ServerWorld();
+	const flecs::entity screen = DeviceIn(server, kScreenAnchor, "screen");
+	const flecs::entity keyboard = DeviceIn(server, kKeyboardAnchor, "keyboard");
+	const flecs::entity computer = DeviceIn(server, kComputerAnchor, "computer");
+	ASSERT_TRUE(screen && keyboard && computer);
+	ASSERT_NE(RuntimeOf(server), nullptr);
+	const std::uint64_t before = RuntimeOf(server)->baseCycles;
+
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(120);
+	ASSERT_TRUE(Wire(alice, kKeyboardAnchor, kComputerAnchor)) << "either end order wires";
+	Step(120);
+
+	EXPECT_TRUE(screen.has<computers::WiredTo>(computer));
+	EXPECT_TRUE(keyboard.has<computers::WiredTo>(computer));
+	EXPECT_EQ(SlotOf(screen), 0U);
+	EXPECT_EQ(SlotOf(keyboard), 1U);
+	EXPECT_TRUE(screen.has<PluggedByWire>());
+	ASSERT_NE(RuntimeOf(server), nullptr);
+	const std::uint64_t rebooted = RuntimeOf(server)->baseCycles;
+	EXPECT_LT(rebooted, before) << "plugging reboots the Computer, which starts counting its cycles again";
+	for (HarnessClient* client : {&alice, &bob}) {
+		ExpectStructuresMatch(server, client->World());
+		EXPECT_EQ(Structure0(client->World()).get<WireList>().wires.size(), 2U);
+	}
+
+	// Unplugging frees the slot and doesn't reboot.
+	ASSERT_TRUE(Unwire(alice, kScreenAnchor, kComputerAnchor));
+	Step(120);
+	EXPECT_FALSE(screen.has<computers::WiredTo>(computer));
+	EXPECT_FALSE(SlotOf(screen));
+	EXPECT_FALSE(screen.has<PluggedByWire>());
+	EXPECT_GT(RuntimeOf(server)->baseCycles, rebooted) << "unplugging never reboots";
+	ExpectStructuresMatch(server, bob.World());
+
+	// The freed slot is the next one taken.
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(120);
+	EXPECT_EQ(SlotOf(screen), 0U);
+	EXPECT_EQ(Structure0(bob.World()).get<WireList>().wires.size(), 2U);
+}
+
+TEST_F(WiringTest, a_late_joiner_receives_the_wires) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(90);
+	HarnessClient& carol = AddClient({.join = {.username = "carol"}, .conditioner = kBadNetwork});
+	StepUntilAnswered(carol);
+	Step(150);
+	ExpectStructuresMatch(ServerWorld(), carol.World());
+	EXPECT_EQ(Structure0(carol.World()).get<WireList>().wires.size(), 1U);
+}
+
+TEST_F(WiringTest, a_refused_wire_changes_nothing) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+		const flecs::entity screen = DeviceIn(server, kScreenAnchor, "screen");
+	const std::uint64_t before = RuntimeOf(server)->baseCycles;
+
+	// A plain cube can't be wired, a Part can't be wired to itself, and nothing is sent for either.
+	EXPECT_FALSE(Wire(alice, kComputerAnchor, kCubeAnchor));
+	EXPECT_FALSE(Wire(alice, kComputerAnchor, kComputerAnchor));
+	EXPECT_FALSE(Wire(alice, kComputerAnchor, Cell{5, 5, 5}));
+
+	// The Server refuses what a Client sends anyway, through a stale or hostile Client.
+	netcode::QueueActionCommand(
+		alice.World(),
+		alice.World().get<engine::fixed_step::FixedStepState>().tick,
+		PlaceWire{.a = End(alice, kComputerAnchor), .b = End(alice, kCubeAnchor)}
+	);
+	Step(90);
+	EXPECT_TRUE(Structure0(server).get<WireList>().wires.empty());
+
+	// Wired once, a second Wire to the same Device and a repeat are refused.
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(90);
+	EXPECT_FALSE(Wire(alice, kScreenAnchor, kComputerAnchor)) << "they are wired already";
+	EXPECT_EQ(Structure0(server).get<WireList>().wires.size(), 1U);
+	EXPECT_TRUE(screen.has<computers::WiredTo>(flecs::Wildcard));
+	EXPECT_LT(RuntimeOf(server)->baseCycles, before);
+
+	// Out of the Server's range, an unwire changes nothing.
+	Served(alice).set<aim::InteractionRange>({.distance = 0.5F});
+	netcode::QueueActionCommand(
+		alice.World(),
+		alice.World().get<engine::fixed_step::FixedStepState>().tick,
+		RemoveWire{.a = End(alice, kComputerAnchor), .b = End(alice, kScreenAnchor)}
+	);
+	Step(90);
+	EXPECT_EQ(Structure0(server).get<WireList>().wires.size(), 1U);
+}
+
+TEST_F(WiringTest, removing_a_wired_part_drops_its_wires_and_unplugs_it_without_a_reboot) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(60);
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kKeyboardAnchor));
+	Step(90);
+	const std::uint64_t running = RuntimeOf(server)->baseCycles;
+	const flecs::entity keyboard = DeviceIn(server, kKeyboardAnchor, "keyboard");
+	ASSERT_EQ(SlotOf(keyboard), 1U);
+
+	EXPECT_TRUE(SendRemovePart(
+		alice.Connection().OwnAvatar(), {.structure = StructureId(alice), .anchor = kScreenAnchor}
+	));
+	Step(120);
+	EXPECT_EQ(Structure0(server).get<WireList>().wires.size(), 1U) << "the removed Part's Wire goes with it";
+	EXPECT_GT(RuntimeOf(server)->baseCycles, running) << "unplugging never reboots";
+	ExpectStructuresMatch(server, alice.World());
+
+	// Removing the Computer drops its Devices' plugging.
+	EXPECT_TRUE(SendRemovePart(
+		alice.Connection().OwnAvatar(), {.structure = StructureId(alice), .anchor = kComputerAnchor}
+	));
+	Step(120);
+	EXPECT_TRUE(Structure0(server).get<WireList>().wires.empty());
+	EXPECT_FALSE(keyboard.has<computers::DeviceSlot>());
+	EXPECT_FALSE(keyboard.has<PluggedByWire>());
+	ExpectStructuresMatch(server, alice.World());
+}
+
+TEST_F(WiringTest, typing_on_a_wired_keyboard_reaches_its_screen_for_every_player) {
+	HarnessClient& alice = JoinWithTerminalParts("alice", kBadNetwork);
+	HarnessClient& bob = AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
+	StepUntilAnswered(bob);
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(90);
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kKeyboardAnchor));
+	Step(240);
+
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const flecs::entity keyboard = DeviceIn(alice.World(), kKeyboardAnchor, "keyboard");
+	ASSERT_TRUE(keyboard && keyboard.has<NetworkId>());
+	computers::PredictEnterFocus(own, keyboard);
+	Step(60);
+	ASSERT_EQ(Served(alice).target<computers::Focus>(), DeviceIn(ServerWorld(), kKeyboardAnchor, "keyboard"));
+	for (const char c : std::string_view("hi")) {
+		computers::SendTyping(
+			alice.World(),
+			{{.scancode = static_cast<std::uint16_t>(std::toupper(c)), .keycode = static_cast<std::uint8_t>(c)}}
+		);
+		Step(30);
+	}
+	Step(120);
+
+	for (HarnessClient* client : {&alice, &bob}) {
+		const flecs::entity shown = DeviceIn(client->World(), kScreenAnchor, "screen");
+		ASSERT_TRUE(shown && shown.has<computers::ScreenOutput>());
+		const auto& text = shown.get<computers::ScreenOutput>().text;
+		EXPECT_EQ(text[0] & 0xFFU, static_cast<unsigned>('h')) << client->World().get<netcode::Welcome>().username;
+		EXPECT_EQ(text[1] & 0xFFU, static_cast<unsigned>('i'));
+	}
+}
+
+
+TEST_F(WiringTest, wires_that_arrive_together_as_in_a_loaded_save_give_each_device_its_own_slot) {
+	JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+	// One Wire list change that wires both Devices, as loading a save does.
+	Structure0(server).set<WireList>({.wires = {MakeWire(kComputerAnchor, kScreenAnchor), MakeWire(kComputerAnchor, kKeyboardAnchor)}});
+	Step(120);
+	const auto screenSlot = SlotOf(DeviceIn(server, kScreenAnchor, "screen"));
+	const auto keyboardSlot = SlotOf(DeviceIn(server, kKeyboardAnchor, "keyboard"));
+	ASSERT_TRUE(screenSlot && keyboardSlot);
+	EXPECT_NE(*screenSlot, *keyboardSlot);
+	EXPECT_NE(RuntimeOf(server), nullptr);
+}
+
+TEST_F(WiringTest, the_same_wire_sent_twice_in_one_tick_is_made_once) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+	const auto tick = alice.World().get<engine::fixed_step::FixedStepState>().tick;
+	const PlaceWire wire{.a = End(alice, kComputerAnchor), .b = End(alice, kKeyboardAnchor)};
+	// Two Commands for one pair, as a double click or a lagging Client sends them.
+	netcode::QueueActionCommand(alice.World(), tick, wire);
+	netcode::QueueActionCommand(alice.World(), tick, wire);
+	Step(120);
+	EXPECT_EQ(Structure0(server).get<WireList>().wires.size(), 1U);
+	EXPECT_EQ(Structure0(alice.World()).get<WireList>().wires.size(), 1U);
+	ExpectStructuresMatch(server, alice.World());
+}
+
+TEST_F(WiringTest, wiring_a_wired_pair_again_in_every_order_never_breaks_the_server) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+	const auto send = [&](const bool place, const Cell computer, const Cell device, const bool computerFirst) {
+		const auto tick = alice.World().get<engine::fixed_step::FixedStepState>().tick;
+		const WireEnd c = End(alice, computer);
+		const WireEnd d = End(alice, device);
+		if (place) {
+			netcode::QueueActionCommand(alice.World(), tick, PlaceWire{.a = computerFirst ? c : d, .b = computerFirst ? d : c});
+		}
+		else {
+			netcode::QueueActionCommand(alice.World(), tick, RemoveWire{.a = computerFirst ? c : d, .b = computerFirst ? d : c});
+		}
+	};
+	for (const Cell device : {kKeyboardAnchor, kScreenAnchor}) {
+		send(true, kComputerAnchor, device, true);
+		Step(30);
+		send(true, kComputerAnchor, device, false); // already wired, other order
+		Step(30);
+		send(true, kComputerAnchor, device, true);
+		send(false, kComputerAnchor, device, true);
+		send(true, kComputerAnchor, device, false);
+		Step(60);
+		send(false, kComputerAnchor, device, false);
+		send(false, kComputerAnchor, device, true);
+		Step(60);
+	}
+	const auto* runtime = RuntimeOf(server);
+	EXPECT_NE(runtime, nullptr);
+	ExpectStructuresMatch(server, alice.World());
+	SUCCEED() << Structure0(server).get<WireList>().wires.size();
+}
+
+TEST_F(WiringTest, unwiring_a_keyboard_that_was_typed_on_and_wiring_it_again_works) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	const flecs::world server = ServerWorld();
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(60);
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kKeyboardAnchor));
+	Step(200);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const flecs::entity keyboard = DeviceIn(alice.World(), kKeyboardAnchor, "keyboard");
+	computers::PredictEnterFocus(own, keyboard);
+	Step(30);
+	computers::SendTyping(alice.World(), {{.scancode = 'H', .keycode = 'h'}});
+	Step(30);
+	computers::PredictLeaveFocus(own);
+	Step(30);
+
+	// Picking both ends of the wired pair again unwires it, then once more wires it.
+	ASSERT_TRUE(Unwire(alice, kKeyboardAnchor, kComputerAnchor));
+	Step(60);
+	EXPECT_FALSE(DeviceIn(server, kKeyboardAnchor, "keyboard").has<computers::WiredTo>(flecs::Wildcard));
+	ASSERT_TRUE(Wire(alice, kKeyboardAnchor, kComputerAnchor));
+	Step(120);
+	EXPECT_TRUE(DeviceIn(server, kKeyboardAnchor, "keyboard").has<computers::WiredTo>(flecs::Wildcard));
+	computers::PredictEnterFocus(own, keyboard);
+	Step(30);
+	computers::SendTyping(alice.World(), {{.scancode = 'I', .keycode = 'i'}});
+	Step(60);
+	ExpectStructuresMatch(server, alice.World());
+}
+} // namespace
+} // namespace trillek::building

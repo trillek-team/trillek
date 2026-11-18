@@ -6,6 +6,8 @@
 #include "building/part.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
+#include "computers/computer_module.hpp"
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "netcode/netcode_module.hpp"
@@ -19,11 +21,14 @@ BuildingModule::BuildingModule(flecs::world& world) {
 	world.import<netcode::NetcodeModule>();
 	world.import<aim::AimModule>();
 	world.import<avatar::AvatarModule>();
+	// Wireable Parts are found by their Devices' components.
+	world.import<computers::ComputerModule>();
 	world.module<BuildingModule>();
 
 	RegisterPartTypes(world);
 	RegisterStructures(world);
 	RegisterPlacing(world);
+	RegisterWiring(world);
 	RegisterGhost(world);
 }
 
