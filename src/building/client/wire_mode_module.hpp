@@ -2,10 +2,12 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <flecs.h>
 
 #include "building/wiring.hpp"
+#include "engine/engine.hpp"
 
 namespace trillek::building {
 
@@ -25,6 +27,7 @@ struct WireMode {
 //   PlaceWire when CheckPlaceWire accepts. The picked end clears after a send.
 // - Esc clears the picked end, or leaves the mode when there is none, and consumes the key press so it doesn't also
 //   release the cursor lock.
+// Its DrawWireLines system draws the Wires (WireLines).
 // Its HighlightWiring system tints the first end yellow, and the aimed second end green when a click would wire or
 // unwire it and red when not.
 class WireModeModule {
@@ -40,6 +43,11 @@ bool SendPlaceWire(flecs::entity avatar, const PlaceWire& command);
 
 // Sends `command` for the own Avatar `avatar` if CheckRemoveWire accepts it, and says whether it did.
 bool SendRemoveWire(flecs::entity avatar, const RemoveWire& command);
+
+// The lines Wire mode draws this Frame, none outside the mode: every Wire of every Structure from the center of one
+// Part to the other's, brighter when the aimed Part is at either end, and a yellow line from just ahead of the eye to
+// the picked first end. DrawWireLines pushes them onto the Framework's LineQueue each Frame.
+[[nodiscard]] std::vector<engine::render::Line3D> WireLines(const flecs::world& world);
 
 // The text of Wire mode's label, or an empty string outside the mode.
 [[nodiscard]] std::string WireHintText(const WireMode& mode);

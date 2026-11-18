@@ -388,5 +388,40 @@ TEST_F(WiringTest, unwiring_a_keyboard_that_was_typed_on_and_wiring_it_again_wor
 	Step(60);
 	ExpectStructuresMatch(server, alice.World());
 }
+
+TEST_F(WiringTest, wire_mode_draws_every_wire_between_its_parts_centers_and_outside_it_nothing) {
+	HarnessClient& alice = JoinWithTerminalParts("alice");
+	HarnessClient& bob = AddClient({.join = {.username = "bob"}});
+	StepUntilAnswered(bob);
+	Step(120);
+	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+	Step(120);
+
+	const flecs::world world = bob.World();
+	EXPECT_TRUE(WireLines(world).empty()) << "no lines outside Wire mode";
+
+	world.get_mut<WireMode>().active = true;
+	const auto lines = WireLines(world);
+	ASSERT_EQ(lines.size(), 1U);
+	// Each Part's center worked out from the Structure's pose and the Part's footprint, not through PartBoxOf.
+	const flecs::entity structure = Structure0(world);
+	const auto& pose = structure.get<StructurePose>();
+	const auto centerOf = [&](const Cell& anchor, const char* type) {
+		const flecs::entity part = FindPart(structure, anchor);
+		const auto entry = EntryOf(part);
+		const Cell footprint =
+			OrientedFootprint(FindPartPrefab(world, type).get<PartType>().footprint, entry->orientation);
+		return GridToWorld(pose, PartCenter(anchor, footprint));
+	};
+	const glm::vec3 computer = centerOf(kComputerAnchor, "computer");
+	const glm::vec3 screen = centerOf(kScreenAnchor, "screen");
+	// The Wire list orders its ends, so the line runs either way.
+	const bool forward = lines[0].from == computer && lines[0].to == screen;
+	const bool backward = lines[0].from == screen && lines[0].to == computer;
+	EXPECT_TRUE(forward || backward);
+
+	world.get_mut<WireMode>().first = End(bob, kKeyboardAnchor);
+	EXPECT_EQ(WireLines(world).size(), 2U) << "the picked end gets its line from the crosshair";
+}
 } // namespace
 } // namespace trillek::building

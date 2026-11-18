@@ -1,6 +1,7 @@
 #include "building/client/wire_mode_module.hpp"
 
 #include <string>
+#include <vector>
 
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
@@ -128,6 +129,18 @@ void HighlightWiring(const flecs::entity avatar) {
 	}
 }
 
+// A Wire's color, brighter when the aimed Part is at either end of it.
+constexpr engine::core::Rgba kWireColor{.r = 90, .g = 160, .b = 255, .a = 255};
+constexpr engine::core::Rgba kAimedWireColor{.r = 200, .g = 230, .b = 255, .a = 255};
+// How far ahead of the eye, along the view, the picked-end line starts; from the eye itself it would draw as a point.
+constexpr float kPickedLineEyeOffset = 0.5F;
+
+std::optional<glm::vec3> CenterOf(const flecs::world& world, const netcode::NetworkId id, const Cell& anchor) {
+	const flecs::entity structure = FindStructure(world, id);
+	const auto box = structure ? PartBoxOf(FindPart(structure, anchor)) : std::nullopt;
+	return box ? std::optional<glm::vec3>{box->center} : std::nullopt;
+}
+
 } // namespace
 
 std::optional<WireEnd> AimedWireEnd(const flecs::world& world) {
@@ -161,6 +174,35 @@ bool SendRemoveWire(const flecs::entity avatar, const RemoveWire& command) {
 	return true;
 }
 
+std::vector<engine::render::Line3D> WireLines(const flecs::world& world) {
+	std::vector<engine::render::Line3D> lines;
+	const auto& mode = world.get<WireMode>();
+	if (!mode.active) {
+		return lines;
+	}
+	const auto aimed = AimedWireEnd(world);
+	world.query<const WireList, const netcode::NetworkId>().each(
+		[&](const WireList& list, const netcode::NetworkId& id) {
+			for (const WireEntry& wire : list.wires) {
+				const auto from = CenterOf(world, id, wire.a);
+				const auto to = CenterOf(world, id, wire.b);
+				if (!from || !to) {
+					continue;
+				}
+				const bool isAimed =
+					aimed && aimed->structure == id && (aimed->anchor == wire.a || aimed->anchor == wire.b);
+				lines.push_back({.from = *from, .to = *to, .color = isAimed ? kAimedWireColor : kWireColor});
+			}
+		});
+	if (mode.first) {
+		const auto& aim = world.get<aim::Aim>();
+		if (const auto to = CenterOf(world, mode.first->structure, mode.first->anchor)) {
+			lines.push_back({.from = aim.origin + aim.direction * kPickedLineEyeOffset, .to = *to, .color = kPickedTint});
+		}
+	}
+	return lines;
+}
+
 std::string WireHintText(const WireMode& mode) {
 	if (!mode.active) {
 		return {};
@@ -189,6 +231,22 @@ WireModeModule::WireModeModule(flecs::world& world) {
 		.write<netcode::OutgoingCommands>()
 		.each([](flecs::iter& it, const size_t i) { UpdateWireMode(it.entity(i)); })
 		.add<engine::ecs::FrameSample>();
+
+	// Before the render phase, which clears the LineQueue after drawing it.
+	world.system("DrawWireLines")
+		.kind(flecs::PostLoad)
+		.read<WireMode>()
+		.read<aim::Aim>()
+		.write<engine::render::LineQueue>()
+		.run([](flecs::iter& it) {
+			// No query terms: next() yields once, and must be called to finish the iteration.
+			while (it.next()) {
+			}
+			auto& queue = it.world().get_mut<engine::render::LineQueue>().lines;
+			for (const auto& line : WireLines(it.world())) {
+				queue.push_back(line);
+			}
+		});
 
 	// Before ApplyHighlights (PreStore).
 	world.system("HighlightWiring")
