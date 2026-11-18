@@ -1,0 +1,30 @@
+#pragma once
+
+#include <functional>
+#include <string_view>
+#include <vector>
+
+#include "building/cell.hpp"
+#include "building/part.hpp"
+#include "building/structure.hpp"
+
+// Whether a Structure stays whole when a Part goes, as both worlds judge a RemovePart. Pure logic over the Part list and
+// the Part types' Connection Points, with no world.
+namespace trillek::building {
+
+// How far apart two Connection Points can be and still meet, in meters, and two directions and still face.
+inline constexpr float kMeetTolerance = 1e-3F;
+
+// The anchor Cell of a Structure's Root Part: StartStructure always puts it there.
+inline constexpr Cell kRootAnchor{0, 0, 0};
+
+// The Part type named `name`, or null for an unknown type, which counts as having no Connection Points.
+using PartTypeLookup = std::function<const PartType*(std::string_view)>;
+
+// Whether every Part of `parts` but the one anchored at `removed` still reaches the Root Part, the entry anchored at Cell
+// (0, 0, 0), through Connection Points that meet: two Parts are joined when a Connection Point of one, in the grid,
+// sits within kMeetTolerance of one of the other's and their directions face opposite ways. The Root Part itself may go
+// only when it is the only entry. A `removed` that names no entry removes nothing.
+[[nodiscard]] bool StaysConnected(const std::vector<PartEntry>& parts, const Cell& removed, const PartTypeLookup& typeOf);
+
+} // namespace trillek::building

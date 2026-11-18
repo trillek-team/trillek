@@ -169,6 +169,7 @@ const std::map<std::string, std::string>& CommandSamples() {
 		{"place_root", R"({"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994})"},
 		{"place_part",
 		 R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1})"},
+		{"remove_part", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}})"},
 		{"type",
 		 R"({"keystrokes":[{"scancode":65, "keycode":97, "modifiers":0}, {"scancode":257, "keycode":13, "modifiers":1}]})"},
 	};
@@ -221,6 +222,7 @@ TEST(Encoding, the_command_registry_is_input_pause_resume_focus_and_placing) {
 			{"pause", CommandKind::Action},
 			{"place_part", CommandKind::Action},
 			{"place_root", CommandKind::Action},
+			{"remove_part", CommandKind::Action},
 			{"resume", CommandKind::Action},
 			{"type", CommandKind::Action},
 		})

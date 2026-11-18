@@ -7,6 +7,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "avatar/avatar_module.hpp"
+#include "building/connectivity.hpp"
 #include "building/overlap.hpp"
 #include "building/part.hpp"
 #include "building/structure.hpp"
@@ -18,9 +19,6 @@ namespace trillek::building {
 namespace {
 
 using engine::spatial::Transform;
-
-// How far apart two Connection Points can be and still meet, in meters, and two directions and still face.
-constexpr float kMeetTolerance = 1e-3F;
 
 // The world-space box of `structure`'s Part `entry`, or none when its Part type has no Part prefab.
 std::optional<aim::Box> EntryBox(const flecs::world& world, const flecs::entity structure, const PartEntry& entry) {
@@ -84,7 +82,7 @@ std::optional<ConnectionPoint> TargetPoint(const PartType& type, const PartEntry
 	return std::nullopt;
 }
 
-// The aimed Part of a PlacePart, as found in its Structure.
+// The aimed Part of a PlacePart or RemovePart, as found in its Structure.
 struct Aimed {
 	flecs::entity structure;
 	StructurePose pose;
@@ -93,17 +91,17 @@ struct Aimed {
 	Cell footprint;
 };
 
-// Check 1: the Structure and the aimed Part exist.
-std::expected<Aimed, std::string> FindAimed(const flecs::world& world, const PlacePart& command) {
-	const flecs::entity structure = FindStructure(world, command.structure);
+// Check 1: the Structure and the Part at `anchor` exist.
+std::expected<Aimed, std::string> FindAimed(const flecs::world& world, const netcode::NetworkId id, const Cell& anchor) {
+	const flecs::entity structure = FindStructure(world, id);
 	const auto* pose = structure ? structure.try_get<StructurePose>() : nullptr;
 	if (pose == nullptr) {
-		return std::unexpected(std::format("there is no Structure with Network Id {}", command.structure.value));
+		return std::unexpected(std::format("there is no Structure with Network Id {}", id.value));
 	}
-	const auto entry = FindEntry(structure, command.anchor);
+	const auto entry = FindEntry(structure, anchor);
 	const flecs::entity prefab = entry ? FindPartPrefab(world, entry->type) : flecs::entity{};
 	if (!prefab) {
-		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(command.anchor)));
+		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(anchor)));
 	}
 	const PartType& type = prefab.get<PartType>();
 	return Aimed{
@@ -195,7 +193,7 @@ std::expected<void, std::string> CheckPlaceRoot(const flecs::entity placer, cons
 
 std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer, const PlacePart& command) {
 	const flecs::world world = WorldOf(placer.world());
-	const auto aimed = FindAimed(world, command);
+	const auto aimed = FindAimed(world, command.structure, command.anchor);
 	if (!aimed) {
 		return std::unexpected(aimed.error());
 	}
@@ -232,6 +230,27 @@ std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer,
 	return placed;
 }
 
+std::expected<void, std::string> CheckRemovePart(const flecs::entity placer, const RemovePart& command) {
+	const flecs::world world = WorldOf(placer.world());
+	const auto aimed = FindAimed(world, command.structure, command.anchor);
+	if (!aimed) {
+		return std::unexpected(aimed.error());
+	}
+	if (auto inRange = CheckRange(placer, PartBox(aimed->pose, aimed->entry.anchor, aimed->footprint)); !inRange) {
+		return inRange;
+	}
+	const auto lookup = [&world](const std::string_view type) -> const PartType* {
+		const flecs::entity prefab = FindPartPrefab(world, type);
+		return prefab ? &prefab.get<PartType>() : nullptr;
+	};
+	if (!StaysConnected(aimed->structure.get<PartList>().parts, command.anchor, lookup)) {
+		return std::unexpected(
+			command.anchor == kRootAnchor ? "the Root Part goes last" : "it would cut Parts off from the Root Part"
+		);
+	}
+	return {};
+}
+
 Face AimedFace(const StructurePose& pose, const PartEntry& entry, const Cell& orientedFootprint, const glm::vec3 hit) {
 	const glm::vec3 halfExtents = CellCenter(orientedFootprint) * 0.5F;
 	const glm::vec3 local = (WorldToGrid(pose, hit) - PartCenter(entry.anchor, orientedFootprint)) / halfExtents;
@@ -261,8 +280,10 @@ void RegisterPlacing(flecs::world& world) {
 		.member("type", &PlacePart::type)
 		.member("orientation", &PlacePart::orientation)
 		.member("connectionPoint", &PlacePart::connectionPoint);
+	world.component<RemovePart>().member("structure", &RemovePart::structure).member("anchor", &RemovePart::anchor);
 	netcode::RegisterCommand<PlaceRoot>(world, "place_root", netcode::CommandKind::Action);
 	netcode::RegisterCommand<PlacePart>(world, "place_part", netcode::CommandKind::Action);
+	netcode::RegisterCommand<RemovePart>(world, "remove_part", netcode::CommandKind::Action);
 }
 
 } // namespace trillek::building

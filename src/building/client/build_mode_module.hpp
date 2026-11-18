@@ -47,6 +47,10 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it, as
 //   a PlaceRoot Command; with any other type, on the aimed Part as AimedPartPlacement says, once CheckPlacePart
 //   accepts it, as a PlacePart Command. Nothing is predicted: a Part shows when the Part list brings it.
+// - Del removes the aimed Part, whatever type is selected, as a RemovePart Command once CheckRemovePart accepts it,
+//   and sends nothing otherwise.
+// Its HighlightRemovable system tints the aimed Part orange while Del would remove it and dim red while it would be
+// refused, in Build mode outside Focus.
 // Its UpdateBuildHint system sets each BuildHint label's text and keeps it at the bottom center of the window.
 class BuildModeModule {
 public:
@@ -68,5 +72,11 @@ bool SendPlaceRoot(flecs::entity avatar, const PlaceRoot& command);
 
 // Sends `command` for the own Avatar `avatar` if CheckPlacePart accepts it, and says whether it did.
 bool SendPlacePart(flecs::entity avatar, const PlacePart& command);
+
+// The removal of the Part the Aim is on, or none when the Aim isn't on a Part.
+[[nodiscard]] std::optional<RemovePart> AimedPartRemoval(const flecs::world& world);
+
+// Sends `command` for the own Avatar `avatar` if CheckRemovePart accepts it, and says whether it did.
+bool SendRemovePart(flecs::entity avatar, const RemovePart& command);
 
 } // namespace trillek::building

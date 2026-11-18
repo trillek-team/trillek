@@ -66,12 +66,26 @@ struct PlacePart {
 //    against the level: the Framework has no overlap query.
 [[nodiscard]] std::expected<PartEntry, std::string> CheckPlacePart(flecs::entity placer, const PlacePart& command);
 
+// The Action Command that removes a Part: the Structure's Network Id and the Part's anchor Cell. Registered as
+// "remove_part".
+struct RemovePart {
+	netcode::NetworkId structure;
+	Cell anchor;
+};
+
+// Whether the Avatar `placer` may remove the Part `command` names, or why not, checked in order:
+// 1. the Structure and the Part exist;
+// 2. range: the Part's box is within `placer`'s Interaction Range of its eye;
+// 3. the Structure stays whole (StaysConnected): no other Part is cut off from the Root Part, and the Root Part goes
+//    only as the last Part.
+[[nodiscard]] std::expected<void, std::string> CheckRemovePart(flecs::entity placer, const RemovePart& command);
+
 // The face of the Part `entry`, in the Structure posed at `pose`, that the world-space point `hit` is on: the dominant
 // axis of `hit` in the Part's box along the grid, so a point on a wedge's slope gives the box face nearest it.
 // `orientedFootprint` is the Part type's footprint turned by the Part's orientation.
 [[nodiscard]] Face AimedFace(const StructurePose& pose, const PartEntry& entry, const Cell& orientedFootprint, glm::vec3 hit);
 
-// Registers PlaceRoot and PlacePart as Commands. Called by BuildingModule.
+// Registers PlaceRoot, PlacePart and RemovePart as Commands. Called by BuildingModule.
 void RegisterPlacing(flecs::world& world);
 
 } // namespace trillek::building

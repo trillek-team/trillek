@@ -33,6 +33,21 @@ void GrowStructure(const flecs::world& world, const PlacePart& command, PartEntr
 	structure.set<PartList>(std::move(list));
 }
 
+// Takes the Part at `command.anchor` out of the Structure; the last Part ends the Structure, which is forgotten first so
+// its Network Id is never reused.
+void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
+	const flecs::entity structure = FindStructure(world, command.structure);
+	PartList list = structure.get<PartList>();
+	// CheckRemovePart lets the Root Part go only as the last Part, so the one entry left is the Root Part.
+	if (list.parts.size() == 1) {
+		world.get<netcode::ReplicationRef>().replication->Forget(command.structure);
+		structure.destruct();
+		return;
+	}
+	std::erase_if(list.parts, [&](const PartEntry& entry) { return entry.anchor == command.anchor; });
+	structure.set<PartList>(std::move(list));
+}
+
 } // namespace
 
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
@@ -71,6 +86,21 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			return;
 		}
 		GrowStructure(stage, command, std::move(*checked));
+	});
+
+	netcode::HandleCommand<RemovePart>(world, [](const flecs::entity avatar, const RemovePart& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckRemovePart(avatar, command); !checked) {
+			engine::ecs::WorldLog(stage).info(
+				"[Building] Refused {} removing {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		ShrinkStructure(stage, command);
 	});
 }
 
