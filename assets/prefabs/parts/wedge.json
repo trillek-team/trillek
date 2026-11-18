@@ -1,0 +1,25 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 1, 1],
+			"connection_points": ["bottom", "back"]
+		},
+		"mesh": {
+			"path": "models/parts/wedge.obj"
+		},
+		"material": {
+			"color": [150, 200, 255, 255],
+			"unlit": true
+		},
+		"albedo": {
+			"path": "models/parts/cube.png"
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "mesh",
+			"mesh_path": "models/parts/wedge.glb"
+		}
+	}
+}

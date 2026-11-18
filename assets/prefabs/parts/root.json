@@ -8,7 +8,8 @@
 			"path": "models/parts/cube.obj"
 		},
 		"material": {
-			"color": [255, 170, 60, 255]
+			"color": [255, 170, 60, 255],
+			"unlit": true
 		},
 		"albedo": {
 			"path": "models/parts/cube.png"

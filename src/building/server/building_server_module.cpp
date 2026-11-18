@@ -26,6 +26,13 @@ void StartStructure(const flecs::world& world, const PlaceRoot& command) {
 	structure.set<PartList>({.parts = {{.type = std::string(kRootPartType), .anchor = {}}}});
 }
 
+void GrowStructure(const flecs::world& world, const PlacePart& command, PartEntry placed) {
+	const flecs::entity structure = FindStructure(world, command.structure);
+	PartList list = structure.get<PartList>();
+	list.parts.push_back(std::move(placed));
+	structure.set<PartList>(std::move(list));
+}
+
 } // namespace
 
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
@@ -47,6 +54,23 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			return;
 		}
 		StartStructure(stage, command);
+	});
+
+	netcode::HandleCommand<PlacePart>(world, [](const flecs::entity avatar, const PlacePart& command) {
+		const flecs::world stage = avatar.world();
+		auto checked = CheckPlacePart(avatar, command);
+		if (!checked) {
+			engine::ecs::WorldLog(stage).info(
+				"[Building] Refused {} placing a '{}' on {} of Structure {}: {}",
+				avatar.name().c_str(),
+				command.type,
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		GrowStructure(stage, command, std::move(*checked));
 	});
 }
 

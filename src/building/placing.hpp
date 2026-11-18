@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -7,6 +8,10 @@
 #include <glm/glm.hpp>
 
 #include "aim/aim.hpp"
+#include "building/cell.hpp"
+#include "building/orientation.hpp"
+#include "building/structure.hpp"
+#include "netcode/netcode_module.hpp"
 
 // Placing as both worlds check it: the Commands a Client sends, and the one validation function the Client's pre-check
 // and the Server share, so the two never drift.
@@ -35,7 +40,38 @@ struct PlaceRoot {
 // That the ground under it faces up is the Client's to check, from the Aim; the Server never recomputes the ray.
 [[nodiscard]] std::expected<void, std::string> CheckPlaceRoot(flecs::entity placer, const PlaceRoot& command);
 
-// Registers PlaceRoot as a Command. Called by BuildingModule.
+// The Action Command that grows a Structure by one Part: the aimed Part, by its Structure's Network Id and its anchor
+// Cell, and its aimed face, along the Structure's grid; then what to place there: a Part type's name (as in
+// kPartTypes), its orientation (0 to 23) and which of the type's Connection Points, by index in its Part type, attaches
+// to the aimed face. Where the new Part goes follows from these (see CheckPlacePart). Registered as "place_part".
+struct PlacePart {
+	netcode::NetworkId structure;
+	Cell anchor;
+	Face face{Face::Top};
+	std::string type;
+	std::uint32_t orientation{0};
+	std::uint32_t connectionPoint{0};
+};
+
+// Whether the Avatar `placer` may place the Part `command` asks for and, if so, the Part list entry it adds, or why
+// not, checked in order:
+// 1. the Structure and the aimed Part exist;
+// 2. range: the aimed Part's box is within `placer`'s Interaction Range of its eye;
+// 3. the type names a Part prefab, and the orientation and Connection Point are ones it has;
+// 4. the aimed face has a Connection Point, and the chosen one, turned by the orientation, faces it head on. The new
+//    Part is posed so the two meet and its footprint lands on whole Cells: snapping is fully determined, with no
+//    search for a free Cell;
+// 5. the new Part's Cells are free in this Structure;
+// 6. its box overlaps no other Structure's Part and no Avatar's capsule, `placer`'s own included. There's no check
+//    against the level: the Framework has no overlap query.
+[[nodiscard]] std::expected<PartEntry, std::string> CheckPlacePart(flecs::entity placer, const PlacePart& command);
+
+// The face of the Part `entry`, in the Structure posed at `pose`, that the world-space point `hit` is on: the dominant
+// axis of `hit` in the Part's box along the grid, so a point on a wedge's slope gives the box face nearest it.
+// `orientedFootprint` is the Part type's footprint turned by the Part's orientation.
+[[nodiscard]] Face AimedFace(const StructurePose& pose, const PartEntry& entry, const Cell& orientedFootprint, glm::vec3 hit);
+
+// Registers PlaceRoot and PlacePart as Commands. Called by BuildingModule.
 void RegisterPlacing(flecs::world& world);
 
 } // namespace trillek::building

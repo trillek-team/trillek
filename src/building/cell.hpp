@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <compare>
 #include <cstdint>
 #include <string>
@@ -24,6 +25,27 @@ struct Cell {
 // The center of `cell` in its Structure's grid, in meters.
 [[nodiscard]] inline glm::vec3 CellCenter(const Cell& cell) {
 	return {static_cast<float>(cell.x), static_cast<float>(cell.y), static_cast<float>(cell.z)};
+}
+
+// The Cell whose center is nearest `point`, in a Structure's grid; also a size rounded to whole Cells.
+[[nodiscard]] inline Cell NearestCell(const glm::vec3 point) {
+	return {
+		static_cast<std::int32_t>(std::lround(point.x)),
+		static_cast<std::int32_t>(std::lround(point.y)),
+		static_cast<std::int32_t>(std::lround(point.z)),
+	};
+}
+
+// Calls `visit` with each Cell of the box of `size` Cells whose lowest corner is `anchor`.
+template<typename Visit>
+void ForEachCell(const Cell& anchor, const Cell& size, Visit&& visit) {
+	for (std::int32_t x = 0; x < size.x; ++x) {
+		for (std::int32_t y = 0; y < size.y; ++y) {
+			for (std::int32_t z = 0; z < size.z; ++z) {
+				visit(anchor + Cell{x, y, z});
+			}
+		}
+	}
 }
 
 } // namespace trillek::building

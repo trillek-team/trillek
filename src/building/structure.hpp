@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -8,7 +10,9 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
+#include "aim/aim.hpp"
 #include "building/cell.hpp"
+#include "netcode/netcode_module.hpp"
 
 // A Structure as both worlds hold it: one entity whose Transform is its grid, carrying its pose and Part list, which
 // replicate by Stream Replication, and a child entity with a static body for each Part, which each world builds from
@@ -26,11 +30,13 @@ struct StructurePose {
 	float yaw{0.0F};
 };
 
-// One Part of a Structure: its Part type's name (as in kPartTypes) and its anchor Cell, the lowest corner of its
-// footprint in the Structure's grid. A Structure has at most one Part per anchor Cell, which addresses it.
+// One Part of a Structure: its Part type's name (as in kPartTypes), its anchor Cell, the lowest corner of its
+// footprint in the Structure's grid, and its orientation (0 to 23, see orientation.hpp), which turns the Part about
+// its footprint's center. A Structure has at most one Part per anchor Cell, which addresses it.
 struct PartEntry {
 	std::string type;
 	Cell anchor;
+	std::uint32_t orientation{0};
 };
 
 // Every Part of a Structure. A Stream Replicated Component with the stream_list trait, so placing or removing a Part
@@ -61,6 +67,33 @@ void BuildStructure(flecs::entity structure);
 
 // The Part child of `structure` anchored at `anchor`, or a null entity.
 [[nodiscard]] flecs::entity FindPart(flecs::entity structure, const Cell& anchor);
+
+// The world `stage` belongs to, never a stage of it: iterating a component's tables reads world storage, so code that
+// may run inside a system iterates this instead.
+[[nodiscard]] flecs::world WorldOf(const flecs::world& stage);
+
+// The Structure carrying Network Id `id` in this world, Server or Client, or a null entity.
+[[nodiscard]] flecs::entity FindStructure(const flecs::world& world, netcode::NetworkId id);
+
+// The Part list entry of `structure` anchored at `anchor`, or none.
+[[nodiscard]] std::optional<PartEntry> FindEntry(flecs::entity structure, const Cell& anchor);
+
+// The Part list entry of the Part child `part`, from its Structure's Part list, or none when `part` is no Part child.
+[[nodiscard]] std::optional<PartEntry> EntryOf(flecs::entity part);
+
+// Where the center of a Part anchored at `anchor` sits in its Structure's grid: the center of its footprint, `footprint`
+// already turned by the Part's orientation.
+[[nodiscard]] glm::vec3 PartCenter(const Cell& anchor, const Cell& orientedFootprint);
+
+// Where the point `inGrid`, in a Structure's grid, is in the world, for the Structure posed at `pose`.
+[[nodiscard]] glm::vec3 GridToWorld(const StructurePose& pose, glm::vec3 inGrid);
+
+// Where the world-space point `inWorld` is in the grid of the Structure posed at `pose`.
+[[nodiscard]] glm::vec3 WorldToGrid(const StructurePose& pose, glm::vec3 inWorld);
+
+// The world-space box a Part anchored at `anchor`, with `orientedFootprint` its footprint turned by its orientation,
+// fills in the Structure posed at `pose`: its whole Cells, whatever its collider, so a wedge's box is its Cell.
+[[nodiscard]] aim::Box PartBox(const StructurePose& pose, const Cell& anchor, const Cell& orientedFootprint);
 
 // Registers the Structure components, marks the pose and Part list for Stream Replication, and adds the observer that
 // runs BuildStructure. Called by BuildingModule.

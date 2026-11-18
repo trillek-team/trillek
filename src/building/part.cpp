@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "building/orientation.hpp"
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "netcode/encoding.hpp"
@@ -18,16 +19,15 @@ using json = nlohmann::json;
 
 std::string PrefabName(const std::string_view type) { return std::format("{}::{}", kPartsScope, type); }
 
-// The six faces' outward directions, by name.
+// The six faces' outward directions, by the names Part type files use.
 const std::map<std::string, glm::vec3, std::less<>>& Faces() {
-	static const std::map<std::string, glm::vec3, std::less<>> faces{
-		{"top", {0.0F, 1.0F, 0.0F}},
-		{"bottom", {0.0F, -1.0F, 0.0F}},
-		{"right", {1.0F, 0.0F, 0.0F}},
-		{"left", {-1.0F, 0.0F, 0.0F}},
-		{"front", {0.0F, 0.0F, -1.0F}},
-		{"back", {0.0F, 0.0F, 1.0F}},
-	};
+	static const std::map<std::string, glm::vec3, std::less<>> faces = [] {
+		std::map<std::string, glm::vec3, std::less<>> all;
+		for (const Face face : kFaces) {
+			all.emplace(FaceName(face), FaceNormal(face));
+		}
+		return all;
+	}();
 	return faces;
 }
 

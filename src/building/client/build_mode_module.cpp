@@ -9,7 +9,9 @@
 
 #include "aim/client/aim_client_module.hpp"
 #include "building/building_module.hpp"
+#include "building/orientation.hpp"
 #include "building/part.hpp"
+#include "building/structure.hpp"
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
@@ -45,13 +47,24 @@ bool IsLevelEntity(flecs::entity entity) {
 	return false;
 }
 
+bool RootSelected(const BuildMode& mode) { return kPartTypes[mode.selected] == kRootPartType; }
+
+// How many Connection Points the selected Part type has, 0 when it has no Part prefab.
+std::uint32_t SelectedConnectionPoints(const flecs::world& world, const BuildMode& mode) {
+	const flecs::entity prefab = FindPartPrefab(world, kPartTypes[mode.selected]);
+	return prefab ? static_cast<std::uint32_t>(prefab.get<PartType>().connectionPoints.size()) : 0U;
+}
+
 void Place(const flecs::entity avatar, const BuildMode& mode) {
 	const flecs::world world = avatar.world();
-	if (kPartTypes[mode.selected] != kRootPartType) {
+	if (RootSelected(mode)) {
+		if (const auto command = AimedRootPlacement(world, mode, avatar.get<movement::ViewAngles>().yaw)) {
+			SendPlaceRoot(avatar, *command);
+		}
 		return;
 	}
-	if (const auto command = AimedRootPlacement(world, mode, avatar.get<movement::ViewAngles>().yaw)) {
-		SendPlaceRoot(avatar, *command);
+	if (const auto command = AimedPartPlacement(world, mode)) {
+		SendPlacePart(avatar, *command);
 	}
 }
 
@@ -73,14 +86,25 @@ void UpdateBuildMode(const flecs::entity avatar) {
 			mode.selected = static_cast<std::uint32_t>(i);
 		}
 	}
-	if (input.WasKeyPressed(KeyCode::Equals)) {
-		mode.heightOffset += kHeightOffsetStep;
+	if (RootSelected(mode)) {
+		if (input.WasKeyPressed(KeyCode::Equals)) {
+			mode.heightOffset += kHeightOffsetStep;
+		}
+		if (input.WasKeyPressed(KeyCode::Minus)) {
+			mode.heightOffset = std::max(mode.heightOffset - kHeightOffsetStep, 0.0F);
+		}
+		if (input.WasKeyPressed(KeyCode::R)) {
+			mode.yawSteps = (mode.yawSteps + 1) % kRootYawStepsPerTurn;
+		}
 	}
-	if (input.WasKeyPressed(KeyCode::Minus)) {
-		mode.heightOffset = std::max(mode.heightOffset - kHeightOffsetStep, 0.0F);
-	}
-	if (input.WasKeyPressed(KeyCode::R)) {
-		mode.yawSteps = (mode.yawSteps + 1) % kRootYawStepsPerTurn;
+	else {
+		if (input.WasKeyPressed(KeyCode::R)) {
+			mode.spin = (mode.spin + 1) % 4;
+		}
+		const std::uint32_t points = SelectedConnectionPoints(world, mode);
+		if (input.WasKeyPressed(KeyCode::T) && points > 1) {
+			mode.attach = (mode.attach % points + 1) % points;
+		}
 	}
 	if (input.mouse.left.pressed) {
 		Place(avatar, mode);
@@ -92,8 +116,11 @@ std::string HintText(const BuildMode& mode) {
 		return {};
 	}
 	std::string text = std::format("Build: {} [1-7] | LMB place", kPartTypes[mode.selected]);
-	if (kPartTypes[mode.selected] == kRootPartType) {
+	if (RootSelected(mode)) {
 		text += std::format(" | R spin | =/- height | Root: {:+.2f} m", mode.heightOffset);
+	}
+	else {
+		text += " | Del remove | R spin | T attach";
 	}
 	return text + " | B leave";
 }
@@ -120,6 +147,48 @@ bool SendPlaceRoot(const flecs::entity avatar, const PlaceRoot& command) {
 	return true;
 }
 
+std::optional<PlacePart> AimedPartPlacement(const flecs::world& world, const BuildMode& mode) {
+	const flecs::entity aimed = aim::AimedEntity(world);
+	const auto entry = EntryOf(aimed);
+	const flecs::entity structure = entry ? aimed.parent() : flecs::entity{};
+	const auto* id = structure ? structure.try_get<netcode::NetworkId>() : nullptr;
+	const auto* pose = structure ? structure.try_get<StructurePose>() : nullptr;
+	const flecs::entity aimedPrefab = entry ? FindPartPrefab(world, entry->type) : flecs::entity{};
+	const flecs::entity prefab = FindPartPrefab(world, kPartTypes[mode.selected]);
+	if (id == nullptr || pose == nullptr || !aimedPrefab || !prefab) {
+		return std::nullopt;
+	}
+	const auto& points = prefab.get<PartType>().connectionPoints;
+	if (points.empty()) {
+		return std::nullopt;
+	}
+	const Cell aimedFootprint = OrientedFootprint(aimedPrefab.get<PartType>().footprint, entry->orientation);
+	const Face face = AimedFace(*pose, *entry, aimedFootprint, world.get<aim::Aim>().point);
+	const std::uint32_t attach = mode.attach % static_cast<std::uint32_t>(points.size());
+	const auto orientation = OrientationFacing(points[attach].direction, face, mode.spin);
+	if (!orientation) {
+		return std::nullopt;
+	}
+	return PlacePart{
+		.structure = *id,
+		.anchor = entry->anchor,
+		.face = face,
+		.type = std::string(kPartTypes[mode.selected]),
+		.orientation = *orientation,
+		.connectionPoint = attach,
+	};
+}
+
+bool SendPlacePart(const flecs::entity avatar, const PlacePart& command) {
+	const flecs::world world = avatar.world();
+	if (const auto checked = CheckPlacePart(avatar, command); !checked) {
+		engine::ecs::WorldLog(world).debug("[Building] Not placing a '{}': {}", command.type, checked.error());
+		return false;
+	}
+	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
+	return true;
+}
+
 BuildModeModule::BuildModeModule(flecs::world& world) {
 	world.import<BuildingModule>();
 	world.import<movement::AvatarInputModule>();
@@ -131,7 +200,9 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.member("active", &BuildMode::active)
 		.member("selected", &BuildMode::selected)
 		.member("heightOffset", &BuildMode::heightOffset)
-		.member("yawSteps", &BuildMode::yawSteps);
+		.member("yawSteps", &BuildMode::yawSteps)
+		.member("attach", &BuildMode::attach)
+		.member("spin", &BuildMode::spin);
 	world.set<BuildMode>({});
 	world.component<BuildHint>();
 	// Registered here too (a no-op once the Framework's UIModule has), so UpdateBuildMode never registers it lazily.

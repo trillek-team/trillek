@@ -59,7 +59,11 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   trillek.building.BuildingModule.PartList` on each port to compare them; a Client builds the Part children from the
   Part list, so their presence on 27760 shows it applied it. The own Player's Build mode is the Client's
   `trillek.building.BuildModeModule.BuildMode` singleton. To place by input, `press-keys "B"`, aim the view at the
-  floor (`ViewAngles` pitch about -0.6), then `override-input` a left click and `restore-input` straight after.
+  floor (`ViewAngles` pitch about -0.6), then `override-input` a left click and `restore-input` straight after. For a
+  cube or wedge, `press-keys "Key2"` (or `Key3`, then `T` to attach a wedge by its back), and aim at a Part's face:
+  `trillek.aim.AimClientModule.Aim` shows what the ray hit before you click. The overridden click stays down for the
+  few Frames until `restore-input`, so it can place a second Part on the one it just placed (offline) or send a
+  duplicate the Server refuses (over the network). Aim so that a repeat lands somewhere refused, or count on it.
 - **Remote Avatars** (every Avatar on a Client but its own) have no `CharacterBody` or `MoveIntent`: Replication
   alone places them. They show a Snapshot delay (100 ms) behind the Server, so a read on the Client trails one on the
   Server while the Avatar moves and matches once it stops. Their `trillek.netcode.InterpolationModule.InterpolationBuffer`

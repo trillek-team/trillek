@@ -3,8 +3,10 @@
 #include <format>
 #include <set>
 
+#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
+#include "building/orientation.hpp"
 #include "building/part.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
@@ -16,10 +18,7 @@ namespace {
 
 using engine::spatial::Transform;
 
-// Where a Part anchored at `anchor` sits in its Structure's grid: the center of its footprint.
-glm::vec3 PartCenter(const Cell& anchor, const Cell& footprint) {
-	return CellCenter(anchor) + (CellCenter(footprint) - glm::vec3{1.0F}) * 0.5F;
-}
+glm::quat YawRotation(const float yaw) { return glm::angleAxis(yaw, glm::vec3{0.0F, 1.0F, 0.0F}); }
 
 // Puts `structure` where its pose says. Before any Part child is placed: a static body's place is fixed from its
 // parent's when its own Transform is set.
@@ -41,7 +40,10 @@ flecs::entity SpawnPart(const flecs::entity structure, const PartEntry& entry, c
 		.entity()
 		.child_of(structure)
 		.set_name(PartName(entry.anchor).c_str())
-		.set<Transform>({.position = PartCenter(entry.anchor, type.footprint)})
+		.set<Transform>({
+			.position = PartCenter(entry.anchor, OrientedFootprint(type.footprint, entry.orientation)),
+			.rotation = OrientationEuler(entry.orientation),
+		})
 		.is_a(prefab);
 }
 
@@ -70,7 +72,9 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 		}
 		std::string name = PartName(entry.anchor);
 		flecs::entity part;
-		if (const auto found = children.find(name); found != children.end() && found->second.has(flecs::IsA, prefab)) {
+		const auto found = children.find(name);
+		if (found != children.end() && found->second.has(flecs::IsA, prefab)
+			&& found->second.get<Transform>().rotation == OrientationEuler(entry.orientation)) {
 			part = found->second;
 		}
 		else {
@@ -81,14 +85,8 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 			part = SpawnPart(structure, entry, prefab);
 		}
 		kept.insert(std::move(name));
-		const Cell& footprint = prefab.get<PartType>().footprint;
-		for (std::int32_t x = 0; x < footprint.x; ++x) {
-			for (std::int32_t y = 0; y < footprint.y; ++y) {
-				for (std::int32_t z = 0; z < footprint.z; ++z) {
-					cells.parts[entry.anchor + Cell{x, y, z}] = part.id();
-				}
-			}
-		}
+		const Cell footprint = OrientedFootprint(prefab.get<PartType>().footprint, entry.orientation);
+		ForEachCell(entry.anchor, footprint, [&](const Cell& cell) { cells.parts[cell] = part.id(); });
 	}
 	for (const auto& [name, child] : children) {
 		if (!kept.contains(name)) {
@@ -104,7 +102,42 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 	}
 }
 
+// The first entry of `structure`'s Part list that `match` accepts, or none.
+template<typename Match>
+std::optional<PartEntry> FindEntryWhere(const flecs::entity structure, Match&& match) {
+	const auto* list = structure ? structure.try_get<PartList>() : nullptr;
+	if (list == nullptr) {
+		return std::nullopt;
+	}
+	for (const PartEntry& entry : list->parts) {
+		if (match(entry)) {
+			return entry;
+		}
+	}
+	return std::nullopt;
+}
+
 } // namespace
+
+glm::vec3 PartCenter(const Cell& anchor, const Cell& orientedFootprint) {
+	return CellCenter(anchor) + (CellCenter(orientedFootprint) - glm::vec3{1.0F}) * 0.5F;
+}
+
+glm::vec3 GridToWorld(const StructurePose& pose, const glm::vec3 inGrid) {
+	return pose.origin + YawRotation(pose.yaw) * inGrid;
+}
+
+glm::vec3 WorldToGrid(const StructurePose& pose, const glm::vec3 inWorld) {
+	return glm::inverse(YawRotation(pose.yaw)) * (inWorld - pose.origin);
+}
+
+aim::Box PartBox(const StructurePose& pose, const Cell& anchor, const Cell& orientedFootprint) {
+	return {
+		.center = GridToWorld(pose, PartCenter(anchor, orientedFootprint)),
+		.halfExtents = CellCenter(orientedFootprint) * 0.5F,
+		.rotation = YawRotation(pose.yaw),
+	};
+}
 
 std::string PartName(const Cell& anchor) { return std::format("p_{}_{}_{}", anchor.x, anchor.y, anchor.z); }
 
@@ -132,10 +165,42 @@ flecs::entity FindPart(const flecs::entity structure, const Cell& anchor) {
 	return part && part.has<PartType>() ? part : flecs::entity{};
 }
 
+flecs::world WorldOf(const flecs::world& stage) {
+	return flecs::world(const_cast<ecs_world_t*>(ecs_get_world(stage.c_ptr())));
+}
+
+flecs::entity FindStructure(const flecs::world& stage, const netcode::NetworkId id) {
+	const flecs::world world = WorldOf(stage);
+	flecs::entity found;
+	world.each(world.id<Structure>(), [&](const flecs::entity structure) {
+		const auto* carried = structure.try_get<netcode::NetworkId>();
+		if (!found && carried != nullptr && *carried == id && !structure.has(flecs::Prefab)) {
+			found = structure;
+		}
+	});
+	return found;
+}
+
+std::optional<PartEntry> FindEntry(const flecs::entity structure, const Cell& anchor) {
+	return FindEntryWhere(structure, [&](const PartEntry& entry) { return entry.anchor == anchor; });
+}
+
+std::optional<PartEntry> EntryOf(const flecs::entity part) {
+	if (!part || !part.has<PartType>()) {
+		return std::nullopt;
+	}
+	// A Part child is named by its anchor Cell.
+	const std::string_view name = part.name().c_str();
+	return FindEntryWhere(part.parent(), [&](const PartEntry& entry) { return PartName(entry.anchor) == name; });
+}
+
 void RegisterStructures(flecs::world& world) {
 	world.component<Structure>();
 	world.component<StructurePose>().member("origin", &StructurePose::origin).member("yaw", &StructurePose::yaw);
-	world.component<PartEntry>().member("type", &PartEntry::type).member("anchor", &PartEntry::anchor);
+	world.component<PartEntry>()
+		.member("type", &PartEntry::type)
+		.member("anchor", &PartEntry::anchor)
+		.member("orientation", &PartEntry::orientation);
 	netcode::RegisterVector<PartEntry>(world);
 	world.component<PartList>().member("parts", &PartList::parts);
 	world.component<CellMap>();

@@ -11,12 +11,16 @@ namespace trillek::building {
 
 // Client-local singleton: the own Player's Build mode and what they have chosen in it, which is the Client's alone.
 // `selected` indexes kPartTypes. The Height Offset and the Root Part's extra turn (`yawSteps` 15° steps) are kept
-// between placements.
+// between Root placements. Every other Part's attach-relative orientation is kept between placements: which of its
+// Connection Points attaches (`attach`, taken modulo the selected type's count) and how many quarter turns about the
+// aimed face it is spun (`spin`).
 struct BuildMode {
 	bool active{false};
 	std::uint32_t selected{0};
 	float heightOffset{0.0F};
 	int yawSteps{0};
+	std::uint32_t attach{0};
+	std::uint32_t spin{0};
 };
 
 // Tag for the UI Label that shows Build mode's selection and controls, hidden outside it. The entity also needs a
@@ -37,9 +41,12 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // building keys, ignored while the Avatar is in Focus or a UI element has keyboard focus:
 // - B enters and leaves Build mode. In it:
 // - 1 to 7 pick the Part type in kPartTypes' order; a key past the types shipped does nothing.
-// - = and - step the Height Offset by kHeightOffsetStep, never below 0; R spins the Root Part one kRootYawStep.
-// - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it
-//   for the own Avatar, as a PlaceRoot Command. Nothing is predicted: the Structure shows when it arrives.
+// - With the Root Part selected, = and - step the Height Offset by kHeightOffsetStep, never below 0, and R spins it
+//   one kRootYawStep. With any other type, R spins the Part a quarter turn about the aimed face, and T picks the next
+//   of its Connection Points to attach (nothing for a type with one).
+// - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it, as
+//   a PlaceRoot Command; with any other type, on the aimed Part as AimedPartPlacement says, once CheckPlacePart
+//   accepts it, as a PlacePart Command. Nothing is predicted: a Part shows when the Part list brings it.
 // Its UpdateBuildHint system sets each BuildHint label's text and keeps it at the bottom center of the window.
 class BuildModeModule {
 public:
@@ -53,5 +60,13 @@ public:
 
 // Sends `command` for the own Avatar `avatar` if CheckPlaceRoot accepts it, and says whether it did.
 bool SendPlaceRoot(flecs::entity avatar, const PlaceRoot& command);
+
+// The Part placement the Aim and `mode` give: the selected Part type on the aimed face of the aimed Part, attached by
+// its `mode.attach` Connection Point turned to face it and spun `mode.spin` quarter turns about it. None unless the
+// Aim is on a Part, or when that Connection Point is off the grid's axes, so it can face no face.
+[[nodiscard]] std::optional<PlacePart> AimedPartPlacement(const flecs::world& world, const BuildMode& mode);
+
+// Sends `command` for the own Avatar `avatar` if CheckPlacePart accepts it, and says whether it did.
+bool SendPlacePart(flecs::entity avatar, const PlacePart& command);
 
 } // namespace trillek::building

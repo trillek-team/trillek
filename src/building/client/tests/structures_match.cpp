@@ -30,10 +30,10 @@ std::vector<flecs::entity> Structures(const flecs::world& world) {
 	return structures;
 }
 
-std::vector<std::tuple<std::string, Cell>> SortedParts(const flecs::entity structure) {
-	std::vector<std::tuple<std::string, Cell>> parts;
-	for (const auto& [type, anchor] : structure.get<PartList>().parts) {
-		parts.emplace_back(type, anchor);
+std::vector<std::tuple<std::string, Cell, std::uint32_t>> SortedParts(const flecs::entity structure) {
+	std::vector<std::tuple<std::string, Cell, std::uint32_t>> parts;
+	for (const auto& [type, anchor, orientation] : structure.get<PartList>().parts) {
+		parts.emplace_back(type, anchor, orientation);
 	}
 	std::ranges::sort(parts);
 	return parts;
@@ -55,6 +55,12 @@ void ExpectPartMatches(const flecs::entity onServer, const flecs::entity onClien
 	const glm::vec3 served = onServer.get<WorldTransform>().position;
 	const glm::vec3 built = onClient.get<WorldTransform>().position;
 	EXPECT_LT(glm::length(built - served), 1e-4F) << where << ": the Part isn't where the Server has it";
+	const glm::mat3 servedTurn(onServer.get<WorldTransform>().matrix);
+	const glm::mat3 builtTurn(onClient.get<WorldTransform>().matrix);
+	for (int column = 0; column < 3; ++column) {
+		EXPECT_LT(glm::length(builtTurn[column] - servedTurn[column]), 1e-4F)
+			<< where << ": the Part isn't turned as the Server has it";
+	}
 	const auto& physics = onClient.world().get<engine::physics::JoltBackend>();
 	EXPECT_TRUE(physics.HasBody(onClient.id())) << where << ": the Client built no body for the Part";
 }
