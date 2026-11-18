@@ -2,6 +2,7 @@
 
 #include "aim/aim.hpp"
 #include "avatar/avatar_module.hpp"
+#include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
@@ -23,6 +24,7 @@ BuildingModule::BuildingModule(flecs::world& world) {
 	RegisterPartTypes(world);
 	RegisterStructures(world);
 	RegisterPlacing(world);
+	RegisterGhost(world);
 }
 
 std::expected<void, std::string> DefineBuildingPrefabs(flecs::world& world) {

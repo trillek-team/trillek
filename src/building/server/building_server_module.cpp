@@ -1,6 +1,7 @@
 #include "building/server/building_server_module.hpp"
 
 #include "building/building_module.hpp"
+#include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
@@ -101,6 +102,17 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			return;
 		}
 		ShrinkStructure(stage, command);
+	});
+
+	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
+	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {
+		const bool unknownType =
+			command.ghost.kind == GhostKind::Part && !FindPartPrefab(WorldOf(avatar.world()), command.ghost.part.type);
+		if (!command.shown || unknownType) {
+			avatar.remove<Ghost>();
+			return;
+		}
+		avatar.set<Ghost>(command.ghost);
 	});
 }
 

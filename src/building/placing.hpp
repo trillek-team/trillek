@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 
 #include <flecs.h>
@@ -23,6 +24,8 @@ namespace trillek::building {
 struct PlaceRoot {
 	glm::vec3 position{0.0F};
 	float yaw{0.0F};
+
+	[[nodiscard]] bool operator==(const PlaceRoot&) const = default;
 };
 
 // The world-space box the Root Part `command` asks for would fill.
@@ -51,7 +54,14 @@ struct PlacePart {
 	std::string type;
 	std::uint32_t orientation{0};
 	std::uint32_t connectionPoint{0};
+
+	[[nodiscard]] bool operator==(const PlacePart&) const = default;
 };
+
+// Where the Part `command` asks for would go, with no placer: checks 1, 3 and 4 of CheckPlacePart (the Structure and
+// aimed Part exist, the type and Connection Point are valid, the Connection Points meet), or none when one fails. For
+// posing another Player's Ghost, which has no range or free-Cell check.
+[[nodiscard]] std::optional<PartEntry> SnapPlacement(const flecs::world& world, const PlacePart& command);
 
 // Whether the Avatar `placer` may place the Part `command` asks for and, if so, the Part list entry it adds, or why
 // not, checked in order:

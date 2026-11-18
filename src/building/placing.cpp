@@ -164,6 +164,24 @@ std::expected<void, std::string> CheckCellsFree(const flecs::entity structure, c
 	return {};
 }
 
+// Checks 3 and 4: what to place is valid, and where it snaps.
+std::expected<PartEntry, std::string> SnapChecked(const flecs::world& world, const Aimed& aimed, const PlacePart& command) {
+	const flecs::entity prefab = FindPartPrefab(world, command.type);
+	if (!prefab) {
+		return std::unexpected(std::format("Part type '{}' has no Part prefab", command.type));
+	}
+	const PartType& type = prefab.get<PartType>();
+	if (command.orientation >= kOrientationCount || command.connectionPoint >= type.connectionPoints.size()) {
+		return std::unexpected(std::format(
+			"Part type '{}' has no orientation {} or no Connection Point {}",
+			command.type,
+			command.orientation,
+			command.connectionPoint
+		));
+	}
+	return Snap(aimed, type, command);
+}
+
 } // namespace
 
 glm::vec3 RootCellCenter(const PlaceRoot& command) { return command.position + glm::vec3{0.0F, 0.5F, 0.0F}; }
@@ -191,6 +209,15 @@ std::expected<void, std::string> CheckPlaceRoot(const flecs::entity placer, cons
 	return {};
 }
 
+std::optional<PartEntry> SnapPlacement(const flecs::world& world, const PlacePart& command) {
+	const auto aimed = FindAimed(world, command.structure, command.anchor);
+	if (!aimed) {
+		return std::nullopt;
+	}
+	auto placed = SnapChecked(world, *aimed, command);
+	return placed ? std::optional<PartEntry>{std::move(*placed)} : std::nullopt;
+}
+
 std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer, const PlacePart& command) {
 	const flecs::world world = WorldOf(placer.world());
 	const auto aimed = FindAimed(world, command.structure, command.anchor);
@@ -201,25 +228,13 @@ std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer,
 	if (auto inRange = CheckRange(placer, PartBox(aimed->pose, aimed->entry.anchor, aimed->footprint)); !inRange) {
 		return std::unexpected(std::move(inRange.error()));
 	}
-	// 3. What to place.
-	const flecs::entity prefab = FindPartPrefab(world, command.type);
-	if (!prefab) {
-		return std::unexpected(std::format("Part type '{}' has no Part prefab", command.type));
-	}
-	const PartType& type = prefab.get<PartType>();
-	if (command.orientation >= kOrientationCount || command.connectionPoint >= type.connectionPoints.size()) {
-		return std::unexpected(std::format(
-			"Part type '{}' has no orientation {} or no Connection Point {}",
-			command.type,
-			command.orientation,
-			command.connectionPoint
-		));
-	}
-	auto placed = Snap(*aimed, type, command);
+	// 3 and 4. What to place, and where it snaps.
+	auto placed = SnapChecked(world, *aimed, command);
 	if (!placed) {
 		return placed;
 	}
-	const Cell footprint = OrientedFootprint(type.footprint, command.orientation);
+	const flecs::entity prefab = FindPartPrefab(world, command.type);
+	const Cell footprint = OrientedFootprint(prefab.get<PartType>().footprint, command.orientation);
 	if (auto free = CheckCellsFree(aimed->structure, placed->anchor, footprint); !free) {
 		return std::unexpected(std::move(free.error()));
 	}

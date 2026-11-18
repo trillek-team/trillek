@@ -12,6 +12,7 @@
 #include <flecs.h>
 #include <gtest/gtest.h>
 
+#include "building/ghost.hpp"
 #include "building/structure.hpp"
 #include "computers/focus.hpp"
 #include "computers/screen.hpp"
@@ -53,6 +54,14 @@ const std::map<std::string, std::function<void(flecs::entity)>>& Samples() {
 		{"trillek.building.BuildingModule.StructurePose",
 		 [](const flecs::entity entity) {
 			 entity.set<building::StructurePose>({.origin = {-6.5F, 0.75F, -3.25F}, .yaw = 0.2617994F});
+		 }},
+		{"trillek.building.BuildingModule.Ghost",
+		 [](const flecs::entity entity) {
+			 entity.set<building::Ghost>({
+				 .kind = building::GhostKind::Root,
+				 .part = {.structure = {4}, .anchor = {1, -2, 3}, .face = building::Face::Back, .type = "wedge", .orientation = 13, .connectionPoint = 1},
+				 .root = {.position = {-6.5F, 0.25F, -3.0F}, .yaw = 0.2617994F},
+			 });
 		 }},
 		{"trillek.building.BuildingModule.PartList",
 		 [](const flecs::entity entity) {
@@ -152,6 +161,7 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_
 			"engine.spatial.SpatialModule.Transform",
 			"trillek.movement.MovementModule.AvatarVelocity",
 			"trillek.movement.MovementModule.ViewAngles",
+			"trillek.building.BuildingModule.Ghost",
 			"trillek.building.BuildingModule.PartList",
 			"trillek.building.BuildingModule.StructurePose",
 			"trillek.computers.ComputerModule.ScreenOutput",
@@ -170,6 +180,8 @@ const std::map<std::string, std::string>& CommandSamples() {
 		{"place_part",
 		 R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1})"},
 		{"remove_part", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}})"},
+		{"set_ghost",
+		 R"({"shown":true, "ghost":{"kind":"Root", "part":{"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1}, "root":{"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994}}})"},
 		{"type",
 		 R"({"keystrokes":[{"scancode":65, "keycode":97, "modifiers":0}, {"scancode":257, "keycode":13, "modifiers":1}]})"},
 	};
@@ -224,6 +236,7 @@ TEST(Encoding, the_command_registry_is_input_pause_resume_focus_and_placing) {
 			{"place_root", CommandKind::Action},
 			{"remove_part", CommandKind::Action},
 			{"resume", CommandKind::Action},
+			{"set_ghost", CommandKind::Action},
 			{"type", CommandKind::Action},
 		})
 	);
