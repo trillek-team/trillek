@@ -17,8 +17,8 @@ namespace trillek::computers {
 // On the Server the pair has the final word: Type Commands reach the Keyboard it names, and ServerFocus tells the
 // Client about it. On the Client it is entered and left at once, ahead of the Server (computers/client/focus_module.hpp).
 //
-// `yawOffset` is the Client's alone, Presentation the Server leaves at 0: in Focus, mouse look turns only the camera,
-// and it is the camera child's yaw relative to the Avatar (radians, positive turns left like ViewAngles.yaw), while
+// `yawOffset` is the Client's alone, Presentation the Server leaves at 0: in Focus, mouse look turns only the camera (and is off
+// while a Screen is framed, focus_camera.hpp), and it is the camera child's yaw relative to the Avatar (radians, positive turns left like ViewAngles.yaw), while
 // ViewAngles.yaw stays frozen. However Focus ends on the Client, the pair's removal adds the offset to ViewAngles.yaw
 // (through ClampViewAngles), so the Avatar turns to where the camera looked.
 struct Focus {

@@ -14,10 +14,13 @@
 #include "building/building_module.hpp"
 #include "building/part.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
+#include "computers/client/focus_camera.hpp"
 #include "computers/client/focus_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
+#include "computers/screen.hpp"
 #include "engine/engine.hpp"
 #include "engine/physics/jolt/jolt_module.hpp"
 #include "movement/client/avatar_input_module.hpp"
@@ -34,10 +37,10 @@ using trillek::computers::Focus;
 using trillek::computers::FocusHint;
 using trillek::computers::Keyboard;
 using trillek::computers::Keystroke;
-using trillek::netcode::NetworkId;
-using trillek::netcode::OutgoingCommands;
 using trillek::movement::MoveIntent;
 using trillek::movement::ViewAngles;
+using trillek::netcode::NetworkId;
+using trillek::netcode::OutgoingCommands;
 namespace KeyCode = engine::input::KeyCode;
 
 namespace {
@@ -119,18 +122,39 @@ struct FocusWorld {
 											.set<Transform>({})
 											.set<NetworkId>({kStructureIdBase + id})
 											.set<trillek::building::PartList>({{{.type = "vidstand", .anchor = {}}}});
-		const flecs::entity stand = world.entity(trillek::building::PartName({}).c_str())
-										.child_of(structure)
-										.set<Transform>({.position = position + glm::vec3{0.0F, 1.0F, 0.0F}})
-										.set<engine::physics::RigidBody>({.motion_type = engine::physics::MotionType::Static})
-										.set<engine::physics::CollisionShape>({.box_half_extents = {0.25F, 1.0F, 0.25F}})
-										.set<Material>({.color = kWhite})
-										.set<engine::render::MeshPrimitive>({})
-										.set<trillek::building::PartType>({});
+		const flecs::entity stand =
+			world.entity(trillek::building::PartName({}).c_str())
+				.child_of(structure)
+				.set<Transform>({.position = position + glm::vec3{0.0F, 1.0F, 0.0F}})
+				.set<engine::physics::RigidBody>({.motion_type = engine::physics::MotionType::Static})
+				.set<engine::physics::CollisionShape>({.box_half_extents = {0.25F, 1.0F, 0.25F}})
+				.set<Material>({.color = kWhite})
+				.set<engine::render::MeshPrimitive>({})
+				.set<trillek::building::PartType>({});
 		const flecs::entity keyboard = world.entity().child_of(stand).add<Keyboard>().set<NetworkId>({id});
 		Frame();
 		Frame();
 		return keyboard;
+	}
+
+	// Plugs a Screen into `keyboard`'s Computer at `slot`, as a Part prefab authors it, `offset` from the stand's origin
+	// (a Vidstand's Screen is 1 m below it, facing +Z). The Computer and the Keyboard's own wiring are added the first time.
+	flecs::entity
+	AddScreen(const flecs::entity keyboard, const std::uint32_t slot, const glm::vec3 offset = {0.0F, -1.0F, 0.0F}) {
+		const flecs::entity stand = keyboard.parent();
+		flecs::entity computer = keyboard.target<trillek::computers::WiredTo>();
+		if (!computer) {
+			computer = world.entity().child_of(stand).set<trillek::computers::Computer>({});
+			keyboard.add<trillek::computers::WiredTo>(computer).set<trillek::computers::DeviceSlot>({1});
+		}
+		const flecs::entity screen = world.entity()
+										 .child_of(stand)
+										 .set<Transform>({.position = offset})
+										 .add<trillek::computers::Screen>()
+										 .set<trillek::computers::DeviceSlot>({slot})
+										 .add<trillek::computers::WiredTo>(computer);
+		Frame();
+		return screen;
 	}
 
 	// Structure Network Ids sit apart from the Keyboards', so a mix-up between them fails a test.
@@ -178,6 +202,8 @@ struct FocusWorld {
 		Frame();
 	}
 
+	[[nodiscard]] glm::vec3 CameraPosition() const { return camera.get<Transform>().position; }
+	[[nodiscard]] glm::vec3 CameraRotation() const { return camera.get<Transform>().rotation; }
 	[[nodiscard]] float CameraYaw() const { return camera.get<Transform>().rotation.y; }
 	[[nodiscard]] float AvatarYaw() const { return avatar.get<ViewAngles>().yaw; }
 	[[nodiscard]] bool HintVisible() const { return hint.get<engine::ui::UIElement>().visible; }
@@ -222,7 +248,9 @@ std::vector<Keystroke> Typed(const flecs::world& world) {
 			continue;
 		}
 		trillek::computers::Type type;
-		EXPECT_TRUE(trillek::netcode::DecodeValue(world, world.component<trillek::computers::Type>(), &type, action.value));
+		EXPECT_TRUE(
+			trillek::netcode::DecodeValue(world, world.component<trillek::computers::Type>(), &type, action.value)
+		);
 		keystrokes.append_range(type.keystrokes);
 	}
 	return keystrokes;
@@ -297,9 +325,14 @@ TEST(EnterFocus, entering_sends_enter_focus_naming_the_part_and_notes_its_tick) 
 	const auto& actions = w.world.get<OutgoingCommands>().actions;
 	ASSERT_EQ(Sent(w.world), std::vector<std::string>{"enter_focus"});
 	trillek::computers::EnterFocus enter;
-	ASSERT_TRUE(trillek::netcode::DecodeValue(
-		w.world, w.world.component<trillek::computers::EnterFocus>(), &enter, actions[0].value
-	));
+	ASSERT_TRUE(
+		trillek::netcode::DecodeValue(
+			w.world,
+			w.world.component<trillek::computers::EnterFocus>(),
+			&enter,
+			actions[0].value
+		)
+	);
 	EXPECT_EQ(enter.structure, keyboard.parent().parent().get<NetworkId>());
 	EXPECT_EQ(enter.anchor, trillek::building::Cell{});
 	EXPECT_EQ(actions[0].tick, tick);
@@ -498,6 +531,153 @@ TEST(LookInFocus, the_handed_over_yaw_wraps_like_any_view_angle) {
 
 	// 3.25 rad wraps into [-pi, pi).
 	EXPECT_NEAR(w.AvatarYaw(), 3.25F - 2.0F * glm::pi<float>(), 1e-5F);
+}
+
+// The default Camera field of view is 60 degrees. A Vidstand's Screen face is about 0.3 m tall, so the camera stops
+// about a third of a meter off it, nearly straight ahead since the face is tilted back a little (-0.12 rad of pitch).
+constexpr float kOneSecond = 60.0F;
+
+TEST(FocusCamera, entering_focus_on_a_keyboard_with_a_screen_eases_the_camera_to_frame_it) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	w.AddScreen(keyboard, 5);
+	w.PressE();
+	w.Frame();
+	const glm::vec3 early = w.CameraPosition();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	// Mid-ease it has left the eye but not arrived.
+	EXPECT_LT(early.y, InteractionRange{}.eyeHeight);
+	EXPECT_GT(early.y, 1.0F);
+	const glm::vec3 position = w.CameraPosition();
+	EXPECT_NEAR(position.x, 0.0F, 1e-3F);
+	EXPECT_NEAR(position.y, 1.0F, 0.05F);
+	EXPECT_NEAR(position.z, -1.5F, 0.1F);
+	EXPECT_NEAR(w.CameraRotation().y, 0.0F, 1e-3F);
+	EXPECT_NEAR(w.CameraRotation().x, -0.12F, 0.01F);
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), 0.0F);
+}
+
+TEST(FocusCamera, focus_on_a_keyboard_with_no_screen_leaves_the_camera_alone) {
+	FocusWorld w;
+	w.MakeKeyboard(kAhead);
+	const glm::vec3 before = w.CameraPosition();
+	w.PressE();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	ASSERT_NE(w.FocusTarget(), flecs::entity{});
+	EXPECT_EQ(w.CameraPosition(), before);
+	EXPECT_EQ(w.CameraRotation(), glm::vec3{0.0F});
+}
+
+TEST(FocusCamera, mouse_look_is_off_while_the_screen_is_framed) {
+	FocusWorld w;
+	w.AddScreen(w.MakeKeyboard(kAhead), 5);
+	w.PressE();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+	const glm::vec3 framed = w.CameraRotation();
+
+	w.Look(kMouse100PxLeft);
+	w.Frame();
+	w.Frame({KeyCode::Escape});
+
+	EXPECT_EQ(w.CameraRotation().y, framed.y);
+	EXPECT_FLOAT_EQ(w.AvatarYaw(), 0.0F);
+}
+
+TEST(FocusCamera, leaving_focus_eases_back_to_where_the_player_was_looking) {
+	FocusWorld w;
+	w.AddScreen(w.MakeKeyboard(kAhead), 5);
+	w.avatar.set<ViewAngles>({.pitch = -0.1F});
+	w.Frame();
+	const glm::vec3 look = w.CameraRotation();
+	w.PressE();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	w.Frame({KeyCode::Escape});
+	for (int i = 0; i < 12; ++i) {
+		w.Frame();
+	}
+	const glm::vec3 midway = w.CameraPosition();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	EXPECT_NEAR(w.CameraRotation().x, look.x, 1e-5F);
+	EXPECT_NEAR(w.CameraRotation().y, 0.0F, 1e-5F);
+	EXPECT_NEAR(w.CameraPosition().y, InteractionRange{}.eyeHeight, 1e-5F);
+	EXPECT_NEAR(w.CameraPosition().z, 0.0F, 1e-5F);
+	EXPECT_LT(midway.y, InteractionRange{}.eyeHeight - 0.05F);
+	EXPECT_GT(midway.y, 1.1F);
+}
+
+TEST(FocusCamera, the_lowest_slot_screen_is_the_one_framed) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	w.AddScreen(keyboard, 5);
+	w.AddScreen(keyboard, 2, {0.5F, -1.0F, 0.0F});
+	w.PressE();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	EXPECT_NEAR(w.CameraPosition().x, 0.5F, 1e-3F);
+}
+
+TEST(FocusCamera, a_screen_on_another_computer_is_not_framed) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	w.AddScreen(keyboard, 5);
+	const auto other = w.MakeKeyboard({4.0F, 0.0F, -2.0F});
+	const auto stray = w.AddScreen(other, 0, {0.0F, -1.0F, 0.0F});
+	stray.remove<trillek::computers::WiredTo>(flecs::Wildcard);
+	w.PressE();
+	for (int i = 0; i < kOneSecond; ++i) {
+		w.Frame();
+	}
+
+	EXPECT_NEAR(w.CameraPosition().x, 0.0F, 1e-3F);
+}
+
+TEST(FocusCamera, a_screen_part_wired_to_the_keyboards_computer_is_framed) {
+	using trillek::building::Cell;
+	FocusWorld w;
+	// A Keyboard Part (anchor 0,0,0) wired to a Computer Part (0,1,0) that a Screen Part (0,2,0) is wired to as well. None
+	// of the Devices is authored wired, as when a Player builds them one Part at a time.
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	const flecs::entity structure = keyboard.parent().parent();
+	const auto makePart = [&](const Cell& anchor, const glm::vec3 position) {
+		return w.world.entity(trillek::building::PartName(anchor).c_str())
+			.child_of(structure)
+			.set<Transform>({.position = position})
+			.set<trillek::building::PartType>({});
+	};
+	const flecs::entity computerPart = makePart({0, 1, 0}, {0.0F, 0.0F, -2.0F});
+	w.world.entity().child_of(computerPart).set<trillek::computers::Computer>({});
+	const flecs::entity screenPart = makePart({0, 2, 0}, {0.0F, 0.0F, -2.0F});
+	w.world.entity().child_of(screenPart).add<trillek::computers::Screen>();
+	structure.set<trillek::building::PartList>(
+		{{{.type = "vidstand", .anchor = {0, 0, 0}},
+		  {.type = "computer", .anchor = {0, 1, 0}},
+		  {.type = "screen", .anchor = {0, 2, 0}}}}
+	);
+	structure.set<trillek::building::WireList>(
+		{{trillek::building::MakeWire({0, 0, 0}, {0, 1, 0}), trillek::building::MakeWire({0, 1, 0}, {0, 2, 0})}}
+	);
+	w.Frame();
+
+	const flecs::entity screen = trillek::computers::FindFocusScreen(keyboard);
+
+	ASSERT_TRUE(screen);
+	EXPECT_EQ(screen.parent(), screenPart);
 }
 
 TEST(Hint, reads_e_use_with_the_aim_on_a_keyboard_and_tints_it) {

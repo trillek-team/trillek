@@ -8,6 +8,7 @@
 #include "aim/client/highlight.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/structure.hpp"
+#include "computers/client/focus_camera.hpp"
 #include "computers/client/key_translation.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
@@ -108,8 +109,8 @@ void AdoptServerFocus(const flecs::entity avatar, const ServerFocus& serverFocus
 	if (sent && serverFocus.command < *sent) {
 		return;
 	}
-	const flecs::entity keyboard = serverFocus.keyboard.value != 0 ? netcode::FindReplicated(world, serverFocus.keyboard)
-																 : flecs::entity{};
+	const flecs::entity keyboard =
+		serverFocus.keyboard.value != 0 ? netcode::FindReplicated(world, serverFocus.keyboard) : flecs::entity{};
 	const flecs::entity current = avatar.target<Focus>();
 	if (keyboard == current) {
 		return;
@@ -142,6 +143,47 @@ void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platf
 	rect.rect.y = static_cast<float>(platform.Height()) - rect.rect.h - kHintBottomMargin;
 }
 
+// Seconds the camera takes to ease to the framing, and back.
+constexpr float kFramingSeconds = 0.4F;
+
+// Holds the own Avatar's FocusFraming up to date: engaged, with the pose that frames the Screen, from the Frame the
+// Avatar enters Focus on a Keyboard that has one, until Focus ends; `amount` eases toward it.
+void UpdateFraming(const flecs::entity avatar, const float deltaSeconds) {
+	auto* found = avatar.try_get_mut<FocusFraming>();
+	if (found == nullptr) {
+		// A system's structural change lands after it; the state is read from the next Frame.
+		avatar.set<FocusFraming>({});
+		return;
+	}
+	auto& framing = *found;
+	const flecs::entity keyboard = avatar.target<Focus>();
+	if (!keyboard) {
+		framing.engaged = false;
+	}
+	else if (!framing.engaged) {
+		const flecs::entity screen = FindFocusScreen(keyboard);
+		const auto* screenWorld = screen ? screen.try_get<engine::spatial::WorldTransform>() : nullptr;
+		const auto* avatarWorld = avatar.try_get<engine::spatial::WorldTransform>();
+		if (screenWorld != nullptr && avatarWorld != nullptr) {
+			float fov = 60.0F;
+			avatar.children([&fov](const flecs::entity child) {
+				if (const auto* camera = child.try_get<engine::render::Camera>()) {
+					fov = camera->fov;
+				}
+			});
+			const CameraPose pose = FrameScreen(screenWorld->matrix, fov);
+			framing.position = glm::vec3(glm::inverse(avatarWorld->matrix) * glm::vec4(pose.position, 1.0F));
+			// Relative to the Avatar's facing, wrapped so the camera turns the short way round.
+			framing.yaw =
+				glm::atan(glm::sin(pose.yaw - avatarWorld->rotation.y), glm::cos(pose.yaw - avatarWorld->rotation.y));
+			framing.pitch = pose.pitch;
+			framing.engaged = true;
+		}
+	}
+	const float step = deltaSeconds / kFramingSeconds;
+	framing.amount = framing.engaged ? glm::min(1.0F, framing.amount + step) : glm::max(0.0F, framing.amount - step);
+}
+
 } // namespace
 
 void PredictEnterFocus(const flecs::entity avatar, const flecs::entity keyboard) {
@@ -153,7 +195,10 @@ void PredictEnterFocus(const flecs::entity avatar, const flecs::entity keyboard)
 	const auto entry = building::EntryOf(part);
 	const auto* structure = entry ? part.parent().try_get<netcode::NetworkId>() : nullptr;
 	if (structure == nullptr) {
-		engine::ecs::WorldLog(world).warn("[Focus] Not entering Focus on {}: it is in no Part of a bound Structure", EntityPath(keyboard));
+		engine::ecs::WorldLog(world).warn(
+			"[Focus] Not entering Focus on {}: it is in no Part of a bound Structure",
+			EntityPath(keyboard)
+		);
 		return;
 	}
 	avatar.set<Focus>(keyboard, {});
@@ -183,6 +228,7 @@ FocusModule::FocusModule(flecs::world& world) {
 
 	world.component<FocusHint>();
 	world.component<LastFocusCommand>();
+	world.component<FocusFraming>();
 	world.set<LastFocusCommand>({});
 	// Registered here too (a no-op once the Framework's UIModule has), so UpdateFocus never registers it lazily.
 	world.component<engine::ui::UIFocus>();
@@ -220,10 +266,17 @@ FocusModule::FocusModule(flecs::world& world) {
 		.kind(flecs::PreUpdate)
 		.with<movement::OwnAvatar>()
 		.write<Focus>(flecs::Wildcard)
-		.each([](const flecs::entity avatar, const ServerFocus& serverFocus) {
-			AdoptServerFocus(avatar, serverFocus);
-		})
+		.each([](const flecs::entity avatar, const ServerFocus& serverFocus) { AdoptServerFocus(avatar, serverFocus); })
 		.add<engine::ecs::FixedStep>();
+
+	// After UpdateFocus has put the Avatar in or out of Focus, and before SampleAvatarInput, which poses the camera from it.
+	world.system("FrameFocusCamera")
+		.kind(flecs::PostLoad)
+		.with<movement::OwnAvatar>()
+		.read<Focus>(flecs::Wildcard)
+		.write<FocusFraming>()
+		.each([](flecs::iter& it, const size_t i) { UpdateFraming(it.entity(i), it.delta_time()); })
+		.add<engine::ecs::FrameSample>();
 
 	// What the Aim is on is tinted while E would enter Focus on its Keyboard, before ApplyHighlights (PreStore).
 	world.system("HighlightUsableKeyboard")

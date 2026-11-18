@@ -21,7 +21,8 @@ struct OwnAvatar {};
 //   The lock is read from the Platform every Frame and never cached, because the browser can drop it on its own.
 // - While locked, mouse motion turns (yaw) and pitches the view, and pitch goes to the Avatar's Camera child. In Focus
 //   the yaw goes to the Focus pair's yawOffset instead, which the Camera child takes as its own yaw, so the Avatar's
-//   rotation stays frozen.
+//   rotation stays frozen. While the Focus camera frames a Screen (FocusFraming) mouse look is off, and this system
+//   poses the camera, easing it between the look and the framing.
 // Its RecordInputCommand system runs on the Tick and queues the own Avatar's Input Command (input_command.hpp) for
 // the Server, numbered by the Tick, once the Avatar has taken its first Server state, and notes it for Prediction, so
 // it imports NetcodeClientModule and PredictionModule (prediction.hpp).

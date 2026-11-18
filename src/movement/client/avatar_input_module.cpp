@@ -1,5 +1,7 @@
 #include "movement/client/avatar_input_module.hpp"
 
+#include "aim/aim.hpp"
+#include "computers/client/focus_camera.hpp"
 #include "computers/client/focus_module.hpp"
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
@@ -30,13 +32,25 @@ void UpdateCursorLock(const InputState& input, engine::platform::Platform& platf
 	}
 }
 
-// The camera child's rotation: the view's pitch, and in Focus its yaw relative to the Avatar.
+// The camera child's pose: the view's pitch, and in Focus its yaw relative to the Avatar, eased toward the Focus
+// framing (focus_camera.hpp) by its `amount`. The eye is where the Avatar's InteractionRange puts it.
 void WriteLookToCamera(const flecs::entity avatar, const float pitch, const float yawOffset) {
-	avatar.children([pitch, yawOffset](const flecs::entity child) {
+	const auto* framing = avatar.try_get<computers::FocusFraming>();
+	const auto* range = avatar.try_get<aim::InteractionRange>();
+	avatar.children([&](const flecs::entity child) {
 		if (child.has<engine::render::Camera>() && child.has<engine::spatial::Transform>()) {
-			auto& rotation = child.get_mut<engine::spatial::Transform>().rotation;
-			rotation.x = pitch;
-			rotation.y = yawOffset;
+			auto& transform = child.get_mut<engine::spatial::Transform>();
+			transform.rotation.x = pitch;
+			transform.rotation.y = yawOffset;
+			if (framing != nullptr && framing->amount > 0.0F && range != nullptr) {
+				const float t = framing->amount * framing->amount * (3.0F - 2.0F * framing->amount);
+				transform.position = glm::mix(glm::vec3{0.0F, range->eyeHeight, 0.0F}, framing->position, t);
+				transform.rotation.x = glm::mix(pitch, framing->pitch, t);
+				transform.rotation.y = glm::mix(yawOffset, framing->yaw, t);
+			}
+			else if (framing != nullptr && range != nullptr) {
+				transform.position = {0.0F, range->eyeHeight, 0.0F};
+			}
 		}
 	});
 }
@@ -83,9 +97,11 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 					// its yaw goes to the Focus pair's offset instead of ViewAngles.
 					Focus* focus = TryGetFocus(it.entity(i));
 					const bool inFocus = focus != nullptr;
+					const auto* framing = it.entity(i).try_get<computers::FocusFraming>();
+					const bool framed = framing != nullptr && framing->engaged;
 
 					intents[i].axes = inFocus ? glm::vec2{0.0F} : axes;
-					if (locked) {
+					if (locked && !framed) {
 						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
 						if (inFocus) {
 							focus->yawOffset += yawDelta;

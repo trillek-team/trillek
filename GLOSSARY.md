@@ -212,8 +212,9 @@ _Avoid_: cable, link, connection (Parts connect at Connection Points), bus
 
 **Focus**:
 The state of a Player whose typing goes to one Keyboard instead of moving their Avatar. A Player enters it on the
-Keyboard they aim at. The world keeps running and the Player can still look around, which doesn't change the Keyboard,
-but the Avatar stays where it is until the Player leaves Focus or the Keyboard is removed.
+Keyboard they aim at. The world keeps running, and the camera eases to frame the lowest-slot Screen plugged into the
+Keyboard's Computer with mouse look off (with no Screen, the Player can still look around). The Avatar stays where it is
+until the Player leaves Focus, which eases the camera back, or the Keyboard is removed.
 _Avoid_: typing mode, terminal mode, interacting
 
 **Vidstand**:

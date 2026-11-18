@@ -45,6 +45,8 @@ struct LastFocusCommand {
 // and keeps it at the bottom center of the window. Its HighlightUsableKeyboard system tints what the Aim is on while
 // E would enter Focus there (aim/client/highlight.hpp). E, the hint and the tint ask the same question, so they never
 // disagree.
+// Its FrameFocusCamera system keeps the own Avatar's FocusFraming (focus_camera.hpp): the camera frames the Screen of the
+// Keyboard's Computer, with mouse look off, and eases back out of Focus. Presentation only; nothing is sent.
 // However Focus ends, the pair's removal hands its yawOffset to the Avatar's ViewAngles (see Focus).
 class FocusModule {
 public:
