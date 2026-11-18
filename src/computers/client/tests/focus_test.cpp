@@ -11,6 +11,9 @@
 #include "aim/aim.hpp"
 #include "aim/client/aim_client_module.hpp"
 #include "avatar/avatar_module.hpp"
+#include "building/building_module.hpp"
+#include "building/part.hpp"
+#include "building/structure.hpp"
 #include "computers/client/focus_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/focus.hpp"
@@ -63,6 +66,7 @@ struct FocusWorld {
 		world.import<engine::physics::jolt::JoltModule>();
 		world.import<trillek::movement::MovementModule>();
 		world.import<trillek::computers::ComputerModule>();
+		world.import<trillek::building::BuildingModule>();
 		world.import<trillek::movement::AvatarInputModule>();
 		MakeBox("floor", {0.0F, -0.1F, 0.0F}, {50.0F, 0.1F, 50.0F});
 		avatar = world.entity()
@@ -105,18 +109,32 @@ struct FocusWorld {
 			.set<Material>({.color = kWhite});
 	}
 
-	// A stand like a Vidstand: a static box 2 m tall standing on the floor at `position`, with a Keyboard inside it
-	// that the Server has bound, as every Keyboard is once the Client joins. Returns the Keyboard. Two Frames later
-	// its body is in the physics world and the Aim has been cast at it.
+	// A stand like a Vidstand: a static box 2 m tall standing on the floor at `position`, as the Part at the anchor
+	// (0, 0, 0) of its own Structure, with a Keyboard inside it that the Server has bound, as every Keyboard is once
+	// the Client joins. Returns the Keyboard. Two Frames later its body is in the physics world and the Aim has been
+	// cast at it.
 	flecs::entity MakeKeyboard(const glm::vec3 position) {
-		const std::string name = std::format("stand_{}", lastId + 1);
-		const flecs::entity stand = MakeBox(name.c_str(), position + glm::vec3{0.0F, 1.0F, 0.0F}, {0.25F, 1.0F, 0.25F});
-		const flecs::entity keyboard = world.entity().child_of(stand).add<Keyboard>().set<NetworkId>({++lastId});
+		const std::uint32_t id = ++lastId;
+		const flecs::entity structure = world.entity(std::format("structure_{}", id).c_str())
+											.set<Transform>({})
+											.set<NetworkId>({kStructureIdBase + id})
+											.set<trillek::building::PartList>({{{.type = "vidstand", .anchor = {}}}});
+		const flecs::entity stand = world.entity(trillek::building::PartName({}).c_str())
+										.child_of(structure)
+										.set<Transform>({.position = position + glm::vec3{0.0F, 1.0F, 0.0F}})
+										.set<engine::physics::RigidBody>({.motion_type = engine::physics::MotionType::Static})
+										.set<engine::physics::CollisionShape>({.box_half_extents = {0.25F, 1.0F, 0.25F}})
+										.set<Material>({.color = kWhite})
+										.set<engine::render::MeshPrimitive>({})
+										.set<trillek::building::PartType>({});
+		const flecs::entity keyboard = world.entity().child_of(stand).add<Keyboard>().set<NetworkId>({id});
 		Frame();
 		Frame();
 		return keyboard;
 	}
 
+	// Structure Network Ids sit apart from the Keyboards', so a mix-up between them fails a test.
+	static constexpr std::uint32_t kStructureIdBase = 1000;
 	std::uint32_t lastId = 0;
 	// How long each Frame lasts. A Tick's worth by default, so each Frame runs one Tick.
 	float frameSeconds = 1.0F / 60.0F;
@@ -269,7 +287,7 @@ TEST(EnterFocus, the_entering_e_is_not_typed) {
 	EXPECT_TRUE(Typed(w.world).empty());
 }
 
-TEST(EnterFocus, entering_sends_enter_focus_naming_the_keyboard_and_notes_its_tick) {
+TEST(EnterFocus, entering_sends_enter_focus_naming_the_part_and_notes_its_tick) {
 	FocusWorld w;
 	w.MakeKeyboard({-1.5F, 0.0F, 0.0F});
 	const auto keyboard = w.MakeKeyboard(kAhead);
@@ -282,7 +300,8 @@ TEST(EnterFocus, entering_sends_enter_focus_naming_the_keyboard_and_notes_its_ti
 	ASSERT_TRUE(trillek::netcode::DecodeValue(
 		w.world, w.world.component<trillek::computers::EnterFocus>(), &enter, actions[0].value
 	));
-	EXPECT_EQ(enter.keyboard, keyboard.get<NetworkId>());
+	EXPECT_EQ(enter.structure, keyboard.parent().parent().get<NetworkId>());
+	EXPECT_EQ(enter.anchor, trillek::building::Cell{});
 	EXPECT_EQ(actions[0].tick, tick);
 	EXPECT_EQ(w.world.get<trillek::computers::LastFocusCommand>().tick, tick);
 }

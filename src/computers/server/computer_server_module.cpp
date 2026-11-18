@@ -129,7 +129,20 @@ void PlugInDevices(
 		});
 }
 
+// Whether a sibling of `computer` is still waiting for WireDevicesToSiblings to wire it, so the Computer would boot
+// without it. A Part placed in a Tick appears after that system has run, and gets wired in the next.
+bool SiblingsStillUnwired(const flecs::entity computer) {
+	bool waiting = false;
+	if (const flecs::entity parent = computer.parent()) {
+		parent.children([&](const flecs::entity sibling) { waiting = waiting || sibling.has<WiredToSibling>(); });
+	}
+	return waiting;
+}
+
 void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::entity e, const Computer& computer) {
+	if (SiblingsStillUnwired(e)) {
+		return;
+	}
 	auto rom = ReadRom(world, computer.rom);
 	if (!rom) {
 		engine::ecs::WorldLog(world).error("[Computer] '{}' failed to boot: {}", EntityPath(e), rom.error());

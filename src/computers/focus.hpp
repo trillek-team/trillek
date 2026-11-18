@@ -5,6 +5,7 @@
 
 #include <flecs.h>
 
+#include "building/cell.hpp"
 #include "computers/keyboard.hpp"
 #include "netcode/netcode_module.hpp"
 
@@ -33,10 +34,11 @@ struct ServerFocus {
 	std::uint64_t command{0};
 };
 
-// The Focus Action Commands. EnterFocus names the Keyboard by its Network Id; LeaveFocus needs nothing. Registered as
-// "enter_focus" and "leave_focus".
+// The Focus Action Commands. EnterFocus names a Part: its Structure by Network Id and its anchor Cell, and the Server
+// finds the Keyboard inside it; LeaveFocus needs nothing. Registered as "enter_focus" and "leave_focus".
 struct EnterFocus {
-	netcode::NetworkId keyboard;
+	netcode::NetworkId structure;
+	building::Cell anchor;
 };
 struct LeaveFocus {};
 

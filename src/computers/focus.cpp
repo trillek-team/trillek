@@ -1,5 +1,6 @@
 #include "computers/focus.hpp"
 
+#include "building/cell.hpp"
 #include "engine/engine.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
@@ -13,7 +14,8 @@ void RegisterFocus(flecs::world& world) {
 		.member("command", &ServerFocus::command);
 	netcode::MarkReplicated<ServerFocus, netcode::Stream>(world);
 
-	world.component<EnterFocus>().member("keyboard", &EnterFocus::keyboard);
+	building::RegisterCell(world);
+	world.component<EnterFocus>().member("structure", &EnterFocus::structure).member("anchor", &EnterFocus::anchor);
 	netcode::RegisterVector<Keystroke>(world);
 	world.component<Type>().member("keystrokes", &Type::keystrokes);
 	netcode::RegisterCommand<EnterFocus>(world, "enter_focus", netcode::CommandKind::Action);

@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include "aim/aim.hpp"
+#include "building/client/tests/place_terminal.hpp"
 #include "computers/client/focus_module.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -40,30 +41,24 @@ using std::chrono_literals::operator""ms;
 // lost.
 const ConditionerSettings kBadNetwork{.lag = 50ms, .jitter = 20ms, .lossPercent = 10.0F};
 
-// type1.asm, on vidstand_a, echoes each printable keycode at its cursor, which starts at row 0, column 0.
-constexpr std::string_view kEchoingVidstand = "vidstand_a";
+// Beside alice's Spawn Point, (-8, 0, -3), and bob's, (-8, 0, -1): each Player's own terminal is within reach of them.
+constexpr building::PlaceRoot kAliceRoot{.position = {-6.5F, 0.0F, -3.0F}, .yaw = 0.0F};
+constexpr building::PlaceRoot kBobRoot{.position = {-6.5F, 0.0F, -1.0F}, .yaw = 0.0F};
 
+// type1.asm, on a Vidstand, echoes each printable keycode at its cursor, which starts at row 0, column 0.
 class ScreensAndFocus : public netcode::NetcodeHarness {
 protected:
-	// The child `child` of the level entity `vidstand` in `world`.
-	static flecs::entity InVidstand(const flecs::world& world, const std::string_view vidstand, const char* child) {
-		flecs::entity found;
-		world.query_builder().with<NetworkId>().build().each([&](const flecs::entity entity) {
-			const flecs::entity parent = entity.parent();
-			if (parent && std::string_view(parent.name().c_str()) == vidstand
-				&& std::string_view(entity.name().c_str()) == child) {
-				found = entity;
-			}
-		});
-		return found;
+	// Builds `client`'s terminal through Commands; the Network Id of its Structure.
+	NetworkId Build(HarnessClient& client, const building::PlaceRoot& root) {
+		return building::PlaceTerminal(client, root, [this](const int frames) { Step(frames); });
 	}
 
-	static flecs::entity KeyboardOf(const flecs::world& world, const std::string_view vidstand = kEchoingVidstand) {
-		return InVidstand(world, vidstand, "keyboard");
+	static flecs::entity KeyboardOf(const flecs::world& world, const NetworkId terminal) {
+		return building::TerminalDevice(world, terminal, "keyboard");
 	}
 
-	static flecs::entity ScreenOf(const flecs::world& world, const std::string_view vidstand = kEchoingVidstand) {
-		return InVidstand(world, vidstand, "screen");
+	static flecs::entity ScreenOf(const flecs::world& world, const NetworkId terminal) {
+		return building::TerminalDevice(world, terminal, "screen");
 	}
 
 	// The Server's copy of `client`'s own Avatar.
@@ -110,15 +105,16 @@ protected:
 TEST_F(ScreensAndFocus, the_client_runs_no_computer_and_shows_the_servers_screens) {
 	HarnessClient& client = AddClient();
 	StepUntilAnswered(client);
-	Step(60);
+	Step(30);
+	EXPECT_FALSE(TheServer().World().query_builder().with<ComputerRuntime>().build().is_true())
+		<< "the hangar starts with no terminals";
+	const NetworkId terminal = Build(client, kAliceRoot);
 
 	EXPECT_FALSE(client.World().query_builder().with<ComputerRuntime>().build().is_true());
 	EXPECT_TRUE(TheServer().World().query_builder().with<ComputerRuntime>().build().is_true());
-	for (const std::string_view vidstand : {"vidstand_a", "vidstand_b"}) {
-		const flecs::entity shown = ScreenOf(client.World(), vidstand);
-		ASSERT_TRUE(shown && shown.has<ScreenOutput>()) << vidstand;
-		EXPECT_TRUE(shown.get<ScreenOutput>().driven) << vidstand;
-	}
+	const flecs::entity shown = ScreenOf(client.World(), terminal);
+	ASSERT_TRUE(shown && shown.has<ScreenOutput>());
+	EXPECT_TRUE(shown.get<ScreenOutput>().driven) << "the terminal came up with its Screen wired";
 }
 
 TEST_F(ScreensAndFocus, a_screen_matches_on_two_clients_under_loss) {
@@ -126,10 +122,13 @@ TEST_F(ScreensAndFocus, a_screen_matches_on_two_clients_under_loss) {
 	HarnessClient& bob = AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
 	StepUntilAnswered(alice);
 	StepUntilAnswered(bob);
+	const NetworkId aliceStand = Build(alice, kAliceRoot);
+	const NetworkId bobStand = Build(bob, kBobRoot);
+	Step(120);
 	LengthenServedInteractionRange(alice);
 
 	// Alice types over the wire while the Screens keep changing (the cursor blinks) and bob watches.
-	PredictEnterFocus(alice.Connection().OwnAvatar(), KeyboardOf(alice.World()));
+	PredictEnterFocus(alice.Connection().OwnAvatar(), KeyboardOf(alice.World(), aliceStand));
 	for (const char c : std::string_view("over the wire")) {
 		SendTyping(alice.World(), Keystrokes(std::string(1, c)));
 		Step(3);
@@ -140,28 +139,29 @@ TEST_F(ScreensAndFocus, a_screen_matches_on_two_clients_under_loss) {
 	TheServer().World().add<engine::scene::Paused>();
 	Step(60);
 
-	for (const std::string_view vidstand : {"vidstand_a", "vidstand_b"}) {
-		const ScreenOutput& served = ScreenOf(TheServer().World(), vidstand).get<ScreenOutput>();
+	for (const NetworkId stand : {aliceStand, bobStand}) {
+		const ScreenOutput& served = ScreenOf(TheServer().World(), stand).get<ScreenOutput>();
 		for (HarnessClient* client : {&alice, &bob}) {
-			const flecs::entity shown = ScreenOf(client->World(), vidstand);
-			ASSERT_TRUE(shown && shown.has<ScreenOutput>()) << vidstand;
+			const flecs::entity shown = ScreenOf(client->World(), stand);
+			ASSERT_TRUE(shown && shown.has<ScreenOutput>()) << stand.value;
 			EXPECT_TRUE(shown.get<ScreenOutput>() == served)
-				<< vidstand << " on " << client->World().get<netcode::Welcome>().username;
+				<< stand.value << " on " << client->World().get<netcode::Welcome>().username;
 		}
 	}
-	EXPECT_EQ(FirstRow(ScreenOf(bob.World()), 13), "over the wire");
+	EXPECT_EQ(FirstRow(ScreenOf(bob.World(), aliceStand), 13), "over the wire");
 }
 
 TEST_F(ScreensAndFocus, an_out_of_range_enter_focus_is_rejected_and_the_client_leaves_focus) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
+	const NetworkId terminal = Build(client, kAliceRoot);
 	LengthenServedInteractionRange(client);
 	// The Server measures a shorter Interaction Range than the Client, so the Client believes the Keyboard in range
 	// and the Server doesn't, as when the two disagree on where the Avatar stands.
 	Served(client).set<InteractionRange>({.distance = 0.5F});
 
 	const flecs::entity own = client.Connection().OwnAvatar();
-	const flecs::entity keyboard = KeyboardOf(client.World());
+	const flecs::entity keyboard = KeyboardOf(client.World(), terminal);
 	PredictEnterFocus(own, keyboard);
 	Step();
 	EXPECT_EQ(FocusTarget(own), keyboard) << "Focus is entered at once";
@@ -176,9 +176,10 @@ TEST_F(ScreensAndFocus, an_out_of_range_enter_focus_is_rejected_and_the_client_l
 TEST_F(ScreensAndFocus, a_stale_not_in_focus_does_not_end_a_just_entered_focus) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
+	const NetworkId terminal = Build(client, kAliceRoot);
 	LengthenServedInteractionRange(client);
 	const flecs::entity own = client.Connection().OwnAvatar();
-	const flecs::entity keyboard = KeyboardOf(client.World());
+	const flecs::entity keyboard = KeyboardOf(client.World(), terminal);
 
 	// In Focus, out, and back in a few Frames later: long enough that the Server handles the leave and sends its "not
 	// in Focus" before the new EnterFocus reaches it, and short enough (under the round trip) that the "not in Focus"
@@ -194,7 +195,7 @@ TEST_F(ScreensAndFocus, a_stale_not_in_focus_does_not_end_a_just_entered_focus) 
 		ASSERT_EQ(FocusTarget(own), keyboard) << "Frame " << frame;
 	}
 
-	EXPECT_EQ(FocusTarget(Served(client)), KeyboardOf(TheServer().World()));
+	EXPECT_EQ(FocusTarget(Served(client)), KeyboardOf(TheServer().World(), terminal));
 	EXPECT_EQ(Served(client).get<ServerFocus>().command, entered);
 	EXPECT_EQ(own.get<ServerFocus>().command, entered);
 }
@@ -202,9 +203,10 @@ TEST_F(ScreensAndFocus, a_stale_not_in_focus_does_not_end_a_just_entered_focus) 
 TEST_F(ScreensAndFocus, keystrokes_arrive_once_and_in_order) {
 	HarnessClient& client = AddClient({.conditioner = kBadNetwork});
 	StepUntilAnswered(client);
+	const NetworkId terminal = Build(client, kAliceRoot);
 	LengthenServedInteractionRange(client);
-	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World()));
-	const std::string blank = FirstRow(ScreenOf(TheServer().World()), 14);
+	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World(), terminal));
+	const std::string blank = FirstRow(ScreenOf(TheServer().World(), terminal), 14);
 
 	// A Type per Frame, some carrying several keystrokes.
 	for (const std::string_view batch : {"h", "el", "lo", "", " w", "o", "rld!"}) {
@@ -213,33 +215,35 @@ TEST_F(ScreensAndFocus, keystrokes_arrive_once_and_in_order) {
 	}
 	Step(90);
 
-	EXPECT_EQ(FirstRow(ScreenOf(TheServer().World()), 14), "hello world!" + blank.substr(12));
-	EXPECT_EQ(FirstRow(ScreenOf(client.World()), 12), "hello world!");
+	EXPECT_EQ(FirstRow(ScreenOf(TheServer().World(), terminal), 14), "hello world!" + blank.substr(12));
+	EXPECT_EQ(FirstRow(ScreenOf(client.World(), terminal), 12), "hello world!");
 }
 
 TEST_F(ScreensAndFocus, typing_out_of_focus_reaches_no_computer) {
 	HarnessClient& client = AddClient();
 	StepUntilAnswered(client);
-	const std::string before = FirstRow(ScreenOf(TheServer().World()), 5);
+	const NetworkId terminal = Build(client, kAliceRoot);
+	const std::string before = FirstRow(ScreenOf(TheServer().World(), terminal), 5);
 
 	SendTyping(client.World(), Keystrokes("oops"));
 	Step(30);
 
-	EXPECT_EQ(FirstRow(ScreenOf(TheServer().World()), 5), before);
+	EXPECT_EQ(FirstRow(ScreenOf(TheServer().World(), terminal), 5), before);
 }
 
 TEST_F(ScreensAndFocus, leaving_the_game_ends_the_players_focus_on_the_server) {
 	HarnessClient& client = AddClient();
 	StepUntilAnswered(client);
+	const NetworkId terminal = Build(client, kAliceRoot);
 	LengthenServedInteractionRange(client);
-	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World()));
+	PredictEnterFocus(client.Connection().OwnAvatar(), KeyboardOf(client.World(), terminal));
 	Step(10);
 	ASSERT_TRUE(FocusTarget(Served(client)));
 
 	Leave(client);
 	Step(10);
 
-	const flecs::entity keyboard = KeyboardOf(TheServer().World());
+	const flecs::entity keyboard = KeyboardOf(TheServer().World(), terminal);
 	EXPECT_FALSE(TheServer().World().query_builder().with<Focus>(keyboard).build().is_true());
 }
 

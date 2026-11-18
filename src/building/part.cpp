@@ -90,7 +90,7 @@ flecs::entity FindPartPrefab(const flecs::world& world, const std::string_view t
 }
 
 void RegisterPartTypes(flecs::world& world) {
-	world.component<Cell>().member("x", &Cell::x).member("y", &Cell::y).member("z", &Cell::z);
+	RegisterCell(world);
 	world.component<ConnectionPoint>()
 		.member("position", &ConnectionPoint::position)
 		.member("direction", &ConnectionPoint::direction);

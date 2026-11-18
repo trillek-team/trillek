@@ -1,0 +1,73 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 2, 1],
+			"connection_points": ["bottom"]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.25, 0.55, 0.25],
+			"offset": [0, -0.45, 0]
+		}
+	},
+	"children": [
+		{
+			"name": "body",
+			"components": {
+				"transform": {
+					"position": [0, -1, 0]
+				},
+				"mesh": {
+					"path": "models/vidstand/vidstand_body.obj"
+				},
+				"material": {
+					"color": [255, 255, 255, 255]
+				}
+			}
+		},
+		{
+			"name": "computer",
+			"components": {
+				"computer": {
+					"cpu": "tr3200",
+					"rom": "roms/type1.ffi"
+				}
+			}
+		},
+		{
+			"name": "screen",
+			"components": {
+				"transform": {
+					"position": [0, -1, 0]
+				},
+				"mesh": {
+					"path": "models/vidstand/vidstand_screen.obj"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/vidstand/vidstand_screen.png"
+				},
+				"screen": {},
+				"device_slot": 5,
+				"wired_to": "computer"
+			}
+		},
+		{
+			"name": "keyboard",
+			"components": {
+				"transform": {
+					"position": [0, -1, 0]
+				},
+				"keyboard": {},
+				"device_slot": 1,
+				"wired_to": "computer"
+			}
+		}
+	]
+}

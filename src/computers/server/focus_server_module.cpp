@@ -13,29 +13,29 @@ namespace trillek::computers {
 namespace {
 
 using engine::spatial::Transform;
-using KeyboardQuery = flecs::query<const netcode::NetworkId>;
 
-flecs::entity FindKeyboard(const flecs::world& world, const KeyboardQuery& keyboards, const netcode::NetworkId id) {
+// The Keyboard inside the Part of Structure `id` anchored at `anchor`, or a null entity.
+flecs::entity FindKeyboard(const flecs::world& world, const netcode::NetworkId id, const building::Cell& anchor) {
+	const flecs::entity structure = building::FindStructure(world, id);
+	const flecs::entity part = structure ? building::FindPart(structure, anchor) : flecs::entity{};
 	flecs::entity found;
-	if (id.value == 0) {
-		return found;
+	if (part) {
+		part.children([&](const flecs::entity child) {
+			if (!found && child.has<Keyboard>()) {
+				found = child;
+			}
+		});
 	}
-	keyboards.iter(world).each([&](const flecs::entity keyboard, const netcode::NetworkId& keyboardId) {
-		if (keyboardId == id) {
-			found = keyboard;
-		}
-	});
 	return found;
 }
 
-// Whether `keyboard` is within `avatar`'s Interaction Range: from its eye to the nearest point of the box around the
-// Keyboard. That box is its Part's whole Cells (building::PartBoxOf) when it is inside a Part, and aim::CollisionBox
-// otherwise. An Avatar is a root entity, so its Transform is where it stands; the Server runs no Frame pipeline to
-// propagate WorldTransform, which a static body has from its Transform and a Part child may lack.
-bool WithinRangeOf(const flecs::entity avatar, const flecs::entity keyboard) {
+// Whether `part` is within `avatar`'s Interaction Range: from its eye to the nearest point of the box of its whole
+// Cells (building::PartBoxOf). An Avatar is a root entity, so its Transform is where it stands; the Server runs no
+// Frame pipeline to propagate WorldTransform, which a Part child may lack.
+bool WithinRangeOf(const flecs::entity avatar, const flecs::entity part) {
 	const auto* range = avatar.try_get<aim::InteractionRange>();
 	const auto* position = avatar.try_get<Transform>();
-	const auto box = building::PartBoxOf(keyboard.parent()).or_else([&] { return aim::CollisionBox(keyboard); });
+	const auto box = building::PartBoxOf(part);
 	if (range == nullptr || position == nullptr || !box) {
 		return false;
 	}
@@ -54,22 +54,25 @@ FocusServerModule::FocusServerModule(flecs::world& world) {
 	world.import<ComputerModule>();
 	world.module<FocusServerModule>();
 
-	const KeyboardQuery keyboards = world.query_builder<const netcode::NetworkId>().with<Keyboard>().build();
 	netcode::HandleCommand<EnterFocus>(
 		world,
-		[keyboards](const flecs::entity avatar, const std::uint64_t tick, const EnterFocus& command) {
+		[](const flecs::entity avatar, const std::uint64_t tick, const EnterFocus& command) {
 			const flecs::world stage = avatar.world();
-			const flecs::entity keyboard = FindKeyboard(stage, keyboards, command.keyboard);
-			if (keyboard && WithinRangeOf(avatar, keyboard)) {
+			const flecs::entity keyboard = FindKeyboard(stage, command.structure, command.anchor);
+			const auto* keyboardId = keyboard ? keyboard.try_get<netcode::NetworkId>() : nullptr;
+			if (keyboardId != nullptr && WithinRangeOf(avatar, keyboard.parent())) {
 				avatar.set<Focus>(keyboard, {});
-				avatar.set<ServerFocus>({.keyboard = command.keyboard, .command = tick});
+				avatar.set<ServerFocus>({.keyboard = *keyboardId, .command = tick});
 				return;
 			}
 			engine::ecs::WorldLog(stage).info(
-				"[Focus] Rejected {} entering Focus on Keyboard {}: {}",
+				"[Focus] Rejected {} entering Focus on the Part at ({}, {}, {}) of Structure {}: {}",
 				EntityPath(avatar),
-				command.keyboard.value,
-				keyboard ? "out of its Interaction Range" : "no such Keyboard"
+				command.anchor.x,
+				command.anchor.y,
+				command.anchor.z,
+				command.structure.value,
+				keyboardId != nullptr ? "out of its Interaction Range" : "no such Keyboard"
 			);
 			EndFocus(avatar, tick);
 		}

@@ -33,7 +33,7 @@ struct WiredToSibling {
 	std::string name;
 };
 
-// An entity's path for a log line, without the leading separator: "HangarSceneRoot::vidstand_a::screen".
+// An entity's path for a log line, without the leading separator: "HangarSceneRoot::bob::head".
 [[nodiscard]] std::string EntityPath(flecs::entity e);
 
 // Flecs module for both worlds that registers the Computer and Device components, including each Device type's (the

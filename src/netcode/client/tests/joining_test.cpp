@@ -97,7 +97,7 @@ TEST_F(Joining, level_entities_bind_by_their_level_path) {
 	StepUntilAnswered(client);
 
 	std::set<std::uint32_t> ids;
-	for (const std::string path : {"floor", "vidstand_a::computer", "vidstand_a::keyboard", "vidstand_b::screen"}) {
+	for (const std::string path : {"hangar", "floor", "bob"}) {
 		const std::string full = "HangarSceneRoot::" + path;
 		const flecs::entity served = TheServer().World().lookup(full.c_str());
 		const flecs::entity local = client.World().lookup(full.c_str());
@@ -109,7 +109,7 @@ TEST_F(Joining, level_entities_bind_by_their_level_path) {
 		EXPECT_EQ(FindReplicated(client.World(), served.get<NetworkId>()), local) << path;
 		ids.insert(served.get<NetworkId>().value);
 	}
-	EXPECT_EQ(ids.size(), 4U) << "each level entity has its own Network Id";
+	EXPECT_EQ(ids.size(), 3U) << "each level entity has its own Network Id";
 }
 
 TEST_F(Joining, a_protocol_version_mismatch_is_rejected_with_a_reason_and_no_avatar) {
@@ -365,7 +365,7 @@ TEST_F(Joining, the_level_survives_snapshots_that_overtake_the_level_bindings) {
 
 	ASSERT_EQ(client.Connection().State(), JoinState::Joined);
 	EXPECT_TRUE(client.World().lookup("HangarSceneRoot::floor")) << "the level is still there";
-	EXPECT_TRUE(client.World().lookup("HangarSceneRoot::vidstand_a::computer"));
+	EXPECT_TRUE(client.World().lookup("HangarSceneRoot::bob"));
 	ExpectStandsAt(client.Connection().OwnAvatar(), kFirstSpawnPoint);
 }
 

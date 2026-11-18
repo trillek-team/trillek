@@ -181,7 +181,7 @@ TEST(Encoding, the_replicated_set_is_the_avatars_transform_view_angles_velocity_
 const std::map<std::string, std::string>& CommandSamples() {
 	static const std::map<std::string, std::string> samples{
 		{"input", R"({"axes":{"x":-1, "y":0.5}, "yaw":-1.5708, "pitch":0.3})"},
-		{"enter_focus", R"({"keyboard":{"value":17}})"},
+		{"enter_focus", R"({"structure":{"value":17}, "anchor":{"x":0, "y":1, "z":0}})"},
 		{"place_root", R"({"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994})"},
 		{"place_part",
 		 R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1})"},
@@ -365,9 +365,9 @@ TEST(Encoding, the_handshake_messages_round_trip) {
 }
 
 TEST(Encoding, the_replication_messages_round_trip) {
-	const LevelBindings bindings = RoundTrip(LevelBindings{{{.path = "vidstand_a/computer", .id = {3}}}});
+	const LevelBindings bindings = RoundTrip(LevelBindings{{{.path = "bob/camera", .id = {3}}}});
 	ASSERT_EQ(bindings.bindings.size(), 1U);
-	EXPECT_EQ(bindings.bindings[0].path, "vidstand_a/computer");
+	EXPECT_EQ(bindings.bindings[0].path, "bob/camera");
 	EXPECT_EQ(bindings.bindings[0].id, NetworkId{3});
 
 	const Spawn spawn = RoundTrip(Spawn{.id = {22}, .prefab = "avatar"});

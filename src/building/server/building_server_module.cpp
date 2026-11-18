@@ -141,8 +141,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 	});
 
 	// A Part's Device children exist only after the Part list change that makes them is applied, so they are bound here
-	// rather than in the PlacePart handler. A Screen binds for its ScreenOutput and a Keyboard for ServerFocus; a level
-	// Vidstand's have their ids from BindLevel, which `without` skips, and a Computer entity gets none. A binding sent a
+	// rather than in the PlacePart handler. A Screen binds for its ScreenOutput and a Keyboard for ServerFocus. Level
+	// Devices have their ids from BindLevel, which `without` skips, and a Computer entity gets none. A binding sent a
 	// Tick after the Part list still arrives after it, which is all a Client needs to find the Device by path.
 	world.system<const computers::Screen>("BindPartDevices")
 		.kind(flecs::PostUpdate)

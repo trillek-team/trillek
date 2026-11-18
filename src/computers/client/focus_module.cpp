@@ -6,6 +6,8 @@
 
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
+#include "building/client/build_mode_module.hpp"
+#include "building/structure.hpp"
 #include "computers/client/key_translation.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
@@ -145,8 +147,17 @@ void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platf
 void PredictEnterFocus(const flecs::entity avatar, const flecs::entity keyboard) {
 	const flecs::world world = avatar.world();
 	const std::uint64_t tick = CommandTick(world);
+	// The Command names the Part the Keyboard is in; the Server finds the Keyboard inside it. A Keyboard in no Part the
+	// Server knows can't be entered, so no Focus is predicted for it either.
+	const flecs::entity part = keyboard.parent();
+	const auto entry = building::EntryOf(part);
+	const auto* structure = entry ? part.parent().try_get<netcode::NetworkId>() : nullptr;
+	if (structure == nullptr) {
+		engine::ecs::WorldLog(world).warn("[Focus] Not entering Focus on {}: it is in no Part of a bound Structure", EntityPath(keyboard));
+		return;
+	}
 	avatar.set<Focus>(keyboard, {});
-	netcode::QueueActionCommand(world, tick, EnterFocus{keyboard.get<netcode::NetworkId>()});
+	netcode::QueueActionCommand(world, tick, EnterFocus{.structure = *structure, .anchor = entry->anchor});
 	NoteFocusCommand(world, tick);
 }
 
@@ -223,7 +234,9 @@ FocusModule::FocusModule(flecs::world& world) {
 		.each([](flecs::iter& it, const size_t i) {
 			const flecs::world world = it.world();
 			if (UsableKeyboard(world, it.entity(i))) {
-				aim::Highlight(world, aim::AimedEntity(world), kUsableTint);
+				for (const flecs::entity mesh : building::PartMeshes(aim::AimedEntity(world))) {
+					aim::Highlight(world, mesh, kUsableTint);
+				}
 			}
 		});
 

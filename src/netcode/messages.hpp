@@ -13,7 +13,7 @@ namespace trillek::netcode {
 
 // Bumped by hand whenever a message, a Replicated Component or the level changes in a way an older build can't
 // follow. A Client and a Server must agree on it to play together.
-inline constexpr std::uint32_t kProtocolVersion = 9;
+inline constexpr std::uint32_t kProtocolVersion = 10;
 
 // The Client's first message, on the reliable lane. An empty username asks the Server to assign one.
 struct Hello {
@@ -42,7 +42,7 @@ struct Binding {
 };
 
 // Binds level entities, which both worlds loaded, to their Network Ids, by their paths from the level's root
-// (`vidstand_a/computer`). On the reliable lane, after Welcome.
+// (`bob/camera`). On the reliable lane, after Welcome.
 struct LevelBindings {
 	std::vector<Binding> bindings;
 };

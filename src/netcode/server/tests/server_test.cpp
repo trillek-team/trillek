@@ -28,24 +28,18 @@ void StepForASecond(Server& server) {
 
 } // namespace
 
-TEST(ServerHangar, a_server_stepped_for_a_second_runs_both_computers_and_drives_both_screens) {
+TEST(ServerHangar, a_server_stepped_for_a_second_has_no_terminal_running) {
 	Server server(TRILLEK_ASSET_DIR);
 
 	StepForASecond(server);
 
 	const flecs::world& world = server.World();
 	EXPECT_EQ(world.get<engine::fixed_step::FixedStepState>().tick, 60U);
-	for (const std::string stand : {"vidstand_a", "vidstand_b"}) {
-		const auto computer = world.lookup(("HangarSceneRoot::" + stand + "::computer").c_str());
-		const auto screen = world.lookup(("HangarSceneRoot::" + stand + "::screen").c_str());
-		ASSERT_TRUE(computer && screen) << stand;
-		EXPECT_TRUE(computer.has<ComputerRuntime>()) << stand;
-		EXPECT_FALSE(computer.has<ComputerFault>()) << stand;
-		EXPECT_TRUE(screen.get<ScreenOutput>().driven) << stand;
-	}
+	EXPECT_FALSE(world.query_builder().with<ComputerRuntime>().build().is_true()) << "the hangar starts empty";
+	EXPECT_FALSE(world.query_builder().with<ScreenOutput>().build().is_true());
 }
 
-// The hangar's shell (a mesh collider read from its model), the floor, bob and both Vidstands. A character dropped
+// The hangar's shell (a mesh collider read from its model), the floor and bob. A character dropped
 // into the hangar lands on one of them, which it couldn't if the bodies were only authored and never built.
 TEST(ServerHangar, the_hangars_static_colliders_are_built_headless) {
 	Server server(TRILLEK_ASSET_DIR);
@@ -63,7 +57,7 @@ TEST(ServerHangar, the_hangars_static_colliders_are_built_headless) {
 	StepForASecond(server);
 
 	std::set<flecs::entity_t> colliders;
-	for (const std::string name : {"hangar", "floor", "bob", "vidstand_a", "vidstand_b"}) {
+	for (const std::string name : {"hangar", "floor", "bob"}) {
 		const auto entity = world.lookup(("HangarSceneRoot::" + name).c_str());
 		ASSERT_TRUE(entity) << name;
 		ASSERT_TRUE(entity.has<engine::physics::RigidBody>()) << name;

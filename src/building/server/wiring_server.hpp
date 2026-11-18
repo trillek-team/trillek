@@ -6,8 +6,8 @@
 // Computers match it.
 namespace trillek::building {
 
-// Tag on a Device that a Wire plugged into its Computer. Devices without it (a level Vidstand's) are never touched by
-// the reconcile.
+// Tag on a Device that a Wire plugged into its Computer. Devices without it (a Vidstand's, wired by its Part type) are
+// never touched by the reconcile.
 struct PluggedByWire {};
 
 // Registers PluggedByWire, the handlers of PlaceWire and RemoveWire, and the PlugWiredDevices system: a FixedStep

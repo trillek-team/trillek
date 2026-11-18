@@ -51,8 +51,8 @@ public:
 	explicit FocusModule(flecs::world& world);
 };
 
-// Puts the own Avatar `avatar` in Focus on `keyboard` now, and queues EnterFocus for the Server. `keyboard` needs a
-// Network Id. The caller has checked it is within the Interaction Range.
+// Puts the own Avatar `avatar` in Focus on `keyboard` now, and queues EnterFocus for the Server, naming the Part
+// `keyboard` is a child of. `keyboard` needs a Network Id. The caller has checked it is within the Interaction Range.
 void PredictEnterFocus(flecs::entity avatar, flecs::entity keyboard);
 
 // Takes the own Avatar `avatar` out of Focus now, and queues LeaveFocus for the Server.

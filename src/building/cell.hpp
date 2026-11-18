@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include <flecs.h>
 #include <glm/glm.hpp>
 
 namespace trillek::building {
@@ -47,5 +48,9 @@ void ForEachCell(const Cell& anchor, const Cell& size, Visit&& visit) {
 		}
 	}
 }
+
+// Reflects Cell, for the Commands that carry one. A no-op once it is, so the modules that need it (BuildingModule, and
+// ComputerModule for EnterFocus, which building depends on) each call it.
+void RegisterCell(flecs::world& world);
 
 } // namespace trillek::building
