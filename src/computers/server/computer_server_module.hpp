@@ -60,7 +60,8 @@ struct TickCycles {
 [[nodiscard]] TickCycles CyclesForTick(std::uint32_t rate, std::uint32_t carry);
 
 // Server Module that boots each Computer's ROM, plugs in the Devices wired to it and, on each Tick of the Framework's
-// fixed step, steps it by one Tick's worth of its CPU's cycles and then runs each Device type's per-tick system. Its
+// fixed step, steps it by one Tick's worth of its CPU's cycles and then runs each Device type's per-tick system. A
+// Computer with a PendingComputerRecord (computer_record.hpp) boots into the saved state instead of a cold boot. Its
 // systems are FixedStep, so pausing the world freezes the Computers too. It creates each Device's library device. It
 // reads and writes only the Computer and Device components, never Transform, render, input or Player components, so it
 // runs headless. Imports ComputerModule and the Framework's FixedStepModule.

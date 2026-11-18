@@ -98,7 +98,8 @@ Player, who has one of its own.
 _Avoid_: profile, save, session
 
 **Save**:
-The file a Server keeps its world in between runs: every Structure with its Wires, and the Player Records. It is a
+The file a Server keeps its world in between runs: every Structure with its Wires, and the Player Records, with each
+Computer's state in a file of its own beside it, so a running program carries on after a restart. It is a
 snapshot independent of the level, written every minute and on a clean shutdown, and loaded before the Server opens to
 connections. A save that won't load stops the Game and is never overwritten (ADR 0009).
 _Avoid_: world file, backup
@@ -178,6 +179,12 @@ _Avoid_: elevation, lift, hover height
 A Part that runs one CPU over its own memory and program, with numbered slots that Devices connect to. A
 Computer is not itself a Device.
 _Avoid_: virtual computer, vcomputer, VM, emulator
+
+**Computer record**:
+What the Save keeps of one Computer so its program carries on after a restart: its CPU state, memory, Device states
+and which ROM it ran. A record that doesn't fit the Computer it is loaded into (another ROM, CPU or memory size) is
+dropped and that Computer cold-boots: it starts its program afresh, as if newly placed.
+_Avoid_: snapshot, dump, Computer save
 
 **CPU**:
 The processor model a Computer runs, which fixes the instructions its program is written in (DCPU-16N or TR3200).

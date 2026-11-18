@@ -12,6 +12,7 @@
 
 #include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
+#include "computers/server/computer_record.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
 #include "engine/engine.hpp"
@@ -157,6 +158,11 @@ void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::en
 	PlugInDevices(world, devices, e, *runtime.libraryComputer);
 	runtime.libraryComputer->SetROM(runtime.rom.data(), runtime.rom.size());
 	runtime.libraryComputer->On();
+	// After the Devices plug in and On() resets everything, so neither wipes what the record puts back.
+	if (const auto* pending = e.try_get<PendingComputerRecord>()) {
+		RestoreComputer(e, computer, runtime, pending->record);
+		e.remove<PendingComputerRecord>();
+	}
 	e.set<ComputerRuntime>(std::move(runtime));
 }
 
@@ -171,6 +177,8 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 	world.component<ComputerFault>().member("reason", &ComputerFault::reason);
 	world.component<DeviceRuntime>();
 	world.component<DeviceTickSystem>();
+	world.component<PendingComputerRecord>();
+	world.component<CarriedComputerRecord>();
 
 	// Matches a Computer once: booting adds ComputerRuntime or ComputerFault. Devices are found by the WiredTo pair.
 	const DeviceQuery devices =

@@ -16,8 +16,10 @@
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
+#include "computers/server/computer_record.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
+#include "netcode/encoding.hpp"
 
 using trillek::computers::Computer;
 using trillek::computers::ComputerFault;
@@ -28,6 +30,8 @@ using trillek::computers::DeviceSlot;
 using trillek::computers::Keyboard;
 using trillek::computers::KeyboardInput;
 using trillek::computers::Keystroke;
+using trillek::computers::PendingComputerRecord;
+using trillek::computers::RecordComputer;
 using trillek::computers::RasterizeScreen;
 using trillek::computers::Screen;
 using trillek::computers::ScreenOutput;
@@ -416,4 +420,134 @@ TEST(KeyboardInputDrain, a_keyboard_whose_computer_faulted_still_empties_its_que
 	w.Run(1);
 
 	EXPECT_TRUE(keyboard.get<KeyboardInput>().pending.empty());
+}
+
+namespace {
+
+// count.ffi, a TR3200 program hand-assembled for these tests, counts in the RAM dword at 0x1000 forever:
+//   loop: LOAD %r1, %r0, 0x1000   ; r0 stays 0 after reset
+//         ADD  %r1, %r1, <step>
+//         STORE %r1, %r0, 0x1000
+//         JMP  0x100000            ; the ROM's start
+constexpr std::uint32_t kCounterAddress = 0x1000;
+
+std::vector<std::uint8_t> CountRom(const std::uint32_t step) {
+	const std::array<std::uint32_t, 4> program{0x93841000, 0x84844000 | step, 0x96841000, 0x25840000};
+	std::vector<std::uint8_t> bytes;
+	for (const std::uint32_t word : program) {
+		for (int shift = 0; shift < 32; shift += 8) {
+			bytes.push_back(static_cast<std::uint8_t>(word >> shift));
+		}
+	}
+	return bytes;
+}
+
+// An asset directory holding count.ffi counting by `step`, and Trillek's type1.ffi.
+std::filesystem::path CountAssets(const std::uint32_t step) {
+	const auto assetDir = std::filesystem::temp_directory_path() / "trillek_computer_record_test_assets";
+	std::filesystem::create_directories(assetDir / "roms");
+	std::filesystem::copy_file(
+		std::filesystem::path{TRILLEK_ASSET_DIR} / "roms/type1.ffi",
+		assetDir / "roms/type1.ffi",
+		std::filesystem::copy_options::overwrite_existing
+	);
+	const auto rom = CountRom(step);
+	std::ofstream file(assetDir / "roms/count.ffi", std::ios::binary | std::ios::trunc);
+	file.write(reinterpret_cast<const char*>(rom.data()), static_cast<std::streamsize>(rom.size()));
+	return assetDir;
+}
+
+// The counter count.ffi keeps, read from a record's RAM.
+std::uint32_t CounterIn(const nlohmann::json& record) {
+	const auto ram = trillek::netcode::Base64Decode(record.at("ram").get<std::string>());
+	EXPECT_TRUE(ram.has_value());
+	std::uint32_t counter = 0;
+	for (unsigned i = 0; i < 4; ++i) {
+		counter |= std::uint32_t{ram->at(kCounterAddress + i)} << (8 * i);
+	}
+	return counter;
+}
+
+} // namespace
+
+TEST(ComputerRestore, a_restored_tr3200_has_the_saved_registers_and_ram_and_keeps_counting) {
+	const auto assetDir = CountAssets(1);
+	ComputerWorld running(assetDir.string());
+	const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
+	running.Run(30);
+	const auto saved = RecordComputer(original);
+	ASSERT_TRUE(saved.has_value());
+	const std::uint32_t savedCount = CounterIn(*saved);
+	ASSERT_GT(savedCount, 0U) << "the program counted before the save";
+
+	ComputerWorld restarted(assetDir.string());
+	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi");
+	restored.set<PendingComputerRecord>({*saved});
+	// A Computer boots in one Tick and first runs in the next, so after one Tick it holds exactly what was saved.
+	restarted.Run(1);
+
+	EXPECT_FALSE(restored.has<PendingComputerRecord>());
+	const auto resumed = RecordComputer(restored);
+	ASSERT_TRUE(resumed.has_value());
+	EXPECT_EQ(resumed->at("tr3200"), saved->at("tr3200")) << "the registers match";
+	EXPECT_TRUE(resumed->at("ram") == saved->at("ram")) << "the RAM matches";
+	EXPECT_EQ(*resumed, *saved) << "and so does everything else";
+
+	restarted.Run(30);
+	running.Run(30);
+	const std::uint32_t count = CounterIn(*RecordComputer(restored));
+	EXPECT_GT(count, savedCount) << "it counts on from the saved value";
+	EXPECT_EQ(count, CounterIn(*RecordComputer(original))) << "just as the Computer that never stopped";
+}
+
+TEST(ComputerRestore, a_changed_rom_cold_boots_with_a_warning) {
+	auto assetDir = CountAssets(1);
+	nlohmann::json saved;
+	{
+		ComputerWorld running(assetDir.string());
+		const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
+		running.Run(30);
+		saved = *RecordComputer(original);
+	}
+	const std::uint32_t savedCount = CounterIn(saved);
+	assetDir = CountAssets(2);
+
+	ComputerWorld restarted(assetDir.string());
+	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi").set_name("counter");
+	restored.set<PendingComputerRecord>({saved});
+	restarted.Run(1);
+
+	EXPECT_TRUE(restarted.Logged("'counter' cold-booted")) << "the warning names the Computer";
+	EXPECT_TRUE(restarted.Logged("roms/count.ffi changed")) << "and says why";
+	EXPECT_FALSE(restored.has<PendingComputerRecord>());
+	EXPECT_LT(CounterIn(*RecordComputer(restored)), savedCount) << "the count started over";
+}
+
+// type1.asm echoes each typed character at its cursor; the cursor lives in RAM, the Screen's text buffer address in the
+// Screen's own registers, so both have to come back for the typing to carry on where it was.
+TEST(ComputerRestore, a_restored_computer_carries_on_with_its_screen_and_keyboard) {
+	const auto assetDir = CountAssets(1);
+	auto type = [](ComputerWorld& w, const flecs::entity keyboard, const Keystroke keystroke) {
+		keyboard.get_mut<KeyboardInput>().pending = {keystroke};
+		w.Run(10);
+	};
+	ComputerWorld running(assetDir.string());
+	const auto original = running.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
+	(void)running.MakeScreen(original, 5);
+	const auto originalKeyboard = running.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(original);
+	running.Run(30);
+	type(running, originalKeyboard, Keystroke{.scancode = 'H', .keycode = 'h'});
+	type(running, originalKeyboard, Keystroke{.scancode = 'I', .keycode = 'I', .modifiers = 0x1});
+	const auto saved = *RecordComputer(original);
+
+	ComputerWorld restarted(assetDir.string());
+	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
+	restored.set<PendingComputerRecord>({saved});
+	const auto screen = restarted.MakeScreen(restored, 5);
+	const auto keyboard = restarted.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(restored);
+	restarted.Run(2); // boots, then runs and redraws its Screen
+	EXPECT_EQ(TextAt(screen.get<ScreenOutput>(), 0, 0, 2), "hI") << "the Screen shows what it showed";
+
+	type(restarted, keyboard, Keystroke{.scancode = '1', .keycode = '!', .modifiers = 0x1});
+	EXPECT_EQ(TextAt(screen.get<ScreenOutput>(), 0, 0, 3), "hI!") << "and typing carries on after it";
 }
