@@ -241,6 +241,26 @@ A Transport that wraps another to make a worse network: it delays messages by a 
 unreliable ones, from a seed so a run repeats. Set in a Game with `--net-lag`, `--net-jitter` and `--net-loss`.
 _Avoid_: network simulator, fake lag
 
+**Session**:
+One run of a Client against one Server, from joining it to leaving or losing it. A Client plays any number of Sessions
+in one run of the program.
+_Avoid_: match, round, connection (that is one link the Transport carries)
+
+**Disconnect**:
+A Client leaving a Server it explicitly joined, to the Start screen. Quitting is not a Disconnect, and neither is
+losing the Server, which the Client is told of rather than does.
+_Avoid_: leave, log out
+
+**Start screen**:
+What a Client opens on when no flag chose a Session: Play offline, Host, Join, and Quit. Reached again by Disconnect or
+after a lost Session.
+_Avoid_: main menu, lobby
+
+**Pause menu**:
+What a Client's Player opens during a Session to resume, Disconnect (only when they joined a Server) or quit. Offline
+it pauses the world; online it pauses nothing but the Player's own input.
+_Avoid_: escape menu
+
 ## Replication
 
 **Local Component**:

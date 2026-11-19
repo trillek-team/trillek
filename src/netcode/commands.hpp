@@ -129,8 +129,9 @@ template<typename Command>
 	return {.tick = tick, .command = CommandName<Command>(world), .value = std::move(value)};
 }
 
-// The session's Action Commands. Offline, the Client sends Pause as it stops its own fixed step and Resume as it
-// restarts it, and the Server pauses and resumes its own world with it.
+// The session's Action Commands. Only an Offline Client sends them: Pause as it stops its own fixed step and Resume as
+// it restarts it, and the Integrated Server pauses and resumes with it. Online, the pause menu pauses only the Player's
+// own input (ADR 0010).
 struct Pause {};
 struct Resume {};
 
