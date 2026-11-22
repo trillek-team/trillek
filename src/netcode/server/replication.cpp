@@ -154,7 +154,7 @@ std::vector<std::vector<std::byte>> Replication::Pack(
 			size = EncodeMessage(update).size();
 		}
 		if (size > largestMessage) {
-			engine::ecs::WorldLog(world).error(
+			engine::ecs::Log(world).error(
 				"[Replication] Entity {} needs {} bytes, more than the transport's largest unreliable message ({}); "
 				"its state isn't sent",
 				update.entities.back().id.value,
@@ -186,7 +186,7 @@ Replication::PackStream(std::vector<EntityState> changes, const std::size_t larg
 		return EncodeMessage(StreamUpdate{{entity}}).size() - empty + 1;
 	};
 	const auto tooLarge = [&](const EntityState& entity, const std::size_t size) {
-		engine::ecs::WorldLog(world).error(
+		engine::ecs::Log(world).error(
 			"[Replication] Entity {} needs {} bytes of Stream state that can't be split, more than the largest Stream "
 			"message ({}); it isn't sent",
 			entity.id.value,

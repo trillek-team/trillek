@@ -65,7 +65,7 @@ FocusServerModule::FocusServerModule(flecs::world& world) {
 				avatar.set<ServerFocus>({.keyboard = *keyboardId, .command = tick});
 				return;
 			}
-			engine::ecs::WorldLog(stage).info(
+			engine::ecs::Log(stage).info(
 				"[Focus] Rejected {} entering Focus on the Part at ({}, {}, {}) of Structure {}: {}",
 				EntityPath(avatar),
 				command.anchor.x,
@@ -84,7 +84,7 @@ FocusServerModule::FocusServerModule(flecs::world& world) {
 		const flecs::entity keyboard = avatar.target<Focus>();
 		auto* input = keyboard ? keyboard.try_get_mut<KeyboardInput>() : nullptr;
 		if (input == nullptr) {
-			engine::ecs::WorldLog(avatar.world())
+			engine::ecs::Log(avatar.world())
 				.debug("[Focus] Dropping {} keystrokes from {}: not in Focus", command.keystrokes.size(), EntityPath(avatar));
 			return;
 		}

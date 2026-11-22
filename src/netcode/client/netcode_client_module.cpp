@@ -43,7 +43,7 @@ void Apply(flecs::world& world, const LevelBindings& message) {
 	for (const auto& [path, id] : message.bindings) {
 		const flecs::entity entity = root ? LookUpInLevel(world, root, path) : flecs::entity{};
 		if (!entity) {
-			engine::ecs::WorldLog(world).warn(
+			engine::ecs::Log(world).warn(
 				"[Replication] The Server bound level entity '{}', which this Client's level doesn't have",
 				path
 			);
@@ -70,7 +70,7 @@ void Apply(flecs::world& world, const Bindings& message) {
 	for (const auto& [path, id] : message.bindings) {
 		const flecs::entity entity = world.lookup(path.c_str(), "/", "", false);
 		if (!entity) {
-			engine::ecs::WorldLog(world).error(
+			engine::ecs::Log(world).error(
 				"[Replication] The Server bound '{}' as Network Id {}, an entity this Client doesn't hold",
 				path,
 				id.value
@@ -88,7 +88,7 @@ void Apply(flecs::world& world, const Spawn& spawn) {
 	}
 	const flecs::entity prefab = world.lookup(spawn.prefab.c_str());
 	if (!prefab || !prefab.has(flecs::Prefab)) {
-		engine::ecs::WorldLog(world).error(
+		engine::ecs::Log(world).error(
 			"[Replication] The Server spawned a '{}', a prefab this Client doesn't define",
 			spawn.prefab
 		);
@@ -191,7 +191,7 @@ void Apply(flecs::world& world, const SnapshotUpdate& update) {
 	if (update.baselineTick) {
 		const auto found = history.received.find(*update.baselineTick);
 		if (found == history.received.end()) {
-			engine::ecs::WorldLog(world).debug(
+			engine::ecs::Log(world).debug(
 				"[Replication] Dropping the send of Server Tick {}: its Baseline, Tick {}, is gone",
 				update.serverTick,
 				*update.baselineTick
@@ -223,12 +223,12 @@ void Apply(flecs::world& world, const StreamUpdate& update) {
 		for (const auto& [name, value] : state.components) {
 			const auto component = components.find(name);
 			if (component == components.end()) {
-				engine::ecs::WorldLog(world).warn("[Replication] '{}' isn't a Replicated Component here", name);
+				engine::ecs::Log(world).warn("[Replication] '{}' isn't a Replicated Component here", name);
 				continue;
 			}
 			void* target = entity.ensure(component->second);
 			if (const auto applied = ApplyStreamChange(world, component->second, target, value); !applied) {
-				engine::ecs::WorldLog(world).warn("[Replication] {}: {}", name, applied.error());
+				engine::ecs::Log(world).warn("[Replication] {}: {}", name, applied.error());
 			}
 			entity.modified(component->second);
 		}
@@ -306,12 +306,12 @@ void WriteReplicatedState(flecs::world& world, const flecs::entity entity, const
 	for (const auto& [name, value] : state.components) {
 		const auto component = components.find(name);
 		if (component == components.end()) {
-			engine::ecs::WorldLog(world).warn("[Replication] '{}' isn't a Replicated Component here", name);
+			engine::ecs::Log(world).warn("[Replication] '{}' isn't a Replicated Component here", name);
 			continue;
 		}
 		void* target = entity.ensure(component->second);
 		if (const auto decoded = DecodeValue(world, component->second, target, value); !decoded) {
-			engine::ecs::WorldLog(world).warn("[Replication] {}", decoded.error());
+			engine::ecs::Log(world).warn("[Replication] {}", decoded.error());
 			continue;
 		}
 		entity.modified(component->second);

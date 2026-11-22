@@ -195,7 +195,7 @@ void PredictEnterFocus(const flecs::entity avatar, const flecs::entity keyboard)
 	const auto entry = building::EntryOf(part);
 	const auto* structure = entry ? part.parent().try_get<netcode::NetworkId>() : nullptr;
 	if (structure == nullptr) {
-		engine::ecs::WorldLog(world).warn(
+		engine::ecs::Log(world).warn(
 			"[Focus] Not entering Focus on {}: it is in no Part of a bound Structure",
 			EntityPath(keyboard)
 		);

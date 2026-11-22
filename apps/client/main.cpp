@@ -91,11 +91,11 @@ int main(int argc, char** argv) {
 	context->GetWorld()->import<trillek::building::BuildingModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
 	if (const auto prefab = trillek::avatar::DefineClientAvatarPrefab(*context->GetWorld()); !prefab) {
-		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefab.error());
+		engine::ecs::Log(*context->GetWorld()).error("{}", prefab.error());
 		return 1;
 	}
 	if (const auto prefabs = trillek::building::DefineBuildingPrefabs(*context->GetWorld()); !prefabs) {
-		engine::ecs::WorldLog(*context->GetWorld()).error("{}", prefabs.error());
+		engine::ecs::Log(*context->GetWorld()).error("{}", prefabs.error());
 		return 1;
 	}
 	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
 	if (flags->mode == PlayMode::Connecting) {
 		auto client = trillek::netcode::MakeGnsClient();
 		if (!client) {
-			engine::ecs::WorldLog(*context->GetWorld()).error("Can't reach the network: {}", client.error());
+			engine::ecs::Log(*context->GetWorld()).error("Can't reach the network: {}", client.error());
 			return 1;
 		}
 		transport = std::move(*client);
@@ -131,14 +131,14 @@ int main(int argc, char** argv) {
 		// This Client joins its own Integrated Server like any other Client: through a transport, here the socket pair.
 		auto pair = trillek::netcode::MakeGnsSocketPair();
 		if (!pair) {
-			engine::ecs::WorldLog(*context->GetWorld()).error("Can't reach the Integrated Server: {}", pair.error());
+			engine::ecs::Log(*context->GetWorld()).error("Can't reach the Integrated Server: {}", pair.error());
 			return 1;
 		}
 		server->AddTransport(std::move(pair->listening), true);
 		transport = std::move(pair->connecting);
 		if (flags->mode == PlayMode::Hosting) {
 			if (const auto opened = server->Open(flags->hostPort, *conditioner); !opened) {
-				engine::ecs::WorldLog(*context->GetWorld()).error("Can't host: {}", opened.error());
+				engine::ecs::Log(*context->GetWorld()).error("Can't host: {}", opened.error());
 				return 1;
 			}
 		}
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
 		std::move(transport),
 		{.username = flags->username, .address = flags->address}
 	);
-	engine::ecs::WorldLog(*context->GetWorld()).info("Trillek client started");
+	engine::ecs::Log(*context->GetWorld()).info("Trillek client started");
 
 	while (!context->GetPlatform()->ShouldClose() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
 		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server

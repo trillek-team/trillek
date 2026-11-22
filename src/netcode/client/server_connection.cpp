@@ -35,7 +35,7 @@ ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transpor
 
 	const auto connected = this->transport->Connect(this->request.address);
 	if (!connected) {
-		engine::ecs::WorldLog(world).error("[Netcode] Can't connect to the Server: {}", connected.error());
+		engine::ecs::Log(world).error("[Netcode] Can't connect to the Server: {}", connected.error());
 		Lose(JoinState::Disconnected, connected.error());
 		return;
 	}
@@ -61,14 +61,14 @@ void ServerConnection::Poll() {
 		else if (const auto* disconnected = std::get_if<Disconnected>(&event)) {
 			// A Reject already said why; the close that follows it adds nothing.
 			if (state != JoinState::Rejected) {
-				engine::ecs::WorldLog(world).warn("[Netcode] Disconnected: {}", disconnected->reason);
+				engine::ecs::Log(world).warn("[Netcode] Disconnected: {}", disconnected->reason);
 				Lose(JoinState::Disconnected, disconnected->reason);
 			}
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
 			const auto message = DecodeMessage(received->payload);
 			if (!message) {
-				engine::ecs::WorldLog(world).warn("[Netcode] Dropping a message: {}", message.error());
+				engine::ecs::Log(world).warn("[Netcode] Dropping a message: {}", message.error());
 				continue;
 			}
 			Handle(*message);
@@ -106,7 +106,7 @@ void ServerConnection::Handle(const Message& message) {
 		if (state == JoinState::Joining) {
 			state = JoinState::Joined;
 			world.set<Welcome>(*welcome);
-			engine::ecs::WorldLog(world).info(
+			engine::ecs::Log(world).info(
 				"[Netcode] Joined as {} (Avatar {}, Server Tick {})",
 				welcome->username,
 				welcome->avatar.value,
@@ -116,7 +116,7 @@ void ServerConnection::Handle(const Message& message) {
 		return;
 	}
 	if (const auto* reject = std::get_if<Reject>(&message)) {
-		engine::ecs::WorldLog(world).warn("[Netcode] Rejected: {}", reject->reason);
+		engine::ecs::Log(world).warn("[Netcode] Rejected: {}", reject->reason);
 		Lose(JoinState::Rejected, reject->reason);
 		return;
 	}

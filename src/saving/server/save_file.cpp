@@ -113,7 +113,7 @@ void DeleteUnreferenced(
 		}
 		std::error_code removeError;
 		if (!std::filesystem::remove(entry.path(), removeError) && removeError) {
-			engine::ecs::WorldLog(world).warn(
+			engine::ecs::Log(world).warn(
 				"[Save] Can't delete the unreferenced {}: {}",
 				entry.path().string(),
 				removeError.message()
@@ -193,13 +193,13 @@ void PendComputers(const flecs::world& world, const flecs::entity structure, con
 		return;
 	}
 	if (!loaded.computers.is_object()) {
-		engine::ecs::WorldLog(world).warn("[Save] Structure {}'s 'computers' isn't an object; they cold-boot", loaded.key);
+		engine::ecs::Log(world).warn("[Save] Structure {}'s 'computers' isn't an object; they cold-boot", loaded.key);
 		return;
 	}
 	for (const auto& [partName, record] : loaded.computers.items()) {
 		const auto computer = ComputerFor(world, structure, loaded.key, partName, record);
 		if (!computer) {
-			engine::ecs::WorldLog(world).warn(
+			engine::ecs::Log(world).warn(
 				"[Save] The Computer in {} of Structure {} cold-boots: {}",
 				partName,
 				loaded.key,

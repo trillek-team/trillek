@@ -64,7 +64,7 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 	for (const auto& entry : list.parts) {
 		const flecs::entity prefab = FindPartPrefab(world, entry.type);
 		if (!prefab) {
-			engine::ecs::WorldLog(world).error(
+			engine::ecs::Log(world).error(
 				"[Building] {} has a Part of type '{}', which has no Part prefab here; it isn't built",
 				structure.path().c_str(),
 				entry.type

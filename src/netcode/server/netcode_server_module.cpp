@@ -13,7 +13,7 @@ namespace {
 
 void Apply(const flecs::entity avatar, const StampedCommand& command) {
 	if (const auto applied = DispatchCommand(avatar, command); !applied) {
-		engine::ecs::WorldLog(avatar.world()).warn("[Commands] Dropping a Command: {}", applied.error());
+		engine::ecs::Log(avatar.world()).warn("[Commands] Dropping a Command: {}", applied.error());
 	}
 }
 

@@ -71,7 +71,7 @@ void LoadPartType(const flecs::entity e, const json& j) {
 				type.connectionPoints.push_back(*point);
 				continue;
 			}
-			engine::ecs::WorldLog(e.world()).warn(
+			engine::ecs::Log(e.world()).warn(
 				"[Building] Part type '{}' skips connection point {}: give a face name (top, bottom, left, right, "
 				"front, back) or a position and a nonzero direction",
 				e.path().c_str(),

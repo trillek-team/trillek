@@ -35,7 +35,7 @@ void RegisterLevelLoaders(const flecs::world& world) {
 		const auto cpuName = j.value("cpu", std::string{"tr3200"});
 		const auto cpu = ParseCpu(cpuName);
 		if (!cpu) {
-			engine::ecs::WorldLog(e.world()).error(
+			engine::ecs::Log(e.world()).error(
 				"[Computer] '{}' names an unknown cpu '{}' — skipping its computer",
 				e.name().c_str(),
 				cpuName
@@ -61,7 +61,7 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 	const flecs::entity parent = device.parent();
 	const flecs::entity target = parent ? parent.lookup(wired.name.c_str()) : world.lookup(wired.name.c_str());
 	if (!target) {
-		engine::ecs::WorldLog(world).error(
+		engine::ecs::Log(world).error(
 			"[Computer] Device '{}' is wired to '{}', which isn't its sibling — it stays unplugged",
 			EntityPath(device),
 			wired.name
@@ -71,7 +71,7 @@ void WireToSibling(const flecs::world& world, const flecs::entity device, const 
 	// Wired either way, so the pair shows in the Explorer; a target with no Computer never boots to plug it in.
 	device.add<WiredTo>(target);
 	if (!target.has<Computer>()) {
-		engine::ecs::WorldLog(world).error(
+		engine::ecs::Log(world).error(
 			"[Computer] Device '{}' is wired to '{}', which has no Computer — it stays unplugged",
 			EntityPath(device),
 			EntityPath(target)
@@ -85,7 +85,7 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	world.import<engine::core::CoreModule>();
 	// Before this module's scope: ScreenOutput and ServerFocus are Replicated Components, and Focus has Commands.
 	world.import<netcode::NetcodeModule>();
-	// The Computer code logs through WorldLog from systems and observers; a bare world (a test) has no EngineContext to
+	// The Computer code logs through ecs::Log from systems and observers; a bare world (a test) has no EngineContext to
 	// register the singleton first.
 	world.component<engine::ecs::WorldLogger>();
 	// Focus is entered on what the Avatar aims at, within its Interaction Range.

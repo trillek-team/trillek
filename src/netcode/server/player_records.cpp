@@ -53,7 +53,7 @@ bool PlayerRecords::Apply(const Record& record, const std::string_view who, cons
 			continue;
 		}
 		if (const auto decoded = DecodeValue(world, id, avatar.ensure(id), value->second); !decoded) {
-			engine::ecs::WorldLog(world).warn("[Server] Skipping {}'s {}: {}", who, name, decoded.error());
+			engine::ecs::Log(world).warn("[Server] Skipping {}'s {}: {}", who, name, decoded.error());
 			continue;
 		}
 		avatar.modified(id);

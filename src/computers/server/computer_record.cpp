@@ -280,7 +280,7 @@ void Apply(const flecs::entity e, ComputerRuntime& runtime, Restorable& saved) {
 					library->SetState(&savedDevice.state, sizeof(savedDevice.state));
 					return;
 				}
-				engine::ecs::WorldLog(e.world()).warn(
+				engine::ecs::Log(e.world()).warn(
 					"[Computer] '{}' has no {} in slot {} now; that Device's saved state is dropped",
 					EntityPath(e),
 					std::is_same_v<Saved, SavedScreen> ? "Screen" : "Keyboard",
@@ -343,7 +343,7 @@ void RestoreComputer(
 	ComputerRuntime& runtime,
 	nlohmann::json record
 ) {
-	auto log = engine::ecs::WorldLog(computer.world());
+	auto log = engine::ecs::Log(computer.world());
 	try {
 		if (const auto mismatch = Mismatch(record, authored, runtime.rom)) {
 			log.warn("[Computer] '{}' cold-booted: {}", EntityPath(computer), *mismatch);

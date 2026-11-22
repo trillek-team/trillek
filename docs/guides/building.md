@@ -10,6 +10,8 @@ The Framework comes in through CMake `FetchContent`, pinned to a Framework relea
 To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
 at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
 `build/<preset>/_deps/game_framework-*` and configure again.
+Delete the `-subbuild` and `-tmp` dirs too if the configure still fails to populate, and pass
+`-DFETCHCONTENT_FULLY_DISCONNECTED=OFF` once if a failed configure left it cached ON.
 
 ## vcpkg
 

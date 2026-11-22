@@ -63,17 +63,17 @@ Server::Server(
 	world.import<NetcodeServerModule>();
 	world.import<movement::MovementServerModule>();
 	if (const auto prefab = avatar::DefineAvatarPrefab(world); !prefab) {
-		engine::ecs::WorldLog(world).error("[Server] {}", prefab.error());
+		engine::ecs::Log(world).error("[Server] {}", prefab.error());
 	}
 	if (const auto prefabs = building::DefineBuildingPrefabs(world); !prefabs) {
-		engine::ecs::WorldLog(world).error("[Server] {}", prefabs.error());
+		engine::ecs::Log(world).error("[Server] {}", prefabs.error());
 	}
 
 	// Activated outside any module constructor, so the scene root sits at the world's root as it does on the Client.
 	world.component<hangar::HangarSceneTag>();
 	engine::scene::RegisterScene<hangar::HangarSceneTag>(world, std::make_shared<hangar::HangarScene>());
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(world);
-	engine::ecs::WorldLog(world).info("[Server] Hangar loaded");
+	engine::ecs::Log(world).info("[Server] Hangar loaded");
 
 	// After every Module that marks a Replicated Component, and with the level as it loaded.
 	replication_ = std::make_unique<Replication>(world);
@@ -86,10 +86,10 @@ Server::Server(
 	if (savePath_) {
 		if (const auto loaded = saving::LoadSave(world, *records_, *savePath_); !loaded) {
 			loadError_ = loaded.error();
-			engine::ecs::WorldLog(world).error("[Server] Can't load the save: {}", *loadError_);
+			engine::ecs::Log(world).error("[Server] Can't load the save: {}", *loadError_);
 		}
 		else {
-			engine::ecs::WorldLog(world).info("[Server] Save {} loaded", savePath_->string());
+			engine::ecs::Log(world).info("[Server] Save {} loaded", savePath_->string());
 		}
 	}
 }
@@ -156,7 +156,7 @@ void Server::Save() {
 	}
 	WritePlayerRecords();
 	if (const auto saved = saving::WriteSave(World(), *records_, *savePath_); !saved) {
-		engine::ecs::WorldLog(World()).error("[Server] Can't save: {}", saved.error());
+		engine::ecs::Log(World()).error("[Server] Can't save: {}", saved.error());
 	}
 }
 
@@ -174,7 +174,7 @@ std::expected<void, std::string> Server::Open(const std::uint16_t port, const Co
 	AddTransport(ConditionOnSteadyClock(std::move(*listener), conditioner, kConditionerSeed));
 	world.add<OpenToOutside>();
 	world.remove<engine::scene::Paused>();
-	engine::ecs::WorldLog(world).info("[Server] Open to outside connections on UDP port {}", port);
+	engine::ecs::Log(world).info("[Server] Open to outside connections on UDP port {}", port);
 	return {};
 }
 
@@ -199,7 +199,7 @@ void Server::Handle(Transport& transport, const TransportEvent& event) {
 	}
 	const auto message = DecodeMessage(received->payload);
 	if (!message) {
-		engine::ecs::WorldLog(World()).warn("[Server] Dropping a message: {}", message.error());
+		engine::ecs::Log(World()).warn("[Server] Dropping a message: {}", message.error());
 		return;
 	}
 	HandleMessage(received->connection, connection->second, *message);
@@ -223,7 +223,7 @@ void Server::HandleMessage(const ConnectionId id, Connection& connection, const 
 		ReceiveAction(connection, *action);
 		return;
 	}
-	engine::ecs::WorldLog(World()).debug("[Server] Dropping a message the Server doesn't take from a Client");
+	engine::ecs::Log(World()).debug("[Server] Dropping a message the Server doesn't take from a Client");
 }
 
 void Server::ReceiveCommands(Connection& connection, const InputCommands& message) {
@@ -238,7 +238,7 @@ void Server::ReceiveCommands(Connection& connection, const InputCommands& messag
 	for (const auto& command : message.commands) {
 		const CommandType* type = FindCommand(World(), command.command);
 		if (type == nullptr || type->kind != CommandKind::Input) {
-			engine::ecs::WorldLog(World()).warn("[Server] Dropping '{}': not an Input Command", command.command);
+			engine::ecs::Log(World()).warn("[Server] Dropping '{}': not an Input Command", command.command);
 			continue;
 		}
 		commands->queue.ReceiveInput(command);
@@ -249,7 +249,7 @@ void Server::ReceiveAction(const Connection& connection, const ActionCommand& me
 	PlayerCommands* commands = QueueOf(connection);
 	const CommandType* type = FindCommand(World(), message.command.command);
 	if (commands == nullptr || type == nullptr || type->kind != CommandKind::Action) {
-		engine::ecs::WorldLog(World()).warn("[Server] Dropping '{}': not an Action Command", message.command.command);
+		engine::ecs::Log(World()).warn("[Server] Dropping '{}': not an Action Command", message.command.command);
 		return;
 	}
 	commands->queue.ReceiveAction(message.command);
@@ -329,7 +329,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 	connection.avatar = replication_->Spawn(*avatar, avatar::kAvatarPrefab);
 	connection.welcomed = true;
 	avatar->set<PlayerCommands>({CommandQueue(world.get<CommandConfig>().queueCapacity)});
-	engine::ecs::WorldLog(world).info(
+	engine::ecs::Log(world).info(
 		"[Server] {} joined as Avatar {}",
 		connection.username,
 		connection.avatar.value
@@ -352,7 +352,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 }
 
 void Server::Refuse(const ConnectionId id, Connection& connection, const std::string& reason) {
-	engine::ecs::WorldLog(World()).info("[Server] Rejected a Client: {}", reason);
+	engine::ecs::Log(World()).info("[Server] Rejected a Client: {}", reason);
 	// The reason goes as a Reject and again as the reason for closing, since a transport may close before it has
 	// delivered the message.
 	Transport& transport = *connection.transport;
@@ -367,7 +367,7 @@ void Server::Leave(const ConnectionId id) {
 		return;
 	}
 	if (connection->second.welcomed) {
-		engine::ecs::WorldLog(World()).info("[Server] {} left", connection->second.username);
+		engine::ecs::Log(World()).info("[Server] {} left", connection->second.username);
 		if (const flecs::entity avatar = replication_->Find(connection->second.avatar)) {
 			if (connection->second.HasRecord()) {
 				WriteRecord(connection->second, avatar);

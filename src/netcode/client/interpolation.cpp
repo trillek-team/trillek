@@ -216,7 +216,7 @@ std::vector<ComponentState> BufferInterpolatedState(
 			std::memcpy(value.data(), current, value.size());
 		}
 		if (const auto decoded = DecodeValue(world, type.id(), value.data(), state.value); !decoded) {
-			engine::ecs::WorldLog(world).warn("[Interpolation] {}", decoded.error());
+			engine::ecs::Log(world).warn("[Interpolation] {}", decoded.error());
 			continue;
 		}
 		sample.values.push_back({.component = type.id(), .value = std::move(value)});

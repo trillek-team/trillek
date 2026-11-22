@@ -48,14 +48,14 @@ void ApplyDefinition(const flecs::world& world, const flecs::entity entity, cons
 		for (const auto& [key, value] : definition.at("components").items()) {
 			const auto loader = loaders.find(key);
 			if (loader == loaders.end()) {
-				engine::ecs::WorldLog(world).warn("[Levels] Unknown component '{}' in an entity definition", key);
+				engine::ecs::Log(world).warn("[Levels] Unknown component '{}' in an entity definition", key);
 				continue;
 			}
 			try {
 				loader->second(entity, value);
 			}
 			catch (const json::exception& error) {
-				engine::ecs::WorldLog(world).warn("[Levels] Skipping component '{}': {}", key, error.what());
+				engine::ecs::Log(world).warn("[Levels] Skipping component '{}': {}", key, error.what());
 			}
 		}
 	}

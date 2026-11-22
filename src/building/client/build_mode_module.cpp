@@ -179,7 +179,7 @@ std::optional<PlaceRoot> AimedRootPlacement(const flecs::world& world, const Bui
 bool SendPlaceRoot(const flecs::entity avatar, const PlaceRoot& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckPlaceRoot(avatar, command); !checked) {
-		engine::ecs::WorldLog(world).debug("[Building] Not placing a Root Part: {}", checked.error());
+		engine::ecs::Log(world).debug("[Building] Not placing a Root Part: {}", checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
@@ -221,7 +221,7 @@ std::optional<PlacePart> AimedPartPlacement(const flecs::world& world, const Bui
 bool SendPlacePart(const flecs::entity avatar, const PlacePart& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckPlacePart(avatar, command); !checked) {
-		engine::ecs::WorldLog(world).debug("[Building] Not placing a '{}': {}", command.type, checked.error());
+		engine::ecs::Log(world).debug("[Building] Not placing a '{}': {}", command.type, checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
@@ -242,7 +242,7 @@ std::optional<RemovePart> AimedPartRemoval(const flecs::world& world) {
 bool SendRemovePart(const flecs::entity avatar, const RemovePart& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckRemovePart(avatar, command); !checked) {
-		engine::ecs::WorldLog(world).debug("[Building] Not removing {}: {}", PartName(command.anchor), checked.error());
+		engine::ecs::Log(world).debug("[Building] Not removing {}: {}", PartName(command.anchor), checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);

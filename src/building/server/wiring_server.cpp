@@ -91,7 +91,7 @@ void PlugWire(
 		taken.insert(claimed[computer.id()].begin(), claimed[computer.id()].end());
 		const auto slot = LowestFreeSlot(taken);
 		if (!slot) {
-			engine::ecs::WorldLog(world).error(
+			engine::ecs::Log(world).error(
 				"[Building] '{}' has no free slot for '{}'", computers::EntityPath(computer), computers::EntityPath(device)
 			);
 			continue;
@@ -150,7 +150,7 @@ void RegisterWiringServer(flecs::world& world) {
 		const flecs::world stage = avatar.world();
 		const auto checked = CheckPlaceWire(avatar, command);
 		if (!checked) {
-			engine::ecs::WorldLog(stage).info(
+			engine::ecs::Log(stage).info(
 				"[Building] Refused {} wiring {} to {} of Structure {}: {}",
 				avatar.name().c_str(),
 				PartName(command.a.anchor),
@@ -170,7 +170,7 @@ void RegisterWiringServer(flecs::world& world) {
 		const flecs::world stage = avatar.world();
 		const auto checked = CheckRemoveWire(avatar, command);
 		if (!checked) {
-			engine::ecs::WorldLog(stage).info(
+			engine::ecs::Log(stage).info(
 				"[Building] Refused {} unwiring {} from {} of Structure {}: {}",
 				avatar.name().c_str(),
 				PartName(command.a.anchor),

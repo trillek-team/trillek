@@ -81,10 +81,10 @@ int main(int argc, char** argv) {
 	}
 	server.World().get_mut<trillek::netcode::JoinConfig>().maxPlayers = flags->maxPlayers;
 	if (const auto opened = server.Open(flags->port, *conditioner); !opened) {
-		engine::ecs::WorldLog(server.World()).error("Can't open the Server: {}", opened.error());
+		engine::ecs::Log(server.World()).error("Can't open the Server: {}", opened.error());
 		return 1;
 	}
-	engine::ecs::WorldLog(server.World()).info("Trillek server started for up to {} Players", flags->maxPlayers);
+	engine::ecs::Log(server.World()).info("Trillek server started for up to {} Players", flags->maxPlayers);
 
 	// Each Frame passes the real time since the last one, so a late wake-up runs the Ticks it owes (up to the fixed
 	// step's catch-up cap) rather than slowing the simulation.
@@ -100,6 +100,6 @@ int main(int argc, char** argv) {
 
 	// Between Frames, so never in the middle of a Tick.
 	server.Save();
-	engine::ecs::WorldLog(server.World()).info("Trillek server stopped");
+	engine::ecs::Log(server.World()).info("Trillek server stopped");
 	return 0;
 }

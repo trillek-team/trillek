@@ -157,7 +157,7 @@ std::optional<WireEnd> AimedWireEnd(const flecs::world& world) {
 bool SendPlaceWire(const flecs::entity avatar, const PlaceWire& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckPlaceWire(avatar, command); !checked) {
-		engine::ecs::WorldLog(world).debug("[Building] Not wiring: {}", checked.error());
+		engine::ecs::Log(world).debug("[Building] Not wiring: {}", checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
@@ -167,7 +167,7 @@ bool SendPlaceWire(const flecs::entity avatar, const PlaceWire& command) {
 bool SendRemoveWire(const flecs::entity avatar, const RemoveWire& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckRemoveWire(avatar, command); !checked) {
-		engine::ecs::WorldLog(world).debug("[Building] Not unwiring: {}", checked.error());
+		engine::ecs::Log(world).debug("[Building] Not unwiring: {}", checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);

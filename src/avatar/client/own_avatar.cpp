@@ -40,7 +40,7 @@ void MakeOwnAvatar(flecs::world& world, const flecs::entity avatar) {
 	// The Avatar's camera child takes over from the placeholder the world has had until now.
 	levels::RemovePlaceholderCamera(world);
 	if (const auto extended = levels::ExtendEntity(world, avatar, kOwnAvatarPath); !extended) {
-		engine::ecs::WorldLog(world).error("[Avatar] {}", extended.error());
+		engine::ecs::Log(world).error("[Avatar] {}", extended.error());
 	}
 	PlaceCameraAtEye(avatar);
 }

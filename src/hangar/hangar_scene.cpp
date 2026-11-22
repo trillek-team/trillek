@@ -16,7 +16,7 @@ void HangarScene::InitializePipeline(const flecs::world& world) {
 void HangarScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("HangarSceneRoot");
 	if (const auto loaded = levels::LoadLevel(world, "levels/hangar.level.json", sceneRoot_); !loaded) {
-		engine::ecs::WorldLog(world).error("[Hangar] {}", loaded.error());
+		engine::ecs::Log(world).error("[Hangar] {}", loaded.error());
 	}
 	// The level has no Camera: a Client's comes with its own Avatar, and a Server has none.
 	levels::AddPlaceholderCamera(world);

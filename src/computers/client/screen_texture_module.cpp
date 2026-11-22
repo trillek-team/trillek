@@ -25,7 +25,7 @@ void SwapInScreenTexture(const flecs::entity screen, const ScreenOutput& output)
 	);
 	screen.set<ScreenTexture>({.handle = handle, .revision = output.revision});
 	if (handle < 0) {
-		engine::ecs::WorldLog(screen.world())
+		engine::ecs::Log(screen.world())
 			.warn("[ScreenTexture] upload failed for {}; it keeps its placeholder", screen.path().c_str());
 		return;
 	}

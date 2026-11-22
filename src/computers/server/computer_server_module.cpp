@@ -105,7 +105,7 @@ void PlugInDevices(
 		.set_var("computer", computerEntity)
 		.each([&](const flecs::entity device, const DeviceSlot& slot, const DeviceRuntime& runtime) {
 			if (slot.slot >= computer::MAX_N_DEVICES) {
-				engine::ecs::WorldLog(world).error(
+				engine::ecs::Log(world).error(
 					"[Computer] Device '{}' wants slot {} of '{}', which has slots 0 to {} — skipping it",
 					EntityPath(device),
 					slot.slot,
@@ -115,7 +115,7 @@ void PlugInDevices(
 				return;
 			}
 			if (occupant[slot.slot]) {
-				engine::ecs::WorldLog(world).error(
+				engine::ecs::Log(world).error(
 					"[Computer] Device '{}' wants slot {} of '{}', which '{}' already has — skipping it",
 					EntityPath(device),
 					slot.slot,
@@ -146,7 +146,7 @@ void Boot(const flecs::world& world, const DeviceQuery& devices, const flecs::en
 	}
 	auto rom = ReadRom(world, computer.rom);
 	if (!rom) {
-		engine::ecs::WorldLog(world).error("[Computer] '{}' failed to boot: {}", EntityPath(e), rom.error());
+		engine::ecs::Log(world).error("[Computer] '{}' failed to boot: {}", EntityPath(e), rom.error());
 		e.set<ComputerFault>({rom.error()});
 		return;
 	}
