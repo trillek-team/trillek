@@ -18,9 +18,9 @@
 
 namespace trillek::netcode {
 
-// A Client's world as the Client's main builds it, with the hangar loaded, minus the window and the Modules that
-// render or run Computers. It has no connection: the harness gives it one, or a test delivers messages to its
-// ReceivedReplication itself.
+// A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers, with
+// the hangar loaded as a Session starts it. It has no connection: the harness gives it one, a test starts a Session in
+// it, or a test delivers messages to its ReceivedReplication itself.
 [[nodiscard]] std::unique_ptr<engine::EngineContext> MakeClientWorld();
 
 // How one harness Client joins and over what network.

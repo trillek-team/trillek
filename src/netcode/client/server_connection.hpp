@@ -21,6 +21,11 @@ struct JoinRequest {
 	std::uint32_t protocolVersion{kProtocolVersion};
 };
 
+// Starts `world`'s per-connection state over: empties ReplicatedEntities, ReceivedReplication, SnapshotHistory,
+// OutgoingCommands, the PlaybackClock and the last Focus Command sent, and removes Welcome, ConnectionLost and every
+// OwnAvatarStateTaken. It leaves the entities a connection replicated; EndSession destroys those.
+void ResetConnectionState(flecs::world& world);
+
 // Where a Client stands with its Server.
 enum class JoinState : std::uint8_t {
 	// Connecting, or connected and waiting for the Server's answer to Hello.
@@ -38,8 +43,8 @@ enum class JoinState : std::uint8_t {
 // Server sends, and sends the Server the world's Commands. The world needs NetcodeClientModule imported and must
 // outlive this. Destroying it leaves the Server.
 //
-// Constructing it starts what is numbered or received per connection over: SnapshotHistory, OutgoingCommands, the
-// PlaybackClock and the last Focus Command sent.
+// Constructing it starts what is numbered or received per connection over (ResetConnectionState), so state a
+// Session left behind never leaks into the next.
 //
 // Single-threaded: call Poll() once per Frame before the world's Frame runs, and Flush() once after it, from the
 // thread that owns the world.

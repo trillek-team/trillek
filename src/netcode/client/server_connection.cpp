@@ -7,15 +7,17 @@
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "netcode/client/own_avatar_state.hpp"
 #include "netcode/client/playback_clock.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 
 namespace trillek::netcode {
 
-ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transport> transport, JoinRequest request) :
-		world(world), transport(std::move(transport)), request(std::move(request)) {
+void ResetConnectionState(flecs::world& world) {
 	// Numbering and what was received start over with each connection.
+	world.set<ReplicatedEntities>({});
+	world.set<ReceivedReplication>({});
 	world.set<SnapshotHistory>({});
 	world.set<OutgoingCommands>({});
 	if (world.has<PlaybackClock>()) {
@@ -25,6 +27,14 @@ ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transpor
 	if (world.has<computers::LastFocusCommand>()) {
 		world.set<computers::LastFocusCommand>({});
 	}
+	world.remove<Welcome>();
+	world.remove<ConnectionLost>();
+	world.remove_all<OwnAvatarStateTaken>();
+}
+
+ServerConnection::ServerConnection(flecs::world& world, std::unique_ptr<Transport> transport, JoinRequest request) :
+		world(world), transport(std::move(transport)), request(std::move(request)) {
+	ResetConnectionState(world);
 	// The apply side can only write what this world replicates, so it learns the set once every Module is in.
 	auto& components = world.get_mut<ReplicatedEntities>().components;
 	for (const flecs::id_t mode : {world.component<Snapshot>().id(), world.component<Stream>().id()}) {

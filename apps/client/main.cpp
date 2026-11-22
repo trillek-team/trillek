@@ -1,8 +1,7 @@
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <string_view>
-#include <thread>
+#include <utility>
 #include <vector>
 
 #include <spdlog/spdlog.h>
@@ -16,16 +15,12 @@
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
-#include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/client_flags.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
-#include "netcode/client/server_connection.hpp"
+#include "netcode/client/session.hpp"
 #include "netcode/conditioner_flags.hpp"
-#include "netcode/gns_transport.hpp"
-#include "netcode/network_conditioner.hpp"
-#include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/server.hpp"
 #include "saving/server/save_flags.hpp"
 
@@ -98,77 +93,38 @@ int main(int argc, char** argv) {
 		engine::ecs::Log(*context->GetWorld()).error("{}", prefabs.error());
 		return 1;
 	}
-	engine::scene::ActivateScene<trillek::hangar::HangarSceneTag>(*context->GetWorld());
-
-	// Offline and Hosting, the Integrated Server: a second world in this process, stepped on this thread. Declared
-	// after the Client's context, so it is torn down first. A Client joining another Server runs none.
-	using trillek::netcode::PlayMode;
-	std::optional<trillek::netcode::Server> server;
-	std::unique_ptr<trillek::netcode::Transport> transport;
-	if (flags->mode == PlayMode::Connecting) {
-		auto client = trillek::netcode::MakeGnsClient();
-		if (!client) {
-			engine::ecs::Log(*context->GetWorld()).error("Can't reach the network: {}", client.error());
-			return 1;
-		}
-		transport = std::move(*client);
+	// What every Session of this run starts from. The Integrated Server, when a Session runs one, serves REST two ports
+	// above the Client.
+	const trillek::netcode::SessionSetup setup{
+		.assetDirectory = context->GetPlatform()->AssetDirectory(),
+		.integratedRestApi = trillek::netcode::RestApi{
+			.port = context->GetWorld()->get<flecs::Rest>().port + kIntegratedServerPortOffset,
+			.portEnv = engine::ecs::RestPortEnv::Ignore,
+		},
+		.savePath = *savePath,
+		.conditioner = *conditioner,
+		.conditionerSeed = kConditionerSeed,
+		.transports = trillek::netcode::GnsSessionTransports(),
+	};
+	// The flags choose the Session, started before the loop.
+	auto session = trillek::netcode::StartSession(*context->GetWorld(), setup, *flags);
+	if (!session) {
+		engine::ecs::Log(*context->GetWorld()).error("Can't start the Session: {}", session.error());
+		return 1;
 	}
-	else {
-		const int clientRestPort = context->GetWorld()->get<flecs::Rest>().port;
-		server.emplace(
-			context->GetPlatform()->AssetDirectory(),
-			trillek::netcode::RestApi{
-				.port = clientRestPort + kIntegratedServerPortOffset,
-				.portEnv = engine::ecs::RestPortEnv::Ignore,
-			},
-			*savePath
-		);
-		// A save that won't load (the Server logged why) stops the Game rather than start Offline or Hosting over it.
-		if (server->LoadError()) {
-			return 1;
-		}
-		server->World().get_mut<trillek::netcode::JoinConfig>().maxPlayers = flags->maxPlayers;
-		// This Client joins its own Integrated Server like any other Client: through a transport, here the socket pair.
-		auto pair = trillek::netcode::MakeGnsSocketPair();
-		if (!pair) {
-			engine::ecs::Log(*context->GetWorld()).error("Can't reach the Integrated Server: {}", pair.error());
-			return 1;
-		}
-		server->AddTransport(std::move(pair->listening), true);
-		transport = std::move(pair->connecting);
-		if (flags->mode == PlayMode::Hosting) {
-			if (const auto opened = server->Open(flags->hostPort, *conditioner); !opened) {
-				engine::ecs::Log(*context->GetWorld()).error("Can't host: {}", opened.error());
-				return 1;
-			}
-		}
-	}
-	// The Network Conditioner goes around the Client's end when the --net-* flags ask for a worse network.
-	transport = trillek::netcode::ConditionOnSteadyClock(std::move(transport), *conditioner, kConditionerSeed);
-	// Declared after the Server, so the Client leaves before the Server goes.
-	trillek::netcode::ServerConnection connection(
-		*context->GetWorld(),
-		std::move(transport),
-		{.username = flags->username, .address = flags->address}
-	);
 	engine::ecs::Log(*context->GetWorld()).info("Trillek client started");
 
 	while (!context->GetPlatform()->ShouldClose() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
 		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server
 		// sent before its own Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks.
-		if (server) {
-			server->Step(context->GetPlatform()->DeltaTime());
-		}
-		connection.Poll();
+		session->BeforeFrame(context->GetPlatform()->DeltaTime());
 		app.Tick();
-		connection.Flush();
+		session->AfterFrame();
 		app.PostTick();
 		engine::profiling::MarkFrame();
 	}
-	// Between Frames, before the Integrated Server goes.
-	if (server) {
-		server->Save();
-	}
+	// Between Frames, so the Integrated Server is saved and the world is still whole.
+	trillek::netcode::EndSession(*context->GetWorld(), std::move(*session));
 	context->GetPlatform()->Shutdown();
 	return 0;
 }
