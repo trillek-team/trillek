@@ -13,6 +13,7 @@
 
 #include "aim/aim.hpp"
 #include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
 #include "building/client/tests/structures_match.hpp"
 #include "building/client/wire_mode_module.hpp"
 #include "building/orientation.hpp"

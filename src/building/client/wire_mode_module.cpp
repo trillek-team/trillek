@@ -6,6 +6,7 @@
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
 #include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
 #include "building/building_module.hpp"
 #include "building/structure.hpp"
 #include "computers/focus.hpp"
@@ -73,11 +74,7 @@ void UpdateWireMode(const flecs::entity avatar) {
 	auto& input = world.get_mut<InputState>();
 	auto& mode = world.get_mut<WireMode>();
 	if (input.WasKeyPressed(KeyCode::V)) {
-		mode.active = !mode.active;
-		mode.first.reset();
-		if (mode.active) {
-			world.get_mut<BuildMode>().active = false;
-		}
+		SetWireMode(world, !mode.active);
 		return;
 	}
 	if (!mode.active) {
@@ -137,6 +134,16 @@ std::optional<glm::vec3> CenterOf(const flecs::world& world, const netcode::Netw
 }
 
 } // namespace
+
+void SetWireMode(const flecs::world& world, const bool active) {
+	auto& mode = world.get_mut<WireMode>();
+	mode.active = active;
+	mode.first.reset();
+	if (active) {
+		world.get_mut<BuildMode>().active = false;
+		world.get_mut<RemoveMode>().active = false;
+	}
+}
 
 std::optional<WireEnd> AimedWireEnd(const flecs::world& world) {
 	const flecs::entity aimed = aim::AimedEntity(world);

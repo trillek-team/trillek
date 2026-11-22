@@ -34,6 +34,8 @@ public:
 	glm::vec2 mousePosition{0.0F};
 	// The mouse motion every Frame reports until changed.
 	glm::vec2 mouseDelta{0.0F};
+	// The wheel motion every Frame reports until changed.
+	glm::vec2 wheel{0.0F};
 	// Printable text typed, which the next Frame's InputPoll takes, once.
 	mutable std::string textTyped;
 
@@ -42,6 +44,7 @@ public:
 	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
 	[[nodiscard]] glm::vec2 MousePosition() const override { return mousePosition; }
 	[[nodiscard]] glm::vec2 MouseDelta() const override { return mouseDelta; }
+	[[nodiscard]] glm::vec2 MouseWheel() const override { return wheel; }
 };
 
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers, with

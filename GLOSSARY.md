@@ -157,13 +157,23 @@ Connection Points meet facing each other.
 _Avoid_: attach node, socket, snap point, mount
 
 **Build mode**:
-The state a Player switches into to place and remove Parts. Outside it, nothing a Player does changes a Structure.
+The state a Player switches into to place Parts. Outside it and Remove mode, nothing a Player does changes a Structure.
 _Avoid_: edit mode, construction mode, build tool
+
+**Remove mode**:
+The state a Player switches into (Del) to remove Parts: a left click removes the aimed Part, which is tinted red. It, Build mode and Wire mode exclude one another.
+_Avoid_: delete mode, demolish mode
 
 **Wire mode**:
 The state a Player switches into to make and remove Wires and see every Wire drawn. It and Build mode exclude each
 other.
 _Avoid_: wiring tool, link mode, cable mode
+
+**HUD**:
+The Client's on-screen controls while a Session runs: the hotbar of seven Part buttons along the bottom and the Build,
+Wire and Remove buttons (the tools) top left. A click on it selects a Part or toggles a mode, as its key does, and never
+reaches Build or Wire mode. Hidden on the Start screen.
+_Avoid_: toolbar, overlay
 
 **Ghost**:
 A preview of the Part a Player in Build mode would place, shown where it would go. Every Player sees each other's

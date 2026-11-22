@@ -8,6 +8,7 @@
 #include "computers/client/screen_texture_module.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
+#include "hud/client/hud_module.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
@@ -26,6 +27,7 @@ ClientModule::ClientModule(flecs::world& world) {
 	world.import<computers::ScreenTextureModule>();
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();
+	world.import<hud::HudModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<netcode::DisconnectedOverlayModule>();
 	world.import<start_screen::StartScreenModule>();

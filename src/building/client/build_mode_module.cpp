@@ -11,6 +11,7 @@
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
 #include "building/building_module.hpp"
+#include "building/client/remove_mode_module.hpp"
 #include "building/client/wire_mode_module.hpp"
 #include "building/orientation.hpp"
 #include "building/part.hpp"
@@ -28,13 +29,6 @@ namespace {
 
 using engine::input::InputState;
 namespace KeyCode = engine::input::KeyCode;
-
-// Gap between the hint label and the bottom of the window, in pixels: above the Focus hint.
-constexpr float kHintBottomMargin = 96.0F;
-
-// What the aimed Part is tinted in Build mode: orange when Del would remove it, dim red when it can't go.
-constexpr engine::core::Rgba kRemovableTint{.r = 255, .g = 140, .b = 0, .a = 255};
-constexpr engine::core::Rgba kRefusedTint{.r = 120, .g = 30, .b = 30, .a = 255};
 
 constexpr std::array<int, 7> kPartTypeKeys{
 	KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6, KeyCode::Key7,
@@ -75,10 +69,10 @@ void UpdateBuildMode(const flecs::entity avatar) {
 	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
 		return;
 	}
-	const auto& input = world.get<InputState>();
+	auto& input = world.get_mut<InputState>();
 	auto& mode = world.get_mut<BuildMode>();
 	if (input.WasKeyPressed(KeyCode::B)) {
-		mode.active = !mode.active;
+		SetBuildMode(world, !mode.active);
 	}
 	if (!mode.active) {
 		return;
@@ -111,42 +105,25 @@ void UpdateBuildMode(const flecs::entity avatar) {
 	if (input.mouse.left.pressed) {
 		Place(avatar, mode);
 	}
-	if (input.WasKeyPressed(KeyCode::Delete)) {
-		if (const auto command = AimedPartRemoval(world)) {
-			SendRemovePart(avatar, *command);
-		}
-	}
-}
-
-// Tints the aimed Part for Del while in Build mode, outside Focus and with no UI element holding the keyboard.
-void HighlightRemovable(const flecs::entity avatar) {
-	const flecs::world world = avatar.world();
-	if (!world.get<BuildMode>().active || avatar.has<computers::Focus>(flecs::Wildcard)) {
-		return;
-	}
-	if (const auto command = AimedPartRemoval(world)) {
-		const auto tint = CheckRemovePart(avatar, *command).has_value() ? kRemovableTint : kRefusedTint;
-		for (const flecs::entity mesh : PartMeshes(aim::AimedEntity(world))) {
-			aim::Highlight(world, mesh, tint);
-		}
-	}
-}
-
-std::string HintText(const BuildMode& mode) {
-	if (!mode.active) {
-		return {};
-	}
-	std::string text = std::format("Build: {} [1-7] | LMB place | Del remove", kPartTypes[mode.selected]);
-	if (RootSelected(mode)) {
-		text += std::format(" | R spin | =/- height | Root: {:+.2f} m", mode.heightOffset);
-	}
-	else {
-		text += " | R spin | T attach";
-	}
-	return text + " | B leave";
 }
 
 } // namespace
+
+void SetBuildMode(const flecs::world& world, const bool active) {
+	if (active) {
+		SetWireMode(world, false);
+		world.get_mut<RemoveMode>().active = false;
+	}
+	world.get_mut<BuildMode>().active = active;
+}
+
+void SelectPart(const flecs::world& world, const std::uint32_t index) {
+	if (index >= kPartTypes.size()) {
+		return;
+	}
+	SetBuildMode(world, true);
+	world.get_mut<BuildMode>().selected = index;
+}
 
 std::vector<flecs::entity> PartMeshes(const flecs::entity part) {
 	if (part.has<engine::render::MeshPrimitive>()) {
@@ -223,27 +200,6 @@ bool SendPlacePart(const flecs::entity avatar, const PlacePart& command) {
 	return true;
 }
 
-std::optional<RemovePart> AimedPartRemoval(const flecs::world& world) {
-	const flecs::entity aimed = aim::AimedEntity(world);
-	const auto entry = EntryOf(aimed);
-	const flecs::entity structure = entry ? aimed.parent() : flecs::entity{};
-	const auto* id = structure ? structure.try_get<netcode::NetworkId>() : nullptr;
-	if (id == nullptr) {
-		return std::nullopt;
-	}
-	return RemovePart{.structure = *id, .anchor = entry->anchor};
-}
-
-bool SendRemovePart(const flecs::entity avatar, const RemovePart& command) {
-	const flecs::world world = avatar.world();
-	if (const auto checked = CheckRemovePart(avatar, command); !checked) {
-		engine::ecs::Log(world).debug("[Building] Not removing {}: {}", PartName(command.anchor), checked.error());
-		return false;
-	}
-	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
-	return true;
-}
-
 BuildModeModule::BuildModeModule(flecs::world& world) {
 	world.import<BuildingModule>();
 	world.import<movement::AvatarInputModule>();
@@ -259,45 +215,20 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.member("attach", &BuildMode::attach)
 		.member("spin", &BuildMode::spin);
 	world.set<BuildMode>({});
-	// After BuildMode, which Wire mode leaves Build mode through, and before this module's own systems, so Wire mode reads
-	// its keys first.
+	// After BuildMode, which Remove mode and Wire mode leave Build mode through, and before this module's own systems,
+	// so they read their keys first.
+	world.import<RemoveModeModule>();
 	world.import<WireModeModule>();
-	world.component<BuildHint>();
-	engine::level::RegisterComponentLoader(world, "build_hint", [](const flecs::entity e, const nlohmann::json&) {
-		e.add<BuildHint>();
-	});
 
 	world.system("UpdateBuildMode")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()
 		.read<computers::Focus>(flecs::Wildcard)
 		.write<BuildMode>()
+		.write<RemoveMode>()
 		.write<netcode::OutgoingCommands>()
 		.each([](flecs::iter& it, const size_t i) { UpdateBuildMode(it.entity(i)); })
 		.add<engine::ecs::FrameSample>();
-
-	// The aimed Part is tinted while Del would act on it, before ApplyHighlights (PreStore).
-	world.system("HighlightRemovable")
-		.kind(flecs::PostLoad)
-		.with<movement::OwnAvatar>()
-		.read<BuildMode>()
-		.read<computers::Focus>(flecs::Wildcard)
-		.write<aim::Highlights>()
-		.each([](flecs::iter& it, const size_t i) { HighlightRemovable(it.entity(i)); });
-
-	world.system<engine::ui::Label, engine::ui::UIElement, engine::ui::UIRect>("UpdateBuildHint")
-		.kind(flecs::PostLoad)
-		.with<BuildHint>()
-		.read<BuildMode>()
-		.each([](flecs::iter& it, size_t, engine::ui::Label& label, engine::ui::UIElement& element, engine::ui::UIRect& rect) {
-			const auto world = it.world();
-			const auto& wire = world.get<WireMode>();
-			label.text = wire.active ? WireHintText(wire) : HintText(world.get<BuildMode>());
-			element.visible = !label.text.empty();
-			const auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
-			rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;
-			rect.rect.y = static_cast<float>(platform.Height()) - rect.rect.h - kHintBottomMargin;
-		});
 }
 
 } // namespace trillek::building

@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
 #include "building/client/tests/structures_match.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"

@@ -12,7 +12,7 @@
 namespace trillek::building {
 
 // Client-local singleton: the own Player's Wire mode. `first` is the end picked so far, private to this Client. Wire
-// mode and Build mode exclude each other.
+// mode, Build mode and Remove mode exclude one another.
 struct WireMode {
 	bool active{false};
 	std::optional<WireEnd> first;
@@ -34,6 +34,10 @@ class WireModeModule {
 public:
 	explicit WireModeModule(flecs::world& world);
 };
+
+// Turns Wire mode on or off, clearing a picked end. Turning it on leaves Build mode and Remove mode, which Wire mode excludes. The V
+// key and the HUD's Wire button come through here.
+void SetWireMode(const flecs::world& world, bool active);
 
 // The end of the Wire the Aim is on: the aimed Part and its Structure, or none when the Aim isn't on a Part.
 [[nodiscard]] std::optional<WireEnd> AimedWireEnd(const flecs::world& world);

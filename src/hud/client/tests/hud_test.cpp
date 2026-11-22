@@ -1,0 +1,433 @@
+// The HUD's hotbar and tools on the Netcode Harness's Client world (Seam 2): clicks write Build, Wire and Remove mode through the
+// same paths as the keys, the highlights follow the modes, the anchored rects hold at the canvas size, a click on the
+// HUD never reaches placement, and the wheel steps the Part type only when it should.
+
+#include <cstdint>
+#include <string>
+
+#include <flecs.h>
+#include <glm/glm.hpp>
+#include <gtest/gtest.h>
+
+#include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
+#include "building/client/wire_mode_module.hpp"
+#include "building/part.hpp"
+#include "building/structure.hpp"
+#include "engine/engine.hpp"
+#include "hangar/hangar_scene.hpp"
+#include "hud/client/hud_module.hpp"
+#include "movement/client/input_gate.hpp"
+#include "movement/movement_module.hpp"
+#include "netcode/client/netcode_client_module.hpp"
+#include "netcode/client/tests/netcode_harness.hpp"
+#include "start_screen/client/start_scene.hpp"
+
+namespace trillek::hud {
+namespace {
+
+using building::BuildMode;
+using building::WireMode;
+using engine::ui::Button;
+using engine::ui::UIRect;
+using netcode::HarnessClient;
+namespace KeyCode = engine::input::KeyCode;
+
+constexpr int kLeftButton = 0;
+constexpr int kRightButton = 1;
+
+class Hud : public netcode::NetcodeHarness {
+protected:
+	HarnessClient& Join() {
+		HarnessClient& client = AddClient();
+		StepUntilAnswered(client);
+		EXPECT_TRUE(client.Connection().OwnAvatar()) << "the own Avatar never spawned";
+		return client;
+	}
+
+	static flecs::entity PartButtonFor(HarnessClient& client, const std::uint32_t index) {
+		flecs::entity found;
+		client.World().query<const PartButton>().each([&](const flecs::entity e, const PartButton& part) {
+			if (part.index == index) {
+				found = e;
+			}
+		});
+		return found;
+	}
+
+	static flecs::entity ToolButtonFor(HarnessClient& client, const Tool tool) {
+		flecs::entity found;
+		client.World().query<const ToolButton>().each([&](const flecs::entity e, const ToolButton& button) {
+			if (button.tool == tool) {
+				found = e;
+			}
+		});
+		return found;
+	}
+
+	static flecs::entity Named(HarnessClient& client, const char* name) { return client.World().lookup(name); }
+
+	// A left click on the middle of `button`: down for a Frame, then up.
+	void ClickOn(HarnessClient& client, const flecs::entity button) {
+		const auto& rect = button.get<UIRect>().rect;
+		client.Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+		Step();
+		client.Platform().buttonsDown[kLeftButton] = true;
+		Step();
+		client.Platform().buttonsDown[kLeftButton] = false;
+		// One more, for the colors, which follow a mode change a Frame later.
+		Step(2);
+	}
+
+	// A press of `key` for a Frame.
+	void Tap(HarnessClient& client, const int key) {
+		client.Platform().keysDown = {key};
+		Step();
+		client.Platform().keysDown = {};
+		Step();
+	}
+
+	static const BuildMode& Build(HarnessClient& client) { return client.World().get<BuildMode>(); }
+	static const WireMode& Wire(HarnessClient& client) { return client.World().get<WireMode>(); }
+	static bool Removing(HarnessClient& client) { return client.World().get<building::RemoveMode>().active; }
+
+	// A button's fill packed to one number, since Rgba has no ==.
+	static std::uint32_t ColorOf(const flecs::entity button) {
+		const auto& c = button.get<Button>().normal;
+		return (std::uint32_t{c.r} << 24) | (std::uint32_t{c.g} << 16) | (std::uint32_t{c.b} << 8) | c.a;
+	}
+
+	// How many Structures the Server holds.
+	[[nodiscard]] int ServerStructures() {
+		int count = 0;
+		TheServer().World().each(TheServer().World().id<building::Structure>(), [&](const flecs::entity structure) {
+			count += structure.has(flecs::Prefab) ? 0 : 1;
+		});
+		return count;
+	}
+
+	// A left click in the middle of the window, off the HUD: the mouse moves there first, since a press the Frame the
+	// pointer leaves a button is still the button's (click capture lags a Frame).
+	void ClickOffHud(HarnessClient& client) {
+		client.Platform().mousePosition = {640.0F, 360.0F};
+		Step(2);
+		client.Platform().buttonsDown[kLeftButton] = true;
+		Step();
+		client.Platform().buttonsDown[kLeftButton] = false;
+		Step();
+	}
+
+	// Looks at the ground, with the cursor free and Build mode's Root Part chosen, so a click off the HUD places one.
+	void AimAtGround(HarnessClient& client) {
+		client.Platform().SetCursorLocked(true);
+		client.Platform().mouseDelta = {0.0F, 50.0F};
+		Step(5);
+		client.Platform().mouseDelta = {0.0F, 0.0F};
+		client.Platform().SetCursorLocked(false);
+		Step(2);
+	}
+};
+
+TEST_F(Hud, clicking_a_part_selects_it_and_enters_build_mode) {
+	HarnessClient& client = Join();
+
+	ClickOn(client, PartButtonFor(client, 3));
+
+	EXPECT_TRUE(Build(client).active);
+	EXPECT_EQ(Build(client).selected, 3U);
+}
+
+TEST_F(Hud, clicking_a_part_leaves_wire_mode) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::V);
+	ASSERT_TRUE(Wire(client).active);
+
+	ClickOn(client, PartButtonFor(client, 2));
+
+	EXPECT_FALSE(Wire(client).active);
+	EXPECT_TRUE(Build(client).active);
+	EXPECT_EQ(Build(client).selected, 2U);
+}
+
+// Straight to the path a click takes: a Frame with a picked end that names no Part would trip the Wire highlights.
+TEST_F(Hud, choosing_a_part_clears_a_picked_wire_end) {
+	HarnessClient& client = Join();
+	building::SetWireMode(client.World(), true);
+	client.World().get_mut<WireMode>().first = building::WireEnd{};
+
+	building::SelectPart(client.World(), 2);
+
+	EXPECT_FALSE(Wire(client).active);
+	EXPECT_FALSE(Wire(client).first.has_value());
+}
+
+TEST_F(Hud, the_build_button_toggles_build_mode_and_leaves_wire_mode) {
+	HarnessClient& client = Join();
+	const flecs::entity build = ToolButtonFor(client, Tool::Build);
+
+	ClickOn(client, build);
+	EXPECT_TRUE(Build(client).active);
+
+	ClickOn(client, build);
+	EXPECT_FALSE(Build(client).active);
+
+	Tap(client, KeyCode::V);
+	ASSERT_TRUE(Wire(client).active);
+	ClickOn(client, build);
+	EXPECT_TRUE(Build(client).active);
+	EXPECT_FALSE(Wire(client).active);
+}
+
+TEST_F(Hud, the_wire_button_toggles_wire_mode_and_leaves_build_mode) {
+	HarnessClient& client = Join();
+	const flecs::entity wire = ToolButtonFor(client, Tool::Wire);
+
+	ClickOn(client, wire);
+	EXPECT_TRUE(Wire(client).active);
+
+	ClickOn(client, wire);
+	EXPECT_FALSE(Wire(client).active);
+
+	Tap(client, KeyCode::B);
+	ASSERT_TRUE(Build(client).active);
+	ClickOn(client, wire);
+	EXPECT_TRUE(Wire(client).active);
+	EXPECT_FALSE(Build(client).active);
+}
+
+TEST_F(Hud, the_remove_button_and_del_toggle_remove_mode_and_leave_the_others) {
+	HarnessClient& client = Join();
+	const flecs::entity remove = ToolButtonFor(client, Tool::Remove);
+	const auto idle = ColorOf(ToolButtonFor(client, Tool::Build));
+
+	ClickOn(client, remove);
+	EXPECT_TRUE(Removing(client));
+	EXPECT_NE(ColorOf(remove), idle) << "Remove is lit";
+	ClickOn(client, remove);
+	EXPECT_FALSE(Removing(client));
+	EXPECT_EQ(ColorOf(remove), idle);
+
+	Tap(client, KeyCode::B);
+	ASSERT_TRUE(Build(client).active);
+	Tap(client, KeyCode::Delete);
+	EXPECT_TRUE(Removing(client));
+	EXPECT_FALSE(Build(client).active);
+	EXPECT_NE(ColorOf(remove), idle);
+
+	ClickOn(client, ToolButtonFor(client, Tool::Wire));
+	EXPECT_TRUE(Wire(client).active);
+	EXPECT_FALSE(Removing(client));
+
+	Tap(client, KeyCode::Delete);
+	ASSERT_TRUE(Removing(client));
+	ClickOn(client, PartButtonFor(client, 1));
+	EXPECT_TRUE(Build(client).active);
+	EXPECT_FALSE(Removing(client));
+
+	Tap(client, KeyCode::Delete);
+	Tap(client, KeyCode::Delete);
+	EXPECT_FALSE(Removing(client)) << "Del toggles";
+}
+
+TEST_F(Hud, escape_leaves_remove_mode) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::Delete);
+	ASSERT_TRUE(Removing(client));
+
+	Tap(client, KeyCode::Escape);
+
+	EXPECT_FALSE(Removing(client));
+}
+
+TEST_F(Hud, in_remove_mode_a_click_removes_the_aimed_part_and_outside_it_does_not) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key1);
+	AimAtGround(client);
+	ClickOffHud(client);
+	Step(10);
+	ASSERT_EQ(ServerStructures(), 1) << "the setup places a Root Part where the Player is aiming";
+
+	// In Build mode a click doesn't remove it.
+	Step(5);
+	ASSERT_EQ(ServerStructures(), 1);
+
+	Tap(client, KeyCode::Delete);
+	ASSERT_TRUE(Removing(client));
+	ClickOffHud(client);
+	Step(10);
+	EXPECT_EQ(ServerStructures(), 0) << "the click in Remove mode removed the Part";
+}
+
+TEST_F(Hud, the_keys_still_pick_and_toggle_and_the_highlights_follow) {
+	HarnessClient& client = Join();
+	const flecs::entity cube = PartButtonFor(client, 1);
+	const flecs::entity wedge = PartButtonFor(client, 2);
+	const flecs::entity buildTool = ToolButtonFor(client, Tool::Build);
+	const flecs::entity wireTool = ToolButtonFor(client, Tool::Wire);
+	const auto idle = ColorOf(ToolButtonFor(client, Tool::Remove));
+	ASSERT_EQ(ColorOf(wedge), idle);
+
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key3);
+	const auto lit = ColorOf(wedge);
+	EXPECT_EQ(Build(client).selected, 2U);
+	EXPECT_NE(lit, idle);
+	EXPECT_EQ(ColorOf(cube), idle);
+	EXPECT_EQ(ColorOf(buildTool), lit) << "the selected Part and the Build tool share orange";
+	EXPECT_EQ(ColorOf(wireTool), idle);
+
+	Tap(client, KeyCode::B);
+	const auto chosen = ColorOf(wedge);
+	EXPECT_NE(chosen, idle) << "chosen, though Build mode is off";
+	EXPECT_NE(chosen, lit) << "but dimmer";
+	EXPECT_EQ(ColorOf(buildTool), idle);
+
+	Tap(client, KeyCode::V);
+	EXPECT_NE(ColorOf(wireTool), idle);
+	EXPECT_NE(ColorOf(wireTool), lit) << "Wire is green, not orange";
+	EXPECT_EQ(ColorOf(buildTool), idle);
+	EXPECT_EQ(ColorOf(wedge), chosen);
+}
+
+TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
+	HarnessClient& client = Join();
+	Step();
+	const auto& platform = *client.World().get<engine::platform::PlatformRef>().ptr;
+	const auto width = static_cast<float>(platform.Width());
+	const auto height = static_cast<float>(platform.Height());
+
+	const auto& hotbar = Named(client, "HudRoot::Hotbar").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(hotbar.x + hotbar.w / 2.0F, width / 2.0F);
+	EXPECT_FLOAT_EQ(hotbar.y + hotbar.h, height - 16.0F);
+
+	const auto& tools = Named(client, "HudRoot::Tools").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(tools.x, 16.0F);
+	EXPECT_FLOAT_EQ(tools.y, 16.0F);
+
+	// The seven Parts sit in a row inside the hotbar, in the number keys' order.
+	float previousRight = hotbar.x;
+	for (std::uint32_t i = 0; i < building::kPartTypes.size(); ++i) {
+		const auto& rect = PartButtonFor(client, i).get<UIRect>().rect;
+		EXPECT_GT(rect.x, previousRight - 0.01F) << "button " << i;
+		EXPECT_GE(rect.x, hotbar.x);
+		EXPECT_LE(rect.x + rect.w, hotbar.x + hotbar.w + 0.01F);
+		previousRight = rect.x + rect.w;
+	}
+
+	const auto& build = ToolButtonFor(client, Tool::Build).get<UIRect>().rect;
+	const auto& wire = ToolButtonFor(client, Tool::Wire).get<UIRect>().rect;
+	const auto& remove = ToolButtonFor(client, Tool::Remove).get<UIRect>().rect;
+	EXPECT_LT(build.x, wire.x);
+	EXPECT_LT(wire.x, remove.x);
+}
+
+TEST_F(Hud, the_hud_is_hidden_on_the_start_screen_and_shown_in_a_session) {
+	HarnessClient& client = Join();
+	const flecs::entity root = Named(client, "HudRoot");
+	ASSERT_TRUE(root);
+	EXPECT_TRUE(root.get<engine::ui::UIElement>().visible);
+
+	engine::scene::ActivateScene<start_screen::StartSceneTag>(client.World());
+	Step();
+	EXPECT_FALSE(root.get<engine::ui::UIElement>().visible);
+
+	engine::scene::ActivateScene<hangar::HangarSceneTag>(client.World());
+	Step();
+	EXPECT_TRUE(root.get<engine::ui::UIElement>().visible);
+}
+
+TEST_F(Hud, the_old_build_hint_is_gone) {
+	HarnessClient& client = Join();
+
+	Tap(client, KeyCode::B);
+
+	EXPECT_FALSE(Named(client, "build_hint"));
+	EXPECT_FALSE(client.World().lookup("HangarSceneRoot::build_hint"));
+}
+
+TEST_F(Hud, a_click_on_the_hud_never_places_a_part_though_the_same_click_off_it_does) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key1);
+	AimAtGround(client);
+	const int before = ServerStructures();
+
+	// On the Root button, and twice on the Build button (off, then on again), the HUD takes the click.
+	ClickOn(client, PartButtonFor(client, 0));
+	Step(10);
+	ClickOn(client, ToolButtonFor(client, Tool::Build));
+	ClickOn(client, ToolButtonFor(client, Tool::Build));
+	Step(10);
+	ASSERT_TRUE(Build(client).active);
+	EXPECT_EQ(ServerStructures(), before);
+
+	// Off the HUD, in the middle of the window, the same aim places a Root Part, so the clicks above had something to
+	// place.
+	client.Platform().mousePosition = {640.0F, 360.0F};
+	Step(2);
+	client.Platform().buttonsDown[kLeftButton] = true;
+	Step();
+	client.Platform().buttonsDown[kLeftButton] = false;
+	Step(10);
+	EXPECT_EQ(ServerStructures(), before + 1);
+}
+
+TEST_F(Hud, the_wheel_steps_the_part_type_wrapping_in_build_mode_with_the_cursor_locked) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	client.Platform().SetCursorLocked(true);
+	ASSERT_EQ(Build(client).selected, 0U);
+
+	client.Platform().wheel = {0.0F, -1.0F};
+	Step();
+	EXPECT_EQ(Build(client).selected, 1U);
+	client.Platform().wheel = {0.0F, 0.0F};
+	Step();
+
+	client.Platform().wheel = {0.0F, 1.0F};
+	Step();
+	client.Platform().wheel = {0.0F, 1.0F};
+	Step();
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "up from the first wraps to the last";
+	client.Platform().wheel = {0.0F, -1.0F};
+	Step();
+	EXPECT_EQ(Build(client).selected, 0U) << "down from the last wraps to the first";
+}
+
+TEST_F(Hud, the_wheel_steps_nothing_outside_build_mode_with_the_cursor_free_or_with_alt_held) {
+	HarnessClient& client = Join();
+	client.Platform().SetCursorLocked(true);
+
+	// Walk mode.
+	client.Platform().wheel = {0.0F, -1.0F};
+	Step(2);
+	EXPECT_EQ(Build(client).selected, 0U);
+
+	// Build mode, cursor free.
+	client.Platform().SetCursorLocked(false);
+	client.Platform().wheel = {0.0F, 0.0F};
+	Tap(client, KeyCode::B);
+	client.Platform().wheel = {0.0F, -1.0F};
+	Step(2);
+	EXPECT_EQ(Build(client).selected, 0U);
+
+	// Build mode, cursor locked, Alt held.
+	client.Platform().SetCursorLocked(true);
+	client.Platform().keysDown = {KeyCode::LeftAlt};
+	Step(2);
+	EXPECT_EQ(Build(client).selected, 0U);
+
+	// The Pause menu open.
+	client.Platform().keysDown = {};
+	client.Platform().wheel = {0.0F, 0.0F};
+	Step();
+	client.Platform().SetCursorLocked(true);
+	client.World().add<movement::MenuOpen>();
+	client.Platform().wheel = {0.0F, -1.0F};
+	Step(2);
+	EXPECT_EQ(Build(client).selected, 0U);
+}
+
+} // namespace
+} // namespace trillek::hud

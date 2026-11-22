@@ -24,10 +24,6 @@ struct BuildMode {
 	std::uint32_t spin{0};
 };
 
-// Tag for the UI Label that shows Build mode's selection and controls, hidden outside it. The entity also needs a
-// UIRect (its size; UpdateBuildHint places it) and a UIElement. Level data's "build_hint" ({}).
-struct BuildHint {};
-
 // How far = and - move the Height Offset, in meters.
 inline constexpr float kHeightOffsetStep = 0.25F;
 
@@ -48,15 +44,20 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it, as
 //   a PlaceRoot Command; with any other type, on the aimed Part as AimedPartPlacement says, once CheckPlacePart
 //   accepts it, as a PlacePart Command. Nothing is predicted: a Part shows when the Part list brings it.
-// - Del removes the aimed Part, whatever type is selected, as a RemovePart Command once CheckRemovePart accepts it,
-//   and sends nothing otherwise.
-// Its HighlightRemovable system tints the aimed Part orange while Del would remove it and dim red while it would be
-// refused, in Build mode outside Focus.
-// Its UpdateBuildHint system sets each BuildHint label's text and keeps it at the bottom center of the window.
+// It imports RemoveModeModule and WireModeModule ahead of its own systems, so they read their keys first.
 class BuildModeModule {
 public:
 	explicit BuildModeModule(flecs::world& world);
 };
+
+// Turns Build mode on or off. Turning it on leaves Wire mode and Remove mode, which Build mode excludes. The B key, the HUD's Build
+// button and choosing a Part all come through here, so a click and a key can't disagree.
+void SetBuildMode(const flecs::world& world, bool active);
+
+// Picks the Part type at `index` in kPartTypes and enters Build mode, leaving Wire and Remove mode and clearing a picked
+// end. Does
+// nothing for an index past the types shipped.
+void SelectPart(const flecs::world& world, std::uint32_t index);
 
 // The Root Part placement the Aim and `mode` give for the own Avatar looking along `viewYaw`: upright on the aimed
 // point raised by the Height Offset, turned to the view yaw snapped to kRootYawStep plus `mode`'s steps. None unless
@@ -77,11 +78,5 @@ bool SendPlacePart(flecs::entity avatar, const PlacePart& command);
 // Where a Part child's mesh is, for a tint: the Part child itself when it has one, otherwise its children that do (a
 // Screen or Keyboard Part's mesh is on its Device child).
 [[nodiscard]] std::vector<flecs::entity> PartMeshes(flecs::entity part);
-
-// The removal of the Part the Aim is on, or none when the Aim isn't on a Part.
-[[nodiscard]] std::optional<RemovePart> AimedPartRemoval(const flecs::world& world);
-
-// Sends `command` for the own Avatar `avatar` if CheckRemovePart accepts it, and says whether it did.
-bool SendRemovePart(flecs::entity avatar, const RemovePart& command);
 
 } // namespace trillek::building

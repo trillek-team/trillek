@@ -10,6 +10,7 @@
 #include "building/client/ghost_module.hpp"
 #include "computers/computer_module.hpp"
 #include "hangar/hangar_scene.hpp"
+#include "hud/client/hud_module.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
@@ -110,6 +111,7 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<avatar::AvatarBodyModule>();
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();
+	world.import<hud::HudModule>();
 	world.import<start_screen::StartScreenModule>();
 	EXPECT_TRUE(avatar::DefineClientAvatarPrefab(world).has_value());
 	const auto prefabs = building::DefineBuildingPrefabs(world);
