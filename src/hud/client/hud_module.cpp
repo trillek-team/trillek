@@ -11,7 +11,6 @@
 #include "building/part.hpp"
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
-#include "hangar/hangar_scene.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/client/input_gate.hpp"
 
@@ -25,6 +24,10 @@ using building::WireMode;
 using engine::core::Rgba;
 using engine::ui::Button;
 using engine::ui::UIAnchor;
+
+// The hangar scene's root, which the HUD hangs from, and the HUD's own root beneath it.
+constexpr const char* kHangarRoot = "HangarSceneRoot";
+constexpr const char* kHudPath = "HangarSceneRoot::HudRoot";
 
 constexpr float kMargin = 16.0F;
 constexpr float kPartButtonWidth = 132.0F;
@@ -96,7 +99,6 @@ void CreateHotbar(const flecs::world& world, const flecs::entity root) {
 				building::SelectPart(e.world(), i);
 			}
 		);
-		button.get_mut<Button>().font_size = kButtonFontSize;
 		button.child_of(hotbar).set_name(std::format("Part_{}", building::kPartTypes[i]).c_str()).set<PartButton>({i});
 	}
 }
@@ -117,7 +119,6 @@ void CreateTools(const flecs::world& world, const flecs::entity root) {
 			label,
 			[act](const flecs::entity e) { act(e.world()); }
 		);
-		button.get_mut<Button>().font_size = kButtonFontSize;
 		button.child_of(tools).set_name(name).set<ToolButton>({tool});
 	};
 	add(Tool::Build, "Tool_Build", "Build (B)", [](const flecs::world& world) {
@@ -156,7 +157,22 @@ void SetText(const flecs::entity label, const std::string& text) {
 	}
 }
 
+// The buttons' font size, which a system can't set as it builds them (EnsureHud's writes are deferred, so it can't read
+// back a button it just made).
+void SizeHudButtons(const flecs::world& world) {
+	const auto size = [](Button& button) {
+		if (button.font_size != kButtonFontSize) {
+			button.font_size = kButtonFontSize;
+		}
+	};
+	world.query<Button, const PartButton>().each([&](Button& button, const PartButton&) { size(button); });
+	world.query<Button, const ToolButton>().each([&](Button& button, const ToolButton&) { size(button); });
+}
+
 void UpdateHudText(const flecs::world& world) {
+	if (!world.lookup(kHudPath)) {
+		return;
+	}
 	const auto& build = world.get<BuildMode>();
 	const auto& wire = world.get<WireMode>();
 	const bool removing = world.get<RemoveMode>().active;
@@ -167,13 +183,18 @@ void UpdateHudText(const flecs::world& world) {
 	const auto& cursor = world.get<movement::CursorState>();
 	const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
 
-	SetText(world.lookup("HudRoot::ModeLabel"), HudModeName(mode));
-	SetText(world.lookup("HudRoot::WireState"), HudWireState(mode == HudMode::Wire, wire.first.has_value()));
-	SetText(world.lookup("HudRoot::Hints"), HudHints(mode, build.selected == 0));
-	SetText(world.lookup("HudRoot::CursorTag"), HudCursorTag(locked, cursor.altHeld));
+	SetText(world.lookup("HangarSceneRoot::HudRoot::ModeLabel"), HudModeName(mode));
+	SetText(world.lookup("HangarSceneRoot::HudRoot::WireState"), HudWireState(mode == HudMode::Wire, wire.first.has_value()));
+	SetText(world.lookup("HangarSceneRoot::HudRoot::Hints"), HudHints(mode, build.selected == 0));
+	SetText(world.lookup("HangarSceneRoot::HudRoot::CursorTag"), HudCursorTag(locked, cursor.altHeld));
 }
 
 void UpdateHudColors(const flecs::world& world) {
+	if (!world.lookup(kHudPath)) {
+		// No buttons to color yet; the HUD gets its colors the Frame it appears.
+		world.get_mut<HudShown>().known = false;
+		return;
+	}
 	const auto& build = world.get<BuildMode>();
 	const auto& wire = world.get<WireMode>();
 	const auto& remove = world.get<RemoveMode>();
@@ -225,12 +246,19 @@ void StepPartWithWheel(const flecs::entity avatar) {
 	world.get_mut<BuildMode>().selected = (mode.selected + (wheel < 0.0F ? 1U : count - 1U)) % count;
 }
 
-void UpdateHudVisibility(const flecs::world& world) {
-	const flecs::entity hangar = engine::scene::FindScene<hangar::HangarSceneTag>(world);
-	const bool visible = hangar && hangar.has<engine::scene::Active>();
-	world.query_builder<engine::ui::UIElement>().with<HudRoot>().build().each([visible](engine::ui::UIElement& element) {
-		element.visible = visible;
-	});
+// Builds the HUD under the hangar scene's root once that exists and has none, so unloading the hangar takes the HUD with
+// it and the Start screen has no HUD in the world.
+void EnsureHud(const flecs::world& world) {
+	const flecs::entity sceneRoot = world.lookup(kHangarRoot);
+	if (!sceneRoot || world.lookup(kHudPath)) {
+		return;
+	}
+	// No UIRect: the children anchor to the canvas.
+	const flecs::entity root =
+		world.entity().child_of(sceneRoot).set_name("HudRoot").add<HudRoot>().set<engine::ui::UIElement>({});
+	CreateHotbar(world, root);
+	CreateTools(world, root);
+	CreateLabels(world, root);
 }
 
 } // namespace
@@ -282,13 +310,18 @@ HudModule::HudModule(flecs::world& world) {
 	world.component<HudRoot>();
 	world.component<HudShown>();
 	world.set<HudShown>({});
-	world.component<hangar::HangarSceneTag>();
 
-	// No UIRect: the children anchor to the canvas, and its UIElement hides the whole HUD at once.
-	const flecs::entity root = world.entity("::HudRoot").add<HudRoot>().set<engine::ui::UIElement>({});
-	CreateHotbar(world, root);
-	CreateTools(world, root);
-	CreateLabels(world, root);
+	world.system("EnsureHud").kind(flecs::PostLoad).run([](flecs::iter& it) {
+		while (it.next()) {
+		}
+		EnsureHud(it.world());
+	});
+
+	world.system("SizeHudButtons").kind(flecs::PostLoad).run([](flecs::iter& it) {
+		while (it.next()) {
+		}
+		SizeHudButtons(it.world());
+	});
 
 	world.system("UpdateHudText").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
@@ -300,12 +333,6 @@ HudModule::HudModule(flecs::world& world) {
 		while (it.next()) {
 		}
 		UpdateHudColors(it.world());
-	});
-
-	world.system("UpdateHudVisibility").kind(flecs::PostLoad).run([](flecs::iter& it) {
-		while (it.next()) {
-		}
-		UpdateHudVisibility(it.world());
 	});
 
 	// After UpdateBuildMode, which reads the keys, and the gate, which closes the mouse.

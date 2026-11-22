@@ -265,12 +265,12 @@ losing the Server, which the Client is told of rather than does.
 _Avoid_: leave, log out
 
 **Start screen**:
-What a Client opens on when no flag chose a Session: Play offline, Host, Join, and Quit. Reached again by Disconnect or
-after a lost Session.
+What a Client opens on when no flag chose a Session: Play offline, Host, Join, and Quit. Reached again by Disconnect, by the
+Pause menu's Start screen button when Offline or Hosting, or after a lost Session.
 _Avoid_: main menu, lobby
 
 **Pause menu**:
-What a Client's Player opens during a Session to resume, Disconnect (only when they joined a Server) or quit. Offline
+What a Client's Player opens during a Session to resume, leave for the Start screen (Disconnect when they joined a Server) or quit. Offline
 it pauses the world; online it pauses nothing but the Player's own input.
 _Avoid_: escape menu
 

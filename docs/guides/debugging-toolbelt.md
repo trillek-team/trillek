@@ -77,8 +77,8 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   outside connections (Hosting, Dedicated) ignores both, so one Player's pause never stops the others; a Hosting or
   connected Client's own world still stops under `pause`.
 - **The Pause menu** opens on `press-keys "Escape" 150` (once no Wire end is picked and no mode is on), and its
-  buttons click by name: `PauseMenuResumeButton`, `PauseMenuDisconnectButton` (connected only) and
-  `PauseMenuQuitButton`. Offline it shows as `paused` on both 27760 and 27762; Hosting or connected nothing pauses,
+  buttons click by name: `PauseMenuResumeButton`, `PauseMenuDisconnectButton` (connected only),
+  `PauseMenuStartScreenButton` (Offline and Hosting) and `PauseMenuQuitButton`. Offline it shows as `paused` on both 27760 and 27762; Hosting or connected nothing pauses,
   and the Client's world carries the `trillek.movement.InputGateModule.MenuOpen` tag instead.
 - **Avatar ids follow join order**, so in a two-Client session alice isn't always `avatar_18`. Read each Client's
   `Welcome` singleton for its own.

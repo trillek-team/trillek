@@ -86,11 +86,13 @@ void Open(const flecs::world& world, const PlayMode mode) {
 	};
 	std::vector<Entry> entries;
 	entries.push_back({"PauseMenuResumeButton", "Resume", [](const flecs::entity e) { Resume(e.world()); }});
-	if (mode == PlayMode::Connecting) {
-		entries.push_back({"PauseMenuDisconnectButton", "Disconnect", [](const flecs::entity e) {
-			e.world().add<netcode::StartScreenRequested>();
-		}});
-	}
+	// Connected, leaving is a Disconnect; Offline or Hosting it ends the Session, saving the build, as Quit does.
+	const bool connected = mode == PlayMode::Connecting;
+	entries.push_back({
+		connected ? "PauseMenuDisconnectButton" : "PauseMenuStartScreenButton",
+		connected ? "Disconnect" : "Start screen",
+		[](const flecs::entity e) { e.world().add<netcode::StartScreenRequested>(); },
+	});
 	entries.push_back({"PauseMenuQuitButton", "Quit", [](const flecs::entity e) {
 		e.world().add<netcode::QuitRequested>();
 	}});

@@ -40,7 +40,8 @@ enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
 // - Seven Part buttons in a Stack along the bottom center, in the number keys' order, each labeled with its key and
 //   type.
 // - Build, Wire and Remove buttons in a row top left, labeled with their keys.
-// The HUD is visible while the hangar scene is active, so not on the Start screen.
+// The HUD hangs from the hangar scene's root, so it exists only while the hangar is loaded: nothing of it is left on
+// the Start screen.
 //
 // Clicks write through the same paths as the keys (building::SelectPart, SetBuildMode, SetWireMode, SetRemoveMode), so
 // the two never disagree. Choosing a Part enters Build mode; each tool button toggles its mode and leaves the others.
@@ -53,7 +54,7 @@ enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
 // only in Build mode with the cursor locked and Alt not held.
 // Its UpdateHudText system (PostLoad) keeps four anchored labels current: the mode top center, the Wire state below it,
 // the hints above the hotbar and the cursor tag top right.
-// Its UpdateHudVisibility system shows or hides the HUD.
+// Its EnsureHud system builds the HUD under the hangar scene's root as soon as that exists.
 class HudModule {
 public:
 	explicit HudModule(flecs::world& world);

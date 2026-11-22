@@ -56,7 +56,7 @@ protected:
 	// The labels of the menu's buttons, top to bottom.
 	static std::vector<std::string> Buttons(HarnessClient& client) {
 		std::vector<std::string> labels;
-		for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuQuitButton"}) {
+		for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuStartScreenButton", "PauseMenuQuitButton"}) {
 			if (const flecs::entity button = MenuElement(client, name)) {
 				labels.push_back(button.get<engine::ui::Button>().label);
 			}
@@ -225,19 +225,19 @@ TEST_F(PauseMenuTest, the_resume_button_resumes) {
 
 // --- Contents ---
 
-TEST_F(PauseMenuTest, offline_the_menu_has_resume_and_quit) {
+TEST_F(PauseMenuTest, offline_the_menu_has_resume_start_screen_and_quit) {
 	HarnessClient& client = Join(PlayMode::Offline);
 	Tap(client, KeyCode::Escape);
 
-	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Quit"}));
+	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
 	EXPECT_FALSE(MenuElement(client, "PauseMenuQuitHint"));
 }
 
-TEST_F(PauseMenuTest, hosting_the_menu_has_resume_and_quit_which_warns_the_guests) {
+TEST_F(PauseMenuTest, hosting_the_menu_has_resume_start_screen_and_quit_which_warns_the_guests) {
 	HarnessClient& client = Join(PlayMode::Hosting);
 	Tap(client, KeyCode::Escape);
 
-	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Quit"}));
+	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
 	const flecs::entity hint = MenuElement(client, "PauseMenuQuitHint");
 	ASSERT_TRUE(hint);
 	EXPECT_EQ(hint.get<engine::ui::Label>().text, "Guests will be disconnected");
@@ -258,8 +258,12 @@ TEST_F(PauseMenuTest, the_buttons_sit_one_above_the_next_inside_the_canvas) {
 	const float width = static_cast<float>(client.Platform().Width());
 	const float height = static_cast<float>(client.Platform().Height());
 	float above = 0.0F;
-	for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuQuitButton"}) {
-		const auto rect = MenuElement(client, name).get<UIRect>().rect;
+	for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuStartScreenButton", "PauseMenuQuitButton"}) {
+		const flecs::entity button = MenuElement(client, name);
+		if (!button) {
+			continue;
+		}
+		const auto rect = button.get<UIRect>().rect;
 		EXPECT_GT(rect.y, above) << name << " overlaps what's above it";
 		EXPECT_GE(rect.x, 0.0F) << name;
 		EXPECT_LE(rect.y + rect.h, height) << name;
@@ -275,6 +279,19 @@ TEST_F(PauseMenuTest, disconnect_asks_for_the_start_screen) {
 	ClickOn(client, MenuElement(client, "PauseMenuDisconnectButton"));
 
 	EXPECT_TRUE(client.World().has<netcode::StartScreenRequested>());
+}
+
+TEST_F(PauseMenuTest, offline_and_hosting_start_screen_asks_for_the_start_screen) {
+	for (const PlayMode mode : {PlayMode::Offline, PlayMode::Hosting}) {
+		HarnessClient& client = Join(mode);
+		Tap(client, KeyCode::Escape);
+
+		ClickOn(client, MenuElement(client, "PauseMenuStartScreenButton"));
+
+		EXPECT_TRUE(client.World().has<netcode::StartScreenRequested>());
+		client.World().remove<netcode::StartScreenRequested>();
+		Tap(client, KeyCode::Escape);
+	}
 }
 
 TEST_F(PauseMenuTest, quit_asks_the_client_to_quit) {

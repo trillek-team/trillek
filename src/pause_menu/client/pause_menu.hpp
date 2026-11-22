@@ -16,14 +16,16 @@ struct PauseMenu {
 // them took: Escape cancels a picked Wire end, then leaves a mode, and only then opens the menu.
 //
 // The menu is a Framework Modal centered on the canvas, so the Framework's click capture keeps its clicks from
-// Build, Wire and Remove mode and the HUD behind it. It holds Resume and Quit Offline and Hosting, and Resume,
-// Disconnect and Quit Connecting; Hosting, a line under Quit says the guests will be disconnected.
+// Build, Wire and Remove mode and the HUD behind it. It holds Resume, Start screen and Quit Offline and Hosting, and
+// Resume, Disconnect and Quit Connecting; Hosting, a line under Quit says the guests will be disconnected.
 // - Opening frees the cursor. Offline it adds scene::Paused, which stops the Client's fixed step, and the connection
 //   sends Pause so the Integrated Server stops with it. Hosting and Connecting it adds only movement::MenuOpen: the
 //   world keeps ticking and the Input gate zeroes the Player's input (ADR 0010).
 // - Resume (the button or Escape) takes the menu down, removes what opening added, and relocks the cursor only if it
 //   was locked when the menu opened.
-// - Disconnect asks for the Start screen (netcode::StartScreenRequested), as the Disconnected overlay's button does.
+// - Disconnect (Connecting) and Start screen (Offline, Hosting) both ask for the Start screen
+//   (netcode::StartScreenRequested), as the Disconnected overlay's button does; ending the Session saves an
+//   Integrated Server.
 // - Quit adds netcode::QuitRequested; the Client's main ends its Session, saving an Integrated Server, before it exits.
 // The menu goes, without relocking the cursor, once the Session ends or is lost.
 //

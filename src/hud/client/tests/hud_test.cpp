@@ -297,11 +297,11 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	const auto width = static_cast<float>(platform.Width());
 	const auto height = static_cast<float>(platform.Height());
 
-	const auto& hotbar = Named(client, "HudRoot::Hotbar").get<UIRect>().rect;
+	const auto& hotbar = Named(client, "HangarSceneRoot::HudRoot::Hotbar").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(hotbar.x + hotbar.w / 2.0F, width / 2.0F);
 	EXPECT_FLOAT_EQ(hotbar.y + hotbar.h, height - 16.0F);
 
-	const auto& tools = Named(client, "HudRoot::Tools").get<UIRect>().rect;
+	const auto& tools = Named(client, "HangarSceneRoot::HudRoot::Tools").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(tools.x, 16.0F);
 	EXPECT_FLOAT_EQ(tools.y, 16.0F);
 
@@ -322,19 +322,21 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	EXPECT_LT(wire.x, remove.x);
 }
 
-TEST_F(Hud, the_hud_is_hidden_on_the_start_screen_and_shown_in_a_session) {
+TEST_F(Hud, the_hud_is_torn_down_on_the_start_screen_and_built_again_in_a_session) {
 	HarnessClient& client = Join();
-	const flecs::entity root = Named(client, "HudRoot");
-	ASSERT_TRUE(root);
-	EXPECT_TRUE(root.get<engine::ui::UIElement>().visible);
+	ASSERT_TRUE(Named(client, "HangarSceneRoot::HudRoot"));
 
 	engine::scene::ActivateScene<start_screen::StartSceneTag>(client.World());
 	Step();
-	EXPECT_FALSE(root.get<engine::ui::UIElement>().visible);
+	EXPECT_FALSE(Named(client, "HangarSceneRoot::HudRoot"));
+	EXPECT_FALSE(ToolButtonFor(client, Tool::Build)) << "a hidden button is still one a click can reach";
+	EXPECT_FALSE(PartButtonFor(client, 0));
 
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(client.World());
 	Step();
-	EXPECT_TRUE(root.get<engine::ui::UIElement>().visible);
+	Step();
+	EXPECT_TRUE(Named(client, "HangarSceneRoot::HudRoot"));
+	EXPECT_TRUE(ToolButtonFor(client, Tool::Build));
 }
 
 TEST_F(Hud, the_old_build_hint_is_gone) {
@@ -436,31 +438,31 @@ std::string TextOf(HarnessClient& client, const char* name) {
 TEST_F(Hud, the_mode_label_and_hints_follow_the_mode_and_the_selected_part) {
 	HarnessClient& client = Join();
 	Step();
-	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Walk");
-	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("hold Alt"), std::string::npos);
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::ModeLabel"), "Walk");
+	EXPECT_NE(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("hold Alt"), std::string::npos);
 
 	Tap(client, KeyCode::B);
-	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Build");
-	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("= / - height"), std::string::npos) << "the Root Part";
-	EXPECT_EQ(TextOf(client, "HudRoot::Hints").find("T attach"), std::string::npos);
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::ModeLabel"), "Build");
+	EXPECT_NE(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("= / - height"), std::string::npos) << "the Root Part";
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("T attach"), std::string::npos);
 
 	Tap(client, KeyCode::Key3);
-	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("T attach"), std::string::npos) << "another Part";
-	EXPECT_EQ(TextOf(client, "HudRoot::Hints").find("height"), std::string::npos);
+	EXPECT_NE(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("T attach"), std::string::npos) << "another Part";
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("height"), std::string::npos);
 
 	Tap(client, KeyCode::V);
-	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Wire");
-	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("Escape cancel"), std::string::npos);
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::ModeLabel"), "Wire");
+	EXPECT_NE(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("Escape cancel"), std::string::npos);
 
 	Tap(client, KeyCode::Delete);
-	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Remove");
-	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("remove the aimed Part"), std::string::npos);
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::ModeLabel"), "Remove");
+	EXPECT_NE(TextOf(client, "HangarSceneRoot::HudRoot::Hints").find("remove the aimed Part"), std::string::npos);
 }
 
 TEST_F(Hud, the_wire_state_text_follows_wire_mode_and_the_picked_end) {
 	HarnessClient& client = Join();
 	Step();
-	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::WireState"), "");
 
 	// A Root Part to pick, since a picked end must name a real Part.
 	Tap(client, KeyCode::B);
@@ -473,37 +475,37 @@ TEST_F(Hud, the_wire_state_text_follows_wire_mode_and_the_picked_end) {
 	ASSERT_TRUE(structure) << "the setup places a Root Part";
 
 	Tap(client, KeyCode::V);
-	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "aim at a Part to start a Wire");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::WireState"), "aim at a Part to start a Wire");
 
 	client.World().get_mut<WireMode>().first =
 		building::WireEnd{.structure = structure.get<netcode::NetworkId>(), .anchor = {}};
 	Step();
-	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "first end picked: aim at the second Part");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::WireState"), "first end picked: aim at the second Part");
 
 	Tap(client, KeyCode::B);
 	client.World().get_mut<WireMode>().first.reset();
 	Step();
-	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::WireState"), "");
 }
 
 TEST_F(Hud, the_cursor_tag_says_when_and_why_the_cursor_is_free) {
 	HarnessClient& client = Join();
 	client.Platform().SetCursorLocked(true);
 	Step(2);
-	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "");
 
 	client.Platform().SetCursorLocked(false);
 	Step(2);
-	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "cursor free (RMB)");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "cursor free (RMB)");
 
 	client.Platform().SetCursorLocked(true);
 	client.Platform().keysDown = {KeyCode::LeftAlt};
 	Step(2);
-	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "CURSOR FREE (Alt)");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "CURSOR FREE (Alt)");
 
 	client.Platform().keysDown = {};
 	Step(2);
-	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "");
+	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "");
 }
 
 TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
@@ -512,20 +514,20 @@ TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
 	const auto& platform = *client.World().get<engine::platform::PlatformRef>().ptr;
 	const auto width = static_cast<float>(platform.Width());
 
-	const auto& mode = Named(client, "HudRoot::ModeLabel").get<UIRect>().rect;
+	const auto& mode = Named(client, "HangarSceneRoot::HudRoot::ModeLabel").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(mode.x + mode.w / 2.0F, width / 2.0F);
 	EXPECT_FLOAT_EQ(mode.y, 16.0F);
 
-	const auto& wire = Named(client, "HudRoot::WireState").get<UIRect>().rect;
+	const auto& wire = Named(client, "HangarSceneRoot::HudRoot::WireState").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(wire.x + wire.w / 2.0F, width / 2.0F);
 	EXPECT_GE(wire.y, mode.y + mode.h) << "below the mode";
 
-	const auto& hints = Named(client, "HudRoot::Hints").get<UIRect>().rect;
-	const auto& hotbar = Named(client, "HudRoot::Hotbar").get<UIRect>().rect;
+	const auto& hints = Named(client, "HangarSceneRoot::HudRoot::Hints").get<UIRect>().rect;
+	const auto& hotbar = Named(client, "HangarSceneRoot::HudRoot::Hotbar").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(hints.x + hints.w / 2.0F, width / 2.0F);
 	EXPECT_LE(hints.y + hints.h, hotbar.y) << "above the hotbar";
 
-	const auto& tag = Named(client, "HudRoot::CursorTag").get<UIRect>().rect;
+	const auto& tag = Named(client, "HangarSceneRoot::HudRoot::CursorTag").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(tag.x + tag.w, width - 16.0F);
 	EXPECT_FLOAT_EQ(tag.y, 16.0F);
 }
