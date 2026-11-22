@@ -429,5 +429,122 @@ TEST_F(Hud, the_wheel_steps_nothing_outside_build_mode_with_the_cursor_free_or_w
 	EXPECT_EQ(Build(client).selected, 0U);
 }
 
+std::string TextOf(HarnessClient& client, const char* name) {
+	return client.World().lookup(name).get<engine::ui::Label>().text;
+}
+
+TEST_F(Hud, the_mode_label_and_hints_follow_the_mode_and_the_selected_part) {
+	HarnessClient& client = Join();
+	Step();
+	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Walk");
+	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("hold Alt"), std::string::npos);
+
+	Tap(client, KeyCode::B);
+	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Build");
+	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("= / - height"), std::string::npos) << "the Root Part";
+	EXPECT_EQ(TextOf(client, "HudRoot::Hints").find("T attach"), std::string::npos);
+
+	Tap(client, KeyCode::Key3);
+	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("T attach"), std::string::npos) << "another Part";
+	EXPECT_EQ(TextOf(client, "HudRoot::Hints").find("height"), std::string::npos);
+
+	Tap(client, KeyCode::V);
+	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Wire");
+	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("Escape cancel"), std::string::npos);
+
+	Tap(client, KeyCode::Delete);
+	EXPECT_EQ(TextOf(client, "HudRoot::ModeLabel"), "Remove");
+	EXPECT_NE(TextOf(client, "HudRoot::Hints").find("remove the aimed Part"), std::string::npos);
+}
+
+TEST_F(Hud, the_wire_state_text_follows_wire_mode_and_the_picked_end) {
+	HarnessClient& client = Join();
+	Step();
+	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "");
+
+	// A Root Part to pick, since a picked end must name a real Part.
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key1);
+	AimAtGround(client);
+	ClickOffHud(client);
+	Step(10);
+	flecs::entity structure;
+	client.World().each(client.World().id<building::Structure>(), [&](const flecs::entity e) { structure = e; });
+	ASSERT_TRUE(structure) << "the setup places a Root Part";
+
+	Tap(client, KeyCode::V);
+	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "aim at a Part to start a Wire");
+
+	client.World().get_mut<WireMode>().first =
+		building::WireEnd{.structure = structure.get<netcode::NetworkId>(), .anchor = {}};
+	Step();
+	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "first end picked: aim at the second Part");
+
+	Tap(client, KeyCode::B);
+	client.World().get_mut<WireMode>().first.reset();
+	Step();
+	EXPECT_EQ(TextOf(client, "HudRoot::WireState"), "");
+}
+
+TEST_F(Hud, the_cursor_tag_says_when_and_why_the_cursor_is_free) {
+	HarnessClient& client = Join();
+	client.Platform().SetCursorLocked(true);
+	Step(2);
+	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "");
+
+	client.Platform().SetCursorLocked(false);
+	Step(2);
+	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "cursor free (RMB)");
+
+	client.Platform().SetCursorLocked(true);
+	client.Platform().keysDown = {KeyCode::LeftAlt};
+	Step(2);
+	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "CURSOR FREE (Alt)");
+
+	client.Platform().keysDown = {};
+	Step(2);
+	EXPECT_EQ(TextOf(client, "HudRoot::CursorTag"), "");
+}
+
+TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
+	HarnessClient& client = Join();
+	Step();
+	const auto& platform = *client.World().get<engine::platform::PlatformRef>().ptr;
+	const auto width = static_cast<float>(platform.Width());
+
+	const auto& mode = Named(client, "HudRoot::ModeLabel").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(mode.x + mode.w / 2.0F, width / 2.0F);
+	EXPECT_FLOAT_EQ(mode.y, 16.0F);
+
+	const auto& wire = Named(client, "HudRoot::WireState").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(wire.x + wire.w / 2.0F, width / 2.0F);
+	EXPECT_GE(wire.y, mode.y + mode.h) << "below the mode";
+
+	const auto& hints = Named(client, "HudRoot::Hints").get<UIRect>().rect;
+	const auto& hotbar = Named(client, "HudRoot::Hotbar").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(hints.x + hints.w / 2.0F, width / 2.0F);
+	EXPECT_LE(hints.y + hints.h, hotbar.y) << "above the hotbar";
+
+	const auto& tag = Named(client, "HudRoot::CursorTag").get<UIRect>().rect;
+	EXPECT_FLOAT_EQ(tag.x + tag.w, width - 16.0F);
+	EXPECT_FLOAT_EQ(tag.y, 16.0F);
+}
+
+TEST(HudText, the_hints_list_what_a_mode_does_not_how_to_enter_or_leave_it) {
+	EXPECT_NE(HudHints(HudMode::Remove, true).find("left click"), std::string::npos);
+	const std::string walk = HudHints(HudMode::Walk, true);
+	for (const char* part : {"Alt", "right click"}) {
+		EXPECT_NE(walk.find(part), std::string::npos) << part;
+	}
+	for (const HudMode mode : {HudMode::Walk, HudMode::Build, HudMode::Wire, HudMode::Remove}) {
+		for (const bool root : {true, false}) {
+			const std::string hints = HudHints(mode, root);
+			for (const char* entering : {"leave", "B build", "V wire", "Remove mode"}) {
+				EXPECT_EQ(hints.find(entering), std::string::npos) << hints << " mentions " << entering;
+			}
+		}
+	}
+}
+
 } // namespace
 } // namespace trillek::hud

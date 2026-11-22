@@ -54,7 +54,4 @@ bool SendRemoveWire(flecs::entity avatar, const RemoveWire& command);
 // the picked first end. DrawWireLines pushes them onto the Framework's LineQueue each Frame.
 [[nodiscard]] std::vector<engine::render::Line3D> WireLines(const flecs::world& world);
 
-// The text of Wire mode's label, or an empty string outside the mode.
-[[nodiscard]] std::string WireHintText(const WireMode& mode);
-
 } // namespace trillek::building

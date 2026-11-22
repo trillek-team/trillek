@@ -206,13 +206,6 @@ std::vector<engine::render::Line3D> WireLines(const flecs::world& world) {
 	return lines;
 }
 
-std::string WireHintText(const WireMode& mode) {
-	if (!mode.active) {
-		return {};
-	}
-	return mode.first ? "Wire: pick the other end | Esc cancel" : "Wire: LMB pick | Esc cancel | V leave";
-}
-
 WireModeModule::WireModeModule(flecs::world& world) {
 	world.import<BuildingModule>();
 	world.import<movement::AvatarInputModule>();

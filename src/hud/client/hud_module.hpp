@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include <flecs.h>
 
@@ -22,6 +23,18 @@ struct ToolButton {
 // Tags the root of the HUD's UI tree, whose UIElement hides the whole HUD.
 struct HudRoot {};
 
+// The mode the HUD names: Remove wins over Wire, Wire over Build, and Walk is none of them.
+enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
+
+// The HUD's text, as pure functions of the state it reads.
+[[nodiscard]] std::string HudModeName(HudMode mode);
+// Empty outside Wire mode.
+[[nodiscard]] std::string HudWireState(bool wireMode, bool firstPicked);
+// `rootPart`: the Root Part is selected, which has height where the others have attach.
+[[nodiscard]] std::string HudHints(HudMode mode, bool rootPart);
+// Empty while the cursor is locked.
+[[nodiscard]] std::string HudCursorTag(bool locked, bool altHeld);
+
 // Client Module for the HUD, layout A (the hotbar). Every element is anchored (UIAnchor) on the canvas, so it sits in
 // the same place at any window size:
 // - Seven Part buttons in a Stack along the bottom center, in the number keys' order, each labeled with its key and
@@ -38,6 +51,8 @@ struct HudRoot {};
 // on and the Remove button red while Remove mode is.
 // Its StepPartWithWheel system (a FrameSample system in PostLoad) steps the selected Part type with the wheel, wrapping,
 // only in Build mode with the cursor locked and Alt not held.
+// Its UpdateHudText system (PostLoad) keeps four anchored labels current: the mode top center, the Wire state below it,
+// the hints above the hotbar and the cursor tag top right.
 // Its UpdateHudVisibility system shows or hides the HUD.
 class HudModule {
 public:

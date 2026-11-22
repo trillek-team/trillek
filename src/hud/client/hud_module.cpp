@@ -45,6 +45,13 @@ constexpr Rgba kRemoveLitHover{.r = 240, .g = 96, .b = 96, .a = 255};
 constexpr Rgba kWireLitHover{.r = 96, .g = 214, .b = 144, .a = 255};
 
 
+constexpr float kModeFontSize = 34.0F;
+constexpr float kSmallFontSize = 18.0F;
+constexpr float kModeLabelWidth = 360.0F;
+constexpr float kHintsWidth = 1100.0F;
+constexpr float kTagWidth = 260.0F;
+constexpr float kLabelHeight = 28.0F;
+
 // What the buttons were last colored for, so UpdateHudColors recolors only on a change.
 struct HudShown {
 	bool known{false};
@@ -124,6 +131,48 @@ void CreateTools(const flecs::world& world, const flecs::entity root) {
 	});
 }
 
+void CreateLabels(const flecs::world& world, const flecs::entity root) {
+	const auto add = [&](const char* name, const float width, const float height, const float fontSize, const glm::vec2 anchor,
+						 const glm::vec2 offset) {
+		Anchor(
+			engine::ui::CreateLabel(world, {.x = 0.0F, .y = 0.0F, .w = width, .h = height}, "", fontSize),
+			root,
+			name,
+			anchor,
+			offset
+		);
+	};
+	add("ModeLabel", kModeLabelWidth, 40.0F, kModeFontSize, {0.5F, 0.0F}, {0.0F, kMargin});
+	add("WireState", kModeLabelWidth, kLabelHeight, kSmallFontSize, {0.5F, 0.0F}, {0.0F, kMargin + 44.0F});
+	// One line above the hotbar, which is kMargin from the bottom and a button and its padding tall.
+	add("Hints", kHintsWidth, kLabelHeight, kSmallFontSize, {0.5F, 1.0F},
+		{0.0F, kMargin + kButtonHeight + 2.0F * kButtonGap + kButtonGap});
+	add("CursorTag", kTagWidth, kLabelHeight, kSmallFontSize, {1.0F, 0.0F}, {kMargin, kMargin});
+}
+
+void SetText(const flecs::entity label, const std::string& text) {
+	if (label.get<engine::ui::Label>().text != text) {
+		label.get_mut<engine::ui::Label>().text = text;
+	}
+}
+
+void UpdateHudText(const flecs::world& world) {
+	const auto& build = world.get<BuildMode>();
+	const auto& wire = world.get<WireMode>();
+	const bool removing = world.get<RemoveMode>().active;
+	const HudMode mode = removing ? HudMode::Remove
+		: wire.active             ? HudMode::Wire
+		: build.active            ? HudMode::Build
+								  : HudMode::Walk;
+	const auto& cursor = world.get<movement::CursorState>();
+	const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
+
+	SetText(world.lookup("HudRoot::ModeLabel"), HudModeName(mode));
+	SetText(world.lookup("HudRoot::WireState"), HudWireState(mode == HudMode::Wire, wire.first.has_value()));
+	SetText(world.lookup("HudRoot::Hints"), HudHints(mode, build.selected == 0));
+	SetText(world.lookup("HudRoot::CursorTag"), HudCursorTag(locked, cursor.altHeld));
+}
+
 void UpdateHudColors(const flecs::world& world) {
 	const auto& build = world.get<BuildMode>();
 	const auto& wire = world.get<WireMode>();
@@ -186,6 +235,42 @@ void UpdateHudVisibility(const flecs::world& world) {
 
 } // namespace
 
+std::string HudModeName(const HudMode mode) {
+	switch (mode) {
+	case HudMode::Build: return "Build";
+	case HudMode::Wire: return "Wire";
+	case HudMode::Remove: return "Remove";
+	case HudMode::Walk: break;
+	}
+	return "Walk";
+}
+
+std::string HudWireState(const bool wireMode, const bool firstPicked) {
+	if (!wireMode) {
+		return "";
+	}
+	return firstPicked ? "first end picked: aim at the second Part" : "aim at a Part to start a Wire";
+}
+
+std::string HudHints(const HudMode mode, const bool rootPart) {
+	switch (mode) {
+	case HudMode::Build:
+		return std::string{"left click place  |  R spin  |  wheel or 1-7 pick  |  "} +
+			(rootPart ? "= / - height" : "T attach");
+	case HudMode::Wire: return "left click pick an end  |  Escape cancel";
+	case HudMode::Remove: return "left click remove the aimed Part";
+	case HudMode::Walk: break;
+	}
+	return "hold Alt to free the cursor  |  right click toggles mouselook";
+}
+
+std::string HudCursorTag(const bool locked, const bool altHeld) {
+	if (altHeld) {
+		return "CURSOR FREE (Alt)";
+	}
+	return locked ? "" : "cursor free (RMB)";
+}
+
 HudModule::HudModule(flecs::world& world) {
 	world.import<building::BuildModeModule>();
 	world.import<movement::InputGateModule>();
@@ -203,6 +288,13 @@ HudModule::HudModule(flecs::world& world) {
 	const flecs::entity root = world.entity("::HudRoot").add<HudRoot>().set<engine::ui::UIElement>({});
 	CreateHotbar(world, root);
 	CreateTools(world, root);
+	CreateLabels(world, root);
+
+	world.system("UpdateHudText").kind(flecs::PostLoad).run([](flecs::iter& it) {
+		while (it.next()) {
+		}
+		UpdateHudText(it.world());
+	});
 
 	world.system("UpdateHudColors").kind(flecs::PostLoad).write<HudShown>().run([](flecs::iter& it) {
 		while (it.next()) {
