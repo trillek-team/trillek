@@ -26,11 +26,6 @@ constexpr engine::core::Rgba kPickedTint{.r = 255, .g = 220, .b = 0, .a = 255};
 constexpr engine::core::Rgba kAcceptedTint{.r = 60, .g = 200, .b = 60, .a = 255};
 constexpr engine::core::Rgba kRefusedTint{.r = 200, .g = 50, .b = 50, .a = 255};
 
-bool UiHasKeyboardFocus(const flecs::world& world) {
-	const auto* focus = world.try_get<engine::ui::UIFocus>();
-	return focus != nullptr && focus->focused && focus->focused.is_alive();
-}
-
 flecs::entity PartOf(const flecs::world& world, const WireEnd& end) {
 	const flecs::entity structure = FindStructure(world, end.structure);
 	return structure ? FindPart(structure, end.anchor) : flecs::entity{};
@@ -72,7 +67,7 @@ void Pick(const flecs::entity avatar, WireMode& mode) {
 
 void UpdateWireMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (avatar.has<computers::Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world)) {
+	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
 		return;
 	}
 	auto& input = world.get_mut<InputState>();
@@ -113,7 +108,7 @@ void UpdateWireMode(const flecs::entity avatar) {
 void HighlightWiring(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
 	const auto& mode = world.get<WireMode>();
-	if (!mode.active || !mode.first || avatar.has<computers::Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world)) {
+	if (!mode.active || !mode.first || avatar.has<computers::Focus>(flecs::Wildcard)) {
 		return;
 	}
 	for (const flecs::entity mesh : PartMeshes(PartOf(world, *mode.first))) {
@@ -220,7 +215,6 @@ WireModeModule::WireModeModule(flecs::world& world) {
 	// BuildMode is BuildModeModule's, registered before it imports this module.
 	world.component<WireMode>().member("active", &WireMode::active);
 	world.set<WireMode>({});
-	world.component<engine::ui::UIFocus>();
 
 	world.system("UpdateWireMode")
 		.kind(flecs::PostLoad)

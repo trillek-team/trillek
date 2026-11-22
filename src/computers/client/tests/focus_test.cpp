@@ -62,7 +62,6 @@ struct FocusWorld {
 		world.set<engine::platform::PlatformRef>({&platform});
 		world.set<InputState>({});
 		world.set<TypedText>({});
-		world.set<engine::ui::UIFocus>({});
 		world.import<engine::core::CoreModule>();
 		world.import<engine::fixed_step::FixedStepModule>();
 		world.import<engine::physics::PhysicsModule>();
@@ -416,10 +415,6 @@ TEST(LeaveFocus, esc_leaves_focus_sends_leave_focus_types_nothing_and_keeps_the_
 	EXPECT_FALSE(w.FocusTarget());
 	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus", "leave_focus"}));
 	EXPECT_TRUE(w.platform.IsCursorLocked());
-
-	// Out of Focus, Esc releases the lock as before.
-	w.Frame({KeyCode::Escape});
-	EXPECT_FALSE(w.platform.IsCursorLocked());
 }
 
 TEST(LeaveFocus, esc_in_the_same_client_tick_as_entering_does_nothing) {
@@ -437,19 +432,6 @@ TEST(LeaveFocus, esc_in_the_same_client_tick_as_entering_does_nothing) {
 	w.Frame();
 	w.Frame({KeyCode::Escape});
 	EXPECT_FALSE(w.FocusTarget());
-}
-
-TEST(LeaveFocus, a_focused_ui_element_blocks_routing_and_focus_stays) {
-	FocusWorld w;
-	const auto keyboard = w.MakeKeyboard(kAhead);
-	w.PressE();
-	w.world.get_mut<engine::ui::UIFocus>().focused = w.world.entity();
-
-	w.Frame({KeyCode::Return}, {}, "x");
-	w.Frame({KeyCode::Escape});
-
-	EXPECT_TRUE(Typed(w.world).empty());
-	EXPECT_EQ(w.FocusTarget(), keyboard);
 }
 
 TEST(LeaveFocus, destroying_the_keyboard_ends_focus) {
@@ -708,18 +690,6 @@ TEST(Hint, is_hidden_and_the_tint_gone_once_the_aim_leaves_the_keyboard) {
 
 	EXPECT_FALSE(w.HintVisible());
 	EXPECT_TRUE(IsWhite(keyboard.parent().get<Material>().color));
-}
-
-TEST(Hint, shows_no_e_use_and_no_tint_while_a_ui_element_holds_keyboard_focus) {
-	FocusWorld w;
-	const auto keyboard = w.MakeKeyboard(kAhead);
-	w.world.get_mut<engine::ui::UIFocus>().focused = w.world.entity();
-	w.Frame();
-	EXPECT_FALSE(w.HintVisible());
-	EXPECT_TRUE(IsWhite(keyboard.parent().get<Material>().color));
-
-	w.PressE();
-	EXPECT_FALSE(w.FocusTarget()) << "E does nothing either";
 }
 
 TEST(Hint, the_tint_goes_once_in_focus) {

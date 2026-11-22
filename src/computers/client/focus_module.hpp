@@ -31,10 +31,10 @@ struct LastFocusCommand {
 //   inside what it is on, once the Server has bound it, through PredictEnterFocus. The Aim is only as long as the
 //   Interaction Range, so that is the range check. No Keyboard under the Aim means E does nothing. The entering E
 //   isn't sent.
-// - In Focus, each Frame's keys (see TranslateKeys) go to the Server as one Type Command, unless a UI element has
-//   keyboard focus (UIFocus.focused is alive). Keys the debug UI captures never reach InputState at all.
-// - Esc leaves Focus, through PredictLeaveFocus, and is consumed: its press is cleared from InputState, so
-//   SampleAvatarInput doesn't release the cursor lock on it. Once entered, Focus no longer follows the Aim: looking
+// - In Focus, each Frame's keys (see TranslateKeys) go to the Server as one Type Command. Keys a focused UI text field
+//   or the debug UI captures never reach InputState at all.
+// - Esc leaves Focus, through PredictLeaveFocus, and is consumed: its press is cleared from InputState, so nothing
+//   later in the Frame also acts on it. Once entered, Focus no longer follows the Aim: looking
 //   away keeps it, and the Avatar stands still in it.
 // - At most one Focus Command goes per Client Tick, so the Server's answers can be told apart by Tick: an E or Esc in
 //   a second Frame before that Tick runs does nothing.

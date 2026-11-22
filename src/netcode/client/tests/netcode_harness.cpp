@@ -82,10 +82,18 @@ private:
 
 } // namespace
 
+bool ScriptedPlatform::IsKeyDown(const int key) const { return std::ranges::contains(keysDown, key); }
+
+bool ScriptedPlatform::IsMouseButtonDown(const int button) const {
+	return button >= 0 && button < static_cast<int>(buttonsDown.size()) && buttonsDown[static_cast<std::size_t>(button)];
+}
+
+ScriptedPlatform& ScriptedPlatformOf(engine::EngineContext& context) {
+	return static_cast<ScriptedPlatform&>(*context.GetPlatform());
+}
+
 std::unique_ptr<engine::EngineContext> MakeClientWorld() {
-	auto context = std::make_unique<engine::EngineContext>(
-		std::make_unique<engine::platform::HeadlessPlatform>(TRILLEK_ASSET_DIR)
-	);
+	auto context = std::make_unique<engine::EngineContext>(std::make_unique<ScriptedPlatform>(TRILLEK_ASSET_DIR));
 	flecs::world& world = *context->GetWorld();
 	engine::ecs::SetWorldLogger(world, "client");
 	context->GetModuleRegistry().Import(world, {"physics"});

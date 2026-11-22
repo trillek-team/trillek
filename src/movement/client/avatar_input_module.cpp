@@ -5,6 +5,7 @@
 #include "computers/client/focus_module.hpp"
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
+#include "movement/client/input_gate.hpp"
 #include "movement/client/prediction.hpp"
 #include "movement/input_command.hpp"
 #include "movement/movement_module.hpp"
@@ -21,15 +22,6 @@ namespace KeyCode = engine::input::KeyCode;
 
 float Axis(const InputState& input, const int positive, const int negative) {
 	return (input.IsKeyDown(positive) ? 1.0F : 0.0F) - (input.IsKeyDown(negative) ? 1.0F : 0.0F);
-}
-
-void UpdateCursorLock(const InputState& input, engine::platform::Platform& platform) {
-	if (input.mouse.right.pressed) {
-		platform.SetCursorLocked(!platform.IsCursorLocked());
-	}
-	if (input.WasKeyPressed(KeyCode::Escape)) {
-		platform.SetCursorLocked(false);
-	}
 }
 
 // The camera child's pose: the view's pitch, and in Focus its yaw relative to the Avatar, eased toward the Focus
@@ -69,11 +61,13 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 	world.component<OwnAvatar>();
 	// First, so its UpdateFocus registers ahead of SampleAvatarInput and runs before it in the Frame sample.
 	world.import<computers::FocusModule>();
+	// Before SampleAvatarInput, so the gate has zeroed the input and the cursor rule has set the lock it reads.
+	world.import<InputGateModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<PredictionModule>();
 
-	// A run() rather than each(), so the cursor lock toggles once per Frame however many entities match. A FrameSample
-	// system, so the Frame's Ticks see this Frame's intent.
+	// A run() rather than each(), so the input and the lock are read once per Frame however many entities match. A
+	// FrameSample system, so the Frame's Ticks see this Frame's intent.
 	world.system<MoveIntent, ViewAngles>("SampleAvatarInput")
 		.kind(flecs::PostLoad)
 		.with<OwnAvatar>()
@@ -83,10 +77,7 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 		.run([](flecs::iter& it) {
 			const auto world = it.world();
 			const auto& input = world.get<InputState>();
-			auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
-
-			UpdateCursorLock(input, platform);
-			const bool locked = platform.IsCursorLocked();
+			const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
 			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};
 
 			while (it.next()) {

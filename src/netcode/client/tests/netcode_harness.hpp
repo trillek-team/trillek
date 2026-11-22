@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -8,6 +9,7 @@
 #include <vector>
 
 #include <flecs.h>
+#include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
 #include "engine/engine.hpp"
@@ -18,10 +20,33 @@
 
 namespace trillek::netcode {
 
+// The headless Platform with the keys, mouse buttons and mouse motion a test sets, as a Player's hands would, so input
+// passes through the Framework's InputPoll and its UI capture as real input does (KeyOverride skips that capture).
+class ScriptedPlatform final : public engine::platform::HeadlessPlatform {
+public:
+	using HeadlessPlatform::HeadlessPlatform;
+
+	// Key codes held down (engine::input::KeyCode).
+	std::vector<int> keysDown;
+	// Mouse buttons held down: left, right, middle.
+	std::array<bool, 3> buttonsDown{};
+	glm::vec2 mousePosition{0.0F};
+	// The mouse motion every Frame reports until changed.
+	glm::vec2 mouseDelta{0.0F};
+
+	[[nodiscard]] bool IsKeyDown(int key) const override;
+	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
+	[[nodiscard]] glm::vec2 MousePosition() const override { return mousePosition; }
+	[[nodiscard]] glm::vec2 MouseDelta() const override { return mouseDelta; }
+};
+
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers, with
-// the hangar loaded as a Session starts it. It has no connection: the harness gives it one, a test starts a Session in
-// it, or a test delivers messages to its ReceivedReplication itself.
+// the hangar loaded as a Session starts it, on a ScriptedPlatform (ScriptedPlatformOf). It has no connection: the
+// harness gives it one, a test starts a Session in it, or a test delivers messages to its ReceivedReplication itself.
 [[nodiscard]] std::unique_ptr<engine::EngineContext> MakeClientWorld();
+
+// The ScriptedPlatform of a world MakeClientWorld made.
+[[nodiscard]] ScriptedPlatform& ScriptedPlatformOf(engine::EngineContext& context);
 
 // How one harness Client joins and over what network.
 struct HarnessClientOptions {
@@ -50,6 +75,7 @@ public:
 	};
 
 	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
+	[[nodiscard]] ScriptedPlatform& Platform() { return ScriptedPlatformOf(*context); }
 	// Valid until the Client leaves.
 	[[nodiscard]] ServerConnection& Connection() { return *connection; }
 	// The largest unreliable message the Server has sent this Client, in bytes.

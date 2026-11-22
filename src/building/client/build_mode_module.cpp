@@ -40,11 +40,6 @@ constexpr std::array<int, 7> kPartTypeKeys{
 	KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6, KeyCode::Key7,
 };
 
-bool UiHasKeyboardFocus(const flecs::world& world) {
-	const auto* focus = world.try_get<engine::ui::UIFocus>();
-	return focus != nullptr && focus->focused && focus->focused.is_alive();
-}
-
 bool IsLevelEntity(flecs::entity entity) {
 	for (; entity; entity = entity.parent()) {
 		if (entity.has<levels::LevelRoot>()) {
@@ -77,7 +72,7 @@ void Place(const flecs::entity avatar, const BuildMode& mode) {
 
 void UpdateBuildMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (avatar.has<computers::Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world)) {
+	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
 		return;
 	}
 	const auto& input = world.get<InputState>();
@@ -126,7 +121,7 @@ void UpdateBuildMode(const flecs::entity avatar) {
 // Tints the aimed Part for Del while in Build mode, outside Focus and with no UI element holding the keyboard.
 void HighlightRemovable(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (!world.get<BuildMode>().active || avatar.has<computers::Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world)) {
+	if (!world.get<BuildMode>().active || avatar.has<computers::Focus>(flecs::Wildcard)) {
 		return;
 	}
 	if (const auto command = AimedPartRemoval(world)) {
@@ -268,8 +263,6 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 	// its keys first.
 	world.import<WireModeModule>();
 	world.component<BuildHint>();
-	// Registered here too (a no-op once the Framework's UIModule has), so UpdateBuildMode never registers it lazily.
-	world.component<engine::ui::UIFocus>();
 	engine::level::RegisterComponentLoader(world, "build_hint", [](const flecs::entity e, const nlohmann::json&) {
 		e.add<BuildHint>();
 	});

@@ -261,6 +261,12 @@ What a Client's Player opens during a Session to resume, Disconnect (only when t
 it pauses the world; online it pauses nothing but the Player's own input.
 _Avoid_: escape menu
 
+**Input gate**:
+The one place a Client decides gameplay input is off: while the Pause menu is open, the world is paused or the Start
+screen is up, the own Avatar's movement and look are zero, and the Client still sends a zero Input Command every Tick.
+A focused text field holds the keyboard on its own, through the Framework.
+_Avoid_: input block, input lock
+
 ## Replication
 
 **Local Component**:

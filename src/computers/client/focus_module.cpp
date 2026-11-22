@@ -32,11 +32,6 @@ constexpr float kHintBottomMargin = 48.0F;
 // The tint on what the Aim is on when E would enter Focus on its Keyboard.
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
-bool UiHasKeyboardFocus(const flecs::world& world) {
-	const auto* focus = world.try_get<engine::ui::UIFocus>();
-	return focus != nullptr && focus->focused && focus->focused.is_alive();
-}
-
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
 // has bound it, since EnterFocus names it by its Network Id. A null entity when there's none.
 flecs::entity AimedKeyboard(const flecs::world& world) {
@@ -64,10 +59,10 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
 // The Keyboard E would put `avatar` in Focus on now, or a null entity: the aimed one, while the Avatar is out of
-// Focus, no UI element holds keyboard focus and a Focus Command may go. E, the hint and the tint all ask this, so
+// Focus and a Focus Command may go. E, the hint and the tint all ask this, so
 // what the Player is shown always matches what E does.
 flecs::entity UsableKeyboard(const flecs::world& world, const flecs::entity avatar) {
-	if (avatar.has<Focus>(flecs::Wildcard) || UiHasKeyboardFocus(world) || !FocusCommandFree(world)) {
+	if (avatar.has<Focus>(flecs::Wildcard) || !FocusCommandFree(world)) {
 		return {};
 	}
 	return AimedKeyboard(world);
@@ -84,11 +79,8 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 		return;
 	}
 
-	if (UiHasKeyboardFocus(world)) {
-		return;
-	}
 	if (input.WasKeyPressed(KeyCode::Escape)) {
-		// Consumed even when it can't go this Tick, so it never releases the cursor lock; the Player presses it again.
+		// Consumed even when it can't go this Tick, so nothing else acts on it; the Player presses it again.
 		input.keys[KeyCode::Escape].pressed = false;
 		if (FocusCommandFree(world)) {
 			PredictLeaveFocus(avatar);
@@ -230,8 +222,6 @@ FocusModule::FocusModule(flecs::world& world) {
 	world.component<LastFocusCommand>();
 	world.component<FocusFraming>();
 	world.set<LastFocusCommand>({});
-	// Registered here too (a no-op once the Framework's UIModule has), so UpdateFocus never registers it lazily.
-	world.component<engine::ui::UIFocus>();
 
 	engine::level::RegisterComponentLoader(world, "focus_hint", [](const flecs::entity e, const nlohmann::json&) {
 		e.add<FocusHint>();
