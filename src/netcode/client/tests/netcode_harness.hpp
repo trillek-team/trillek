@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "engine/engine.hpp"
+#include "netcode/client/client_flags.hpp"
 #include "netcode/client/server_connection.hpp"
 #include "netcode/in_memory_transport.hpp"
 #include "netcode/network_conditioner.hpp"
@@ -59,6 +60,9 @@ public:
 // How one harness Client joins and over what network.
 struct HarnessClientOptions {
 	JoinRequest join;
+	// How the Client plays, as its world's SessionPlayMode says: Offline sends Pause and Resume, the Pause menu offers
+	// Disconnect only Connecting. The harness's Server is the same whichever is chosen.
+	PlayMode mode = PlayMode::Offline;
 	// Off by default: every message arrives on the next poll.
 	ConditionerSettings conditioner;
 	std::size_t largestUnreliableMessage = kInMemoryLargestUnreliableMessage;

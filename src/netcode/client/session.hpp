@@ -82,16 +82,18 @@ private:
 // Starts a Session in `world` as `flags.mode` says. Offline and Hosting build an Integrated Server (loading the save,
 // taking flags.maxPlayers) and join it over an integratedPair; Hosting opens it on flags.hostPort as well. Connecting
 // joins flags.address. Either way the Client joins as flags.username, the hangar scene is activated so Replication
-// finds the level, and the connection is made: a connect that fails at once is a Session whose connection is already
-// Disconnected, with ConnectionLost set. The error says why no Session started: the save won't load, the network can't
-// start, or the port can't be opened. Nothing in `world` has changed then.
+// finds the level, the world's SessionPlayMode says flags.mode, and the connection is made: a connect that fails at
+// once is a Session whose connection is already Disconnected, with ConnectionLost set. The error says why no Session
+// started: the save won't load, the network can't start, or the port can't be opened. Nothing in `world` has changed
+// then.
 //
 // `world` is a Client's world with the Client Modules imported and the hangar scene registered, and no Session.
 std::expected<Session, std::string> StartSession(flecs::world& world, const SessionSetup& setup, const ClientFlags& flags);
 
 // Ends `session`, leaving `world` as it was before the Session started (ADR 0011): it destroys every entity with a
 // Network Id, resets the per-connection state (ResetConnectionState), saves and then destroys the Integrated Server,
-// destroys the connection and its transport, and deactivates the active scene. Call it between Frames.
+// destroys the connection and its transport, removes SessionPlayMode, and deactivates the active scene. Call it
+// between Frames.
 void EndSession(flecs::world& world, Session session);
 
 } // namespace trillek::netcode

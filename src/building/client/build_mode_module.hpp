@@ -35,8 +35,10 @@ inline constexpr float kRootYawStep = 6.2831853F / kRootYawStepsPerTurn;
 inline constexpr float kSteepestRootGround = 0.866F;
 
 // Client Module for Build mode. Its UpdateBuildMode system (a FrameSample system in PostLoad) reads the own Player's
-// building keys, ignored while the Avatar is in Focus (a focused UI text field withholds them from InputState):
+// building keys, ignored while the Avatar is in Focus or the Input gate is closed (movement::GameplayInputClosed, so
+// the Pause menu has them), and a focused UI text field withholds them from InputState:
 // - B enters and leaves Build mode. In it:
+// - Escape leaves Build mode and consumes the key press, so the Pause menu opens only on the next one.
 // - 1 to 7 pick the Part type in kPartTypes' order; a key past the types shipped does nothing.
 // - With the Root Part selected, = and - step the Height Offset by kHeightOffsetStep, never below 0, and R spins it
 //   one kRootYawStep. With any other type, R spins the Part a quarter turn about the aimed face, and T picks the next

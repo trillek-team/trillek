@@ -38,6 +38,8 @@ struct LastFocusCommand {
 //   away keeps it, and the Avatar stands still in it.
 // - At most one Focus Command goes per Client Tick, so the Server's answers can be told apart by Tick: an E or Esc in
 //   a second Frame before that Tick runs does nothing.
+// - While the Input gate is closed (movement::GameplayInputClosed: the Pause menu, a pause), none of this happens: E
+//   enters nothing, Esc is left for the Pause menu, nothing is typed, and the hint and the tint are gone.
 // Its AdoptServerFocus system, on the Tick after Replication is applied, makes the own Avatar's Focus pair what
 // the Server's ServerFocus says, once that has handled the last Focus Command sent (LastFocusCommand): a rejected
 // or Server-ended Focus takes the Player out of Focus.

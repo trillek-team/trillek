@@ -112,6 +112,7 @@ protected:
 		EXPECT_EQ(World().count<OwnAvatarStateTaken>(), 0);
 		EXPECT_FALSE(World().has<Welcome>());
 		EXPECT_FALSE(World().has<ConnectionLost>());
+		EXPECT_FALSE(World().has<SessionPlayMode>());
 		EXPECT_TRUE(World().get<ReplicatedEntities>().byId.empty());
 		EXPECT_TRUE(World().get<ReceivedReplication>().pending.empty());
 		const auto& history = World().get<SnapshotHistory>();

@@ -264,6 +264,8 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 	world.component<SnapshotHistory>();
 	world.component<OutgoingCommands>();
 	world.component<ConnectionLost>().member("reason", &ConnectionLost::reason);
+	// Not reflected: PlayMode is a uint8_t enum, which Flecs would serialize as 4 bytes.
+	world.component<SessionPlayMode>();
 	world.set<ReceivedReplication>({});
 	world.set<ReplicatedEntities>({});
 	world.set<SnapshotHistory>({});

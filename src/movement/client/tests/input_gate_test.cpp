@@ -167,18 +167,13 @@ TEST_F(InputGate, typing_in_a_focused_text_field_never_moves_the_avatar) {
 	EXPECT_EQ(OwnAxes(client), glm::vec2(-1.0F, 1.0F));
 }
 
-TEST_F(InputGate, a_right_click_toggles_mouselook_and_escape_leaves_it_alone) {
+// Escape opens the Pause menu, which frees the cursor: see the Pause menu's tests.
+TEST_F(InputGate, a_right_click_toggles_mouselook) {
 	HarnessClient& client = Join();
 	ASSERT_FALSE(Locked(client)) << "play starts with the cursor free";
 
 	RightClick(client);
 	ASSERT_TRUE(Locked(client));
-
-	Hold(client, {KeyCode::Escape});
-	Step();
-	Hold(client, {});
-	Step();
-	EXPECT_TRUE(Locked(client));
 
 	RightClick(client);
 	EXPECT_FALSE(Locked(client));

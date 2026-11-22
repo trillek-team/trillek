@@ -12,6 +12,7 @@
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "movement/client/input_gate.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 
@@ -68,7 +69,7 @@ void Pick(const flecs::entity avatar, WireMode& mode) {
 
 void UpdateWireMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
+	if (avatar.has<computers::Focus>(flecs::Wildcard) || movement::GameplayInputClosed(world)) {
 		return;
 	}
 	auto& input = world.get_mut<InputState>();

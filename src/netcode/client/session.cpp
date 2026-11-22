@@ -5,6 +5,7 @@
 
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
+#include "netcode/client/netcode_client_module.hpp"
 #include "netcode/gns_transport.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/server/netcode_server_module.hpp"
@@ -90,6 +91,7 @@ StartSession(flecs::world& world, const SessionSetup& setup, const ClientFlags& 
 	transport = ConditionOnSteadyClock(std::move(transport), setup.conditioner, setup.conditionerSeed);
 
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(world);
+	world.set<SessionPlayMode>({flags.mode});
 	Session session(flags.mode, std::move(server));
 	session.connection = std::make_unique<ServerConnection>(
 		world,
@@ -111,6 +113,7 @@ void EndSession(flecs::world& world, Session session) {
 	// The Client leaves, then its Integrated Server goes, freeing its REST port and any port it hosted on.
 	session.connection.reset();
 	session.server.reset();
+	world.remove<SessionPlayMode>();
 	DeactivateScenes(world);
 }
 

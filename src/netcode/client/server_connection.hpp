@@ -58,8 +58,9 @@ public:
 
 	// Polls the transport. The handshake is answered at once: Welcome sets the world's Welcome singleton. Replication
 	// messages are only buffered, in the world's ReceivedReplication, for the next Tick to apply; anything arriving
-	// before Welcome is dropped. Offline, it also queues Pause when the world has paused (scene::Paused) since the last
-	// Poll and Resume when it has resumed, so the Integrated Server stops and starts with it.
+	// before Welcome is dropped. Offline (the world's SessionPlayMode), it also queues Pause when the world has paused
+	// (scene::Paused) since the last Poll and Resume when it has resumed, so the Integrated Server stops and starts with
+	// it. Hosting and Connecting it sends neither (ADR 0010), and neither does a world with no SessionPlayMode.
 	void Poll();
 
 	// Sends what the Frame queued in OutgoingCommands, once joined. Action Commands go on the reliable lane. Then one

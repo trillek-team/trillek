@@ -10,6 +10,7 @@
 #include "computers/focus.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "movement/client/input_gate.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 
 namespace trillek::building {
@@ -25,7 +26,7 @@ constexpr engine::core::Rgba kRefusedTint{.r = 110, .g = 110, .b = 110, .a = 255
 
 void UpdateRemoveMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
+	if (avatar.has<computers::Focus>(flecs::Wildcard) || movement::GameplayInputClosed(world)) {
 		return;
 	}
 	auto& input = world.get_mut<InputState>();

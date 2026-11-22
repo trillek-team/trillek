@@ -17,6 +17,7 @@
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/server/netcode_server_module.hpp"
+#include "pause_menu/client/pause_menu.hpp"
 #include "start_screen/client/start_scene.hpp"
 
 namespace trillek::netcode {
@@ -112,6 +113,7 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();
 	world.import<hud::HudModule>();
+	world.import<pause_menu::PauseMenuModule>();
 	world.import<start_screen::StartScreenModule>();
 	EXPECT_TRUE(avatar::DefineClientAvatarPrefab(world).has_value());
 	const auto prefabs = building::DefineBuildingPrefabs(world);
@@ -130,6 +132,7 @@ NetcodeHarness::~NetcodeHarness() = default;
 HarnessClient& NetcodeHarness::AddClient(HarnessClientOptions options) {
 	auto client = std::make_unique<HarnessClient>();
 	client->context = MakeClientWorld();
+	client->World().set<SessionPlayMode>({options.mode});
 
 	auto pair = MakeInMemoryPair(options.largestUnreliableMessage);
 	server->AddTransport(std::move(pair.listening));

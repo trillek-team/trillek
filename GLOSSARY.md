@@ -275,6 +275,7 @@ _Avoid_: escape menu
 **Input gate**:
 The one place a Client decides gameplay input is off: while the Pause menu is open, the world is paused or the Start
 screen is up, the own Avatar's movement and look are zero, and the Client still sends a zero Input Command every Tick.
+Nothing else the Player does reaches the world either: Build, Wire and Remove mode and Focus ignore their keys.
 A focused text field holds the keyboard on its own, through the Framework.
 _Avoid_: input block, input lock
 

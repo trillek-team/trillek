@@ -87,6 +87,11 @@ void ServerConnection::Poll() {
 }
 
 void ServerConnection::QueuePauseChange() {
+	// Online the Pause menu pauses only the Player's own input (ADR 0010), so Hosting and Connecting never send either.
+	const auto* playMode = world.try_get<SessionPlayMode>();
+	if (playMode == nullptr || playMode->mode != PlayMode::Offline) {
+		return;
+	}
 	const bool paused = world.has<engine::scene::Paused>();
 	if (state != JoinState::Joined || paused == pauseSent) {
 		return;

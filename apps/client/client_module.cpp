@@ -12,6 +12,7 @@
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "pause_menu/client/pause_menu.hpp"
 #include "start_screen/client/start_scene.hpp"
 
 namespace trillek::client {
@@ -30,6 +31,7 @@ ClientModule::ClientModule(flecs::world& world) {
 	world.import<hud::HudModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<netcode::DisconnectedOverlayModule>();
+	world.import<pause_menu::PauseMenuModule>();
 	world.import<start_screen::StartScreenModule>();
 
 	world.component<hangar::HangarSceneTag>();

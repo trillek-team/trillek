@@ -15,12 +15,12 @@ struct RemoveMode {
 };
 
 // Client Module for Remove mode, imported by BuildModeModule ahead of Wire mode and its own systems. Its UpdateRemoveMode
-// system (a FrameSample system in PostLoad) reads the own Player's keys, ignored while the Avatar is in Focus (a focused
-// UI text field withholds them from InputState):
+// system (a FrameSample system in PostLoad) reads the own Player's keys, ignored while the Avatar is in Focus or the
+// Input gate is closed (movement::GameplayInputClosed), and a focused UI text field withholds them from InputState:
 // - Del enters and leaves Remove mode, leaving Build and Wire mode on the way in.
 // - Left click removes the aimed Part, whatever type is selected, as a RemovePart Command once CheckRemovePart accepts
 //   it, and sends nothing otherwise. Nothing is predicted: the Part goes when the Part list says so.
-// - Escape leaves the mode, and consumes the key press so nothing else takes it as well.
+// - Escape leaves the mode, and consumes the key press so it doesn't also open the Pause menu.
 // Its HighlightRemovable system tints the aimed Part red while a click would remove it and grey while it would be
 // refused, in Remove mode outside Focus.
 class RemoveModeModule {

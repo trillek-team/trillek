@@ -14,6 +14,7 @@
 #include "computers/keyboard.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "movement/client/input_gate.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 
@@ -59,16 +60,20 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
 // The Keyboard E would put `avatar` in Focus on now, or a null entity: the aimed one, while the Avatar is out of
-// Focus and a Focus Command may go. E, the hint and the tint all ask this, so
-// what the Player is shown always matches what E does.
+// Focus, a Focus Command may go and the Input gate is open (no Pause menu, no pause). E, the hint and the tint all ask
+// this, so what the Player is shown always matches what E does.
 flecs::entity UsableKeyboard(const flecs::world& world, const flecs::entity avatar) {
-	if (avatar.has<Focus>(flecs::Wildcard) || !FocusCommandFree(world)) {
+	if (avatar.has<Focus>(flecs::Wildcard) || !FocusCommandFree(world) || movement::GameplayInputClosed(world)) {
 		return {};
 	}
 	return AimedKeyboard(world);
 }
 
 void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
+	// Behind the Pause menu or under a pause, nothing reaches the Keyboard: no E, no Esc, no typing.
+	if (movement::GameplayInputClosed(world)) {
+		return;
+	}
 	auto& input = world.get_mut<InputState>();
 	if (!avatar.has<Focus>(flecs::Wildcard)) {
 		if (input.WasKeyPressed(KeyCode::E)) {
@@ -118,7 +123,8 @@ void AdoptServerFocus(const flecs::entity avatar, const ServerFocus& serverFocus
 // The hint for the own Avatar, or an empty string for none.
 std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 	const flecs::entity avatar = avatars.iter(world).first();
-	if (!avatar) {
+	// Neither key does anything behind the Pause menu or under a pause, so neither is offered.
+	if (!avatar || movement::GameplayInputClosed(world)) {
 		return {};
 	}
 	if (avatar.has<Focus>(flecs::Wildcard)) {

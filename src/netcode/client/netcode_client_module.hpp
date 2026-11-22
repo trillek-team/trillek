@@ -11,6 +11,7 @@
 
 #include <flecs.h>
 
+#include "netcode/client/client_flags.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/messages.hpp"
@@ -64,6 +65,13 @@ struct SnapshotHistory {
 // overlay shows it.
 struct ConnectionLost {
 	std::string reason;
+};
+
+// Client-local singleton, set while a Session runs: how the Client plays it. StartSession sets it before the
+// connection is made and EndSession removes it. Only an Offline Session sends Pause and Resume, and the Pause menu's
+// contents follow it.
+struct SessionPlayMode {
+	PlayMode mode{PlayMode::Offline};
 };
 
 // Client-local singleton: Commands waiting to go to the Server. ServerConnection::Flush sends them once per Frame

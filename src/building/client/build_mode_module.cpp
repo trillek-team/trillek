@@ -20,6 +20,7 @@
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "movement/client/input_gate.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 
@@ -66,7 +67,7 @@ void Place(const flecs::entity avatar, const BuildMode& mode) {
 
 void UpdateBuildMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
-	if (avatar.has<computers::Focus>(flecs::Wildcard)) {
+	if (avatar.has<computers::Focus>(flecs::Wildcard) || movement::GameplayInputClosed(world)) {
 		return;
 	}
 	auto& input = world.get_mut<InputState>();
@@ -75,6 +76,12 @@ void UpdateBuildMode(const flecs::entity avatar) {
 		SetBuildMode(world, !mode.active);
 	}
 	if (!mode.active) {
+		return;
+	}
+	if (input.WasKeyPressed(KeyCode::Escape)) {
+		// Eaten, so the Pause menu doesn't open on the press that left Build mode.
+		input.keys[KeyCode::Escape].pressed = false;
+		SetBuildMode(world, false);
 		return;
 	}
 	for (std::size_t i = 0; i < kPartTypeKeys.size() && i < kPartTypes.size(); ++i) {

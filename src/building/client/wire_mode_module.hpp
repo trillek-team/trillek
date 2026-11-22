@@ -20,13 +20,14 @@ struct WireMode {
 
 // Client Module for Wire mode, imported by BuildModeModule ahead of its own systems, so UpdateWireMode sees each key
 // press first. Its UpdateWireMode system (a FrameSample system in PostLoad) reads the own Player's keys, ignored while
-// the Avatar is in Focus (a focused UI text field withholds them from InputState):
+// the Avatar is in Focus or the Input gate is closed (movement::GameplayInputClosed), and a focused UI text field
+// withholds them from InputState:
 // - V enters and leaves Wire mode, leaving Build mode on the way in; B leaves it too.
 // - Left click on an aimed Part: with no end picked, a wireable Part becomes the first end; with one picked, the same
 //   Part does nothing, and another Part sends RemoveWire when the two are wired and CheckRemoveWire accepts, otherwise
 //   PlaceWire when CheckPlaceWire accepts. The picked end clears after a send.
 // - Esc clears the picked end, or leaves the mode when there is none, and consumes the key press so it doesn't also
-//   release the cursor lock.
+//   open the Pause menu.
 // Its DrawWireLines system draws the Wires (WireLines).
 // Its HighlightWiring system tints the first end yellow, and the aimed second end green when a click would wire or
 // unwire it and red when not.

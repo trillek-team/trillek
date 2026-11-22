@@ -24,6 +24,7 @@
 #include "engine/engine.hpp"
 #include "engine/physics/jolt/jolt_module.hpp"
 #include "movement/client/avatar_input_module.hpp"
+#include "movement/client/input_gate.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/encoding.hpp"
@@ -699,6 +700,57 @@ TEST(Hint, the_tint_goes_once_in_focus) {
 	w.Frame();
 	ASSERT_EQ(w.FocusTarget(), keyboard);
 	EXPECT_TRUE(IsWhite(keyboard.parent().get<Material>().color));
+}
+
+// --- Behind the Pause menu (MenuOpen online, scene::Paused offline) nothing reaches a Keyboard ---
+
+TEST(Paused, e_behind_the_pause_menu_enters_nothing_and_neither_hint_nor_tint_shows) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	w.world.add<trillek::movement::MenuOpen>();
+
+	w.PressE();
+	w.Frame();
+
+	EXPECT_FALSE(w.FocusTarget());
+	EXPECT_TRUE(Sent(w.world).empty());
+	EXPECT_FALSE(w.HintVisible());
+	EXPECT_TRUE(IsWhite(keyboard.parent().get<Material>().color));
+
+	w.world.remove<trillek::movement::MenuOpen>();
+	w.PressE();
+	EXPECT_EQ(w.FocusTarget(), keyboard) << "E works again once the menu is gone";
+}
+
+TEST(Paused, e_under_an_offline_pause_enters_nothing) {
+	FocusWorld w;
+	w.MakeKeyboard(kAhead);
+	w.world.add<engine::scene::Paused>();
+
+	w.PressE();
+
+	EXPECT_FALSE(w.FocusTarget());
+	EXPECT_TRUE(Sent(w.world).empty());
+}
+
+TEST(Paused, in_focus_nothing_is_typed_and_esc_is_left_for_the_menu) {
+	FocusWorld w;
+	const auto keyboard = w.MakeKeyboard(kAhead);
+	w.PressE();
+	ASSERT_EQ(w.FocusTarget(), keyboard);
+	w.world.add<engine::scene::Paused>();
+
+	w.Frame({}, {}, "abc");
+	w.Frame({KeyCode::Return});
+	w.Frame({KeyCode::Escape});
+
+	EXPECT_EQ(w.FocusTarget(), keyboard) << "Esc didn't leave Focus";
+	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus"})) << "nothing typed";
+	EXPECT_FALSE(w.HintVisible());
+
+	w.world.remove<engine::scene::Paused>();
+	w.Frame({}, {}, "d");
+	EXPECT_EQ(Typed(w.world), std::vector<Keystroke>({{.scancode = 'D', .keycode = 'd'}})) << "typing again once resumed";
 }
 
 TEST(Hint, is_hidden_with_a_keyboard_out_of_range) {

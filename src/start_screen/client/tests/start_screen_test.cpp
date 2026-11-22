@@ -13,6 +13,7 @@
 
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
+#include "movement/client/input_gate.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/client/session.hpp"
@@ -219,6 +220,30 @@ TEST_F(StartScreen, quit_asks_the_client_to_quit) {
 
 	EXPECT_TRUE(World().has<netcode::QuitRequested>());
 	EXPECT_EQ(runner.Current(), nullptr);
+}
+
+TEST_F(StartScreen, the_pause_menus_disconnect_returns_to_a_clean_start_screen) {
+	Click("JoinButton");
+	FrameUntilAnswered();
+	Platform().keysDown = {engine::input::KeyCode::Escape};
+	Frame();
+	Platform().keysDown = {};
+	Frame();
+	const flecs::entity disconnect = World().lookup("PauseMenuModal::PauseMenuDisconnectButton");
+	ASSERT_TRUE(disconnect) << "the Pause menu isn't up";
+	const auto rect = disconnect.get<engine::ui::UIRect>().rect;
+	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Frame();
+	Platform().buttonsDown[kLeftButton] = true;
+	Frame();
+	Platform().buttonsDown[kLeftButton] = false;
+	Frame(2);
+
+	EXPECT_TRUE(OnStartScreen());
+	EXPECT_FALSE(World().lookup("PauseMenuModal")) << "the menu went with the Session";
+	EXPECT_FALSE(World().has<movement::MenuOpen>());
+	EXPECT_FALSE(World().has<netcode::SessionPlayMode>());
+	EXPECT_EQ(Reason(), "");
 }
 
 TEST_F(StartScreen, a_refused_join_returns_with_the_reason_and_keeps_the_fields) {
