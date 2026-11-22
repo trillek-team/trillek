@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "engine/engine.hpp"
+#include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "start_screen/client/start_scene.hpp"
 
@@ -38,6 +39,11 @@ std::expected<void, std::string> SessionRunner::StartFromFlags() {
 void SessionRunner::ShowStartScreen() { engine::scene::ActivateScene<StartSceneTag>(world); }
 
 void SessionRunner::BeforeFrame(const float dt) {
+	if (world.has<netcode::StartScreenRequested>()) {
+		world.remove<netcode::StartScreenRequested>();
+		ReturnToStartScreen({});
+		return;
+	}
 	if (const auto* requested = world.try_get<SessionRequested>()) {
 		const netcode::PlayMode mode = requested->mode;
 		world.remove<SessionRequested>();

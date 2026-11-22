@@ -278,5 +278,58 @@ TEST_F(StartScreen, a_bad_address_stays_on_the_start_screen_with_the_reason) {
 	EXPECT_EQ(FieldText("AddressField"), "localhost:278009");
 }
 
+// A Session joined, then lost after Welcome because the Server shut down: the Disconnected overlay is up.
+class LostSession : public StartScreen {
+protected:
+	LostSession() {
+		Click("JoinButton");
+		FrameUntilAnswered();
+		ShutDownServer();
+		Frame(10);
+	}
+
+	flecs::entity OverlayButton(const char* name) { return World().lookup(name); }
+
+	void ClickOverlay(const char* name) {
+		const flecs::entity button = OverlayButton(name);
+		ASSERT_TRUE(button) << name << " isn't on screen";
+		const auto rect = button.get<engine::ui::UIRect>().rect;
+		Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+		Platform().buttonsDown[kLeftButton] = true;
+		Frame();
+		Platform().buttonsDown[kLeftButton] = false;
+		Frame(2);
+	}
+};
+
+TEST_F(LostSession, shows_the_disconnected_overlay_with_the_reason_and_two_buttons) {
+	ASSERT_TRUE(World().has<netcode::ConnectionLost>());
+	EXPECT_TRUE(World().lookup("DisconnectedOverlay"));
+	EXPECT_TRUE(OverlayButton("DisconnectedStartScreenButton"));
+	EXPECT_TRUE(OverlayButton("DisconnectedQuitButton"));
+	const auto text = World().lookup("DisconnectedOverlayText").get<engine::ui::Label>().text;
+	EXPECT_NE(text.find("Disconnected: the Server shut down"), std::string::npos) << text;
+	EXPECT_FALSE(Platform().IsCursorLocked());
+}
+
+TEST_F(LostSession, start_screen_returns_to_a_clean_start_screen) {
+	ClickOverlay("DisconnectedStartScreenButton");
+
+	EXPECT_TRUE(OnStartScreen());
+	EXPECT_FALSE(World().has<netcode::ConnectionLost>());
+	EXPECT_FALSE(World().has<netcode::Welcome>());
+	EXPECT_FALSE(World().has<netcode::StartScreenRequested>());
+	EXPECT_FALSE(World().lookup("DisconnectedOverlay"));
+	EXPECT_FALSE(OverlayButton("DisconnectedStartScreenButton"));
+	EXPECT_EQ(World().count<netcode::NetworkId>(), 0);
+	EXPECT_TRUE(Element("JoinButton"));
+}
+
+TEST_F(LostSession, quit_asks_the_client_to_quit) {
+	ClickOverlay("DisconnectedQuitButton");
+
+	EXPECT_TRUE(World().has<netcode::QuitRequested>());
+}
+
 } // namespace
 } // namespace trillek::start_screen

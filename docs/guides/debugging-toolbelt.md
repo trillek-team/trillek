@@ -77,7 +77,8 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   ignores both, so one Player's pause never stops the others; the paused Client's own world still stops.
 - **Avatar ids follow join order**, so in a two-Client session alice isn't always `avatar_18`. Read each Client's
   `Welcome` singleton for its own.
-- **A lost connection** shows the Disconnected overlay ("Disconnected: <reason>"); any key quits. The world's
+- **A lost connection** shows the Disconnected overlay ("Disconnected: <reason>"), whose Start screen button returns to
+  the Start screen and whose Quit button quits. The world's
   `trillek.netcode.NetcodeClientModule.ConnectionLost` singleton holds the reason.
 - **`PlaceholderCamera`** at a world's root is a workaround for a Framework bug (see `levels/level.hpp`): a Server's
   world keeps it, and a Client's has it until its own Avatar arrives.

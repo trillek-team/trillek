@@ -12,6 +12,7 @@
 #include "hangar/hangar_scene.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
+#include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/server/netcode_server_module.hpp"
@@ -105,6 +106,7 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<building::BuildingModule>();
 	world.import<movement::AvatarInputModule>();
 	world.import<NetcodeClientModule>();
+	world.import<DisconnectedOverlayModule>();
 	world.import<avatar::AvatarBodyModule>();
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();

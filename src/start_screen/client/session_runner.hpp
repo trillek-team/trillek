@@ -14,8 +14,9 @@ namespace trillek::start_screen {
 // Plays the Client's Sessions one at a time, for the whole run: the one the flags chose, or each one a Start screen
 // button asks for (SessionRequested). It steps the Session around each Frame and ends it. A Session asked for from
 // the Start screen that is refused, or can't reach its Server, before Welcome ends at once, back on the Start screen
-// with the reason in StartScreenFields; the fields keep what was typed. One the flags started is left for the
-// Disconnected overlay instead.
+// with the reason in StartScreenFields; the fields keep what was typed. A Session lost after Welcome, or one the
+// flags started that can't connect, is left for the Disconnected overlay, whose Start screen button
+// (netcode::StartScreenRequested) ends the Session and returns here.
 //
 // Every call that starts or ends a Session goes between Frames: BeforeFrame, StartFromFlags, ShowStartScreen and End.
 // `world` is a Client's world with the Client Modules and StartScreenModule imported, and must outlive this.
@@ -31,7 +32,8 @@ public:
 	void ShowStartScreen();
 
 	// Before the Client's Frame: starts the Session a button asked for, then steps the Session (its Integrated Server
-	// and the connection's Poll), and returns to the Start screen if its join has failed.
+	// and the connection's Poll), and returns to the Start screen if its join has failed or the Disconnected overlay
+	// asked for it.
 	void BeforeFrame(float dt);
 
 	// After the Frame's Ticks: sends the Commands they queued.
