@@ -4,8 +4,10 @@
 #include <format>
 #include <utility>
 
+#include "aim/aim.hpp"
 #include "avatar/avatar_module.hpp"
 #include "building/building_module.hpp"
+#include "building/clearance.hpp"
 #include "building/server/building_server_module.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
@@ -26,6 +28,24 @@ namespace {
 
 // What the Local Player is called in game.
 constexpr std::string_view kLocalPlayerName = "Player";
+
+// Moves a new Avatar the least way that puts its body clear of every Part, whether its Spawn Point or its Player
+// Record put it there: Structures can be built over either after the fact, and a body started deep inside one is
+// stuck. Left where it is when nothing within building::kClearSearchRadius is clear.
+void StandClearOfParts(const flecs::entity avatar) {
+	const auto capsule = aim::CapsuleOf(avatar);
+	if (!capsule) {
+		return;
+	}
+	const auto shift = building::ShiftClearOfParts(avatar.world(), *capsule);
+	if (!shift) {
+		engine::ecs::Log(avatar.world()).warn("[Server] Avatar spawned inside a Structure, and nowhere near is clear");
+		return;
+	}
+	if (*shift != glm::vec3{0.0F}) {
+		avatar.get_mut<engine::spatial::Transform>().position += *shift;
+	}
+}
 
 } // namespace
 
@@ -325,6 +345,7 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 		Refuse(id, connection, avatar.error());
 		return;
 	}
+	StandClearOfParts(*avatar);
 	flecs::world& world = World();
 	connection.avatar = replication_->Spawn(*avatar, avatar::kAvatarPrefab);
 	connection.welcomed = true;

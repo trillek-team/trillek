@@ -10,7 +10,11 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include "aim/aim.hpp"
 #include "avatar/avatar_module.hpp"
+#include "building/clearance.hpp"
+#include "building/part.hpp"
+#include "building/server/building_server_module.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
@@ -49,6 +53,37 @@ protected:
 		EXPECT_NEAR(position.z, place.z, 0.01F);
 		EXPECT_NEAR(position.y, place.y, 0.2F);
 	}
+
+	// Starts a solid block of cubes on the Server, 3 Cells across and 2 high, its Root Part in the Cell standing at
+	// `floor`, so a body put there starts deep inside it: too deep for the character controller to push itself out.
+	flecs::entity BuildBlockAround(const glm::vec3 floor) {
+		building::PartList block;
+		for (int x = -1; x <= 1; ++x) {
+			for (int y = 0; y <= 1; ++y) {
+				for (int z = -1; z <= 1; ++z) {
+					const bool root = x == 0 && y == 0 && z == 0;
+					block.parts.push_back(
+						{.type = std::string(root ? building::kRootPartType : "cube"), .anchor = {x, y, z}}
+					);
+				}
+			}
+		}
+		return building::StartStructure(
+			TheServer().World(), {.origin = floor + glm::vec3{0.0F, 0.5F, 0.0F}}, std::move(block), {}
+		);
+	}
+
+	// `avatar` stands on the floor clear of every Part, no farther from `floor` than clearing the block needs.
+	void ExpectJustClearOfTheBlock(const flecs::entity avatar, const glm::vec3 floor) {
+		ASSERT_TRUE(avatar);
+		const auto capsule = aim::CapsuleOf(avatar);
+		ASSERT_TRUE(capsule.has_value());
+		EXPECT_FALSE(building::OverlapsAnyPart(TheServer().World(), *capsule)) << "the Avatar is stuck in the Structure";
+		const glm::vec3 position = avatar.get<Transform>().position;
+		EXPECT_LT(glm::length(glm::vec2{position.x - floor.x, position.z - floor.z}), 2.5F)
+			<< "it went farther than clearing the block needs";
+		EXPECT_NEAR(position.y, floor.y, 0.2F) << "it stands on the floor beside the block";
+	}
 };
 
 TEST_F(Joining, a_client_with_no_username_is_welcomed_as_player_1_with_its_own_avatar_at_a_spawn_point) {
@@ -73,6 +108,31 @@ TEST_F(Joining, a_client_with_no_username_is_welcomed_as_player_1_with_its_own_a
 	EXPECT_TRUE(served.has<avatar::Avatar>());
 	EXPECT_EQ(served.get<NetworkId>(), welcome.avatar);
 	ExpectStandsAt(served, kFirstSpawnPoint);
+}
+
+TEST_F(Joining, a_structure_built_on_the_spawn_point_moves_the_new_avatar_just_clear_of_it) {
+	ASSERT_TRUE(BuildBlockAround(kFirstSpawnPoint));
+	HarnessClient& client = AddClient();
+
+	StepUntilAnswered(client);
+
+	ExpectJustClearOfTheBlock(AvatarNamed(TheServer().World(), client.World().get<Welcome>().avatar), kFirstSpawnPoint);
+}
+
+TEST_F(Joining, a_structure_built_where_a_named_player_left_moves_them_just_clear_of_it_when_they_rejoin) {
+	HarnessClient& before = AddClient({.join = {.username = "bob"}});
+	StepUntilAnswered(before);
+	const glm::vec3 left{0.5F, 0.0F, -6.5F};
+	AvatarNamed(TheServer().World(), before.World().get<Welcome>().avatar).set<Transform>({.position = left});
+	Step(10);
+	Leave(before);
+	Step(5);
+	ASSERT_TRUE(BuildBlockAround(left));
+
+	HarnessClient& after = AddClient({.join = {.username = "bob"}});
+	StepUntilAnswered(after);
+
+	ExpectJustClearOfTheBlock(AvatarNamed(TheServer().World(), after.World().get<Welcome>().avatar), left);
 }
 
 TEST_F(Joining, only_the_clients_own_avatar_gets_the_camera_and_input) {

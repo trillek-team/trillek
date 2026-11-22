@@ -88,7 +88,8 @@ _Avoid_: bot (a bot is a User driving a Player), model, mesh
 
 **Spawn Point**:
 A place in a level where the Server puts a joining Player's new Avatar: a level entity with the `spawn_point`
-component. A level needs at least one, and joining Players take them in turn.
+component. A level needs at least one, and joining Players take them in turn. A Structure built over one moves the
+new Avatar the least way clear of its Parts, as it does an Avatar a Player Record puts back inside one.
 _Avoid_: spawn, start position
 
 **Player Record**:
