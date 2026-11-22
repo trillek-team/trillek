@@ -35,6 +35,18 @@ TEST(ClientFlags, no_flags_plays_offline_as_a_guest) {
 	EXPECT_EQ(flags.maxPlayers, 8);
 }
 
+TEST(ClientFlags, no_flags_leave_the_session_to_the_start_screen) {
+	EXPECT_FALSE(Parse({}).sessionChosen);
+	EXPECT_FALSE(Parse({"--net-lag", "100"}).sessionChosen) << "a conditioner flag chooses no Session";
+}
+
+TEST(ClientFlags, each_session_flag_skips_the_start_screen) {
+	EXPECT_TRUE(Parse({"--connect"}).sessionChosen);
+	EXPECT_TRUE(Parse({"--host"}).sessionChosen);
+	EXPECT_TRUE(Parse({"--username", "alice"}).sessionChosen);
+	EXPECT_TRUE(Parse({"--max-players", "4"}).sessionChosen);
+}
+
 TEST(ClientFlags, a_bare_connect_joins_localhost_on_the_game_port) {
 	const ClientFlags flags = Parse({"--connect", "--username", "bob"});
 

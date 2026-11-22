@@ -20,7 +20,9 @@ The tools for checking a running Game, and when to use each. `AGENTS.md` points 
   logs don't collide. Stop them by PID. Close a Client's window (`(Get-Process -Id $id).CloseMainWindow()`) rather
   than killing it when the Server should see a clean leave: a killed Client is only noticed once it times out, about
   10 s, and its username stays in use until then.
-- **The Client's launch flags**: none plays offline; `--host [port]` opens the Integrated Server on UDP 27800 (or the
+- **The Client's launch flags**: none opens the Start screen (`click PlayOfflineButton`, `HostButton`, `JoinButton` or
+  `QuitButton` over REST; set the `StartScreenFields` singleton first for a username or address), and any of the
+  following skips it; `--host [port]` opens the Integrated Server on UDP 27800 (or the
   port), `--connect [address[:port]]` joins another Server (bare means `localhost:27800`), `--username <name>` picks
   the name (else the Server assigns `Player N`), and `--max-players N` caps a Hosting Server. The Dedicated Server
   takes `--port N` and `--max-players N`. Every Game takes the `--net-*` flags, which put a Network Conditioner on

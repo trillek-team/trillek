@@ -4,7 +4,6 @@
 
 #include <cstdint>
 #include <format>
-#include <memory>
 #include <vector>
 
 #include <flecs.h>
@@ -137,10 +136,6 @@ TEST_F(InputGate, the_paused_world_takes_no_movement_and_takes_it_again_once_res
 TEST_F(InputGate, the_start_scene_takes_no_movement) {
 	HarnessClient& client = Join();
 	Hold(client, {KeyCode::W});
-	client.World().component<start_screen::StartSceneTag>();
-	engine::scene::RegisterScene<start_screen::StartSceneTag>(
-		client.World(), std::make_shared<engine::scene::SceneBase>()
-	);
 	engine::scene::ActivateScene<start_screen::StartSceneTag>(client.World());
 	Step();
 

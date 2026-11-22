@@ -31,6 +31,8 @@ struct ClientFlags {
 	std::string username;
 	// Hosting only: the most Players the Integrated Server takes, the Client's own included.
 	int maxPlayers{kDefaultMaxPlayers};
+	// Whether any of the flags below appeared, so they chose the Session and the Client skips the Start screen.
+	bool sessionChosen{false};
 };
 
 // Reads `--connect [address[:port]] --host [port] --username <name> --max-players <N>` from the Client's command
@@ -38,5 +40,9 @@ struct ClientFlags {
 // kDefaultGamePort; an IPv6 address may go with or without brackets. `--connect` and `--host` together are an error.
 // Arguments that aren't one of these are left for the Game's other flags. The error names the flag and what's wrong.
 std::expected<ClientFlags, std::string> ParseClientFlags(std::span<const std::string_view> arguments);
+
+// `address` as the GNS client end takes it, with kDefaultGamePort added when it names no port, as `--connect` reads
+// it. The error says what's wrong with it.
+std::expected<std::string, std::string> AddressWithPort(std::string_view address);
 
 } // namespace trillek::netcode

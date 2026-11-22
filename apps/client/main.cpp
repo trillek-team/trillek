@@ -23,6 +23,7 @@
 #include "netcode/conditioner_flags.hpp"
 #include "netcode/server/server.hpp"
 #include "saving/server/save_flags.hpp"
+#include "start_screen/client/session_runner.hpp"
 
 namespace {
 
@@ -106,10 +107,13 @@ int main(int argc, char** argv) {
 		.conditionerSeed = kConditionerSeed,
 		.transports = trillek::netcode::GnsSessionTransports(),
 	};
-	// The flags choose the Session, started before the loop.
-	auto session = trillek::netcode::StartSession(*context->GetWorld(), setup, *flags);
-	if (!session) {
-		engine::ecs::Log(*context->GetWorld()).error("Can't start the Session: {}", session.error());
+	// A Session flag chooses the Session, started before the loop; without one the Client opens on the Start screen.
+	trillek::start_screen::SessionRunner runner(*context->GetWorld(), setup, *flags);
+	if (!flags->sessionChosen) {
+		runner.ShowStartScreen();
+	}
+	else if (const auto started = runner.StartFromFlags(); !started) {
+		engine::ecs::Log(*context->GetWorld()).error("Can't start the Session: {}", started.error());
 		return 1;
 	}
 	engine::ecs::Log(*context->GetWorld()).info("Trillek client started");
@@ -117,14 +121,14 @@ int main(int argc, char** argv) {
 	while (!context->GetPlatform()->ShouldClose() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
 		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server
 		// sent before its own Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks.
-		session->BeforeFrame(context->GetPlatform()->DeltaTime());
+		runner.BeforeFrame(context->GetPlatform()->DeltaTime());
 		app.Tick();
-		session->AfterFrame();
+		runner.AfterFrame();
 		app.PostTick();
 		engine::profiling::MarkFrame();
 	}
 	// Between Frames, so the Integrated Server is saved and the world is still whole.
-	trillek::netcode::EndSession(*context->GetWorld(), std::move(*session));
+	runner.End();
 	context->GetPlatform()->Shutdown();
 	return 0;
 }

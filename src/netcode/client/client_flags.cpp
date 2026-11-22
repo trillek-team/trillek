@@ -18,8 +18,10 @@ std::optional<std::string_view> OptionalValue(const std::span<const std::string_
 	return std::nullopt;
 }
 
-// `address` with the game port added if it has none. An address with more than one ':' is IPv6 without brackets.
-std::expected<std::string, std::string> WithPort(const std::string_view address) {
+} // namespace
+
+// An address with more than one ':' is IPv6 without brackets.
+std::expected<std::string, std::string> AddressWithPort(const std::string_view address) {
 	std::string host(address);
 	std::optional<std::string_view> port;
 	if (address.starts_with('[')) {
@@ -52,8 +54,6 @@ std::expected<std::string, std::string> WithPort(const std::string_view address)
 	return std::format("{}:{}", host, *port);
 }
 
-} // namespace
-
 std::expected<ClientFlags, std::string> ParseClientFlags(const std::span<const std::string_view> arguments) {
 	ClientFlags flags;
 	bool connecting = false;
@@ -62,7 +62,7 @@ std::expected<ClientFlags, std::string> ParseClientFlags(const std::span<const s
 		const std::string_view flag = arguments[i];
 		if (flag == "--connect") {
 			connecting = true;
-			const auto address = WithPort(OptionalValue(arguments, i).value_or("localhost"));
+			const auto address = AddressWithPort(OptionalValue(arguments, i).value_or("localhost"));
 			if (!address) {
 				return std::unexpected(std::format("--connect '{}': {}", arguments[i], address.error()));
 			}
@@ -95,6 +95,11 @@ std::expected<ClientFlags, std::string> ParseClientFlags(const std::span<const s
 			}
 			flags.maxPlayers = *players;
 		}
+		else {
+			continue;
+		}
+		// Any of the flags above chooses the Session.
+		flags.sessionChosen = true;
 	}
 	if (connecting && hosting) {
 		return std::unexpected("--connect and --host can't go together: a Client either joins a Server or hosts one");

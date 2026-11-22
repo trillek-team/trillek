@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <flecs.h>
@@ -33,16 +34,20 @@ public:
 	glm::vec2 mousePosition{0.0F};
 	// The mouse motion every Frame reports until changed.
 	glm::vec2 mouseDelta{0.0F};
+	// Printable text typed, which the next Frame's InputPoll takes, once.
+	mutable std::string textTyped;
 
 	[[nodiscard]] bool IsKeyDown(int key) const override;
+	[[nodiscard]] std::string TextInput() const override { return std::exchange(textTyped, {}); }
 	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
 	[[nodiscard]] glm::vec2 MousePosition() const override { return mousePosition; }
 	[[nodiscard]] glm::vec2 MouseDelta() const override { return mouseDelta; }
 };
 
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers, with
-// the hangar loaded as a Session starts it, on a ScriptedPlatform (ScriptedPlatformOf). It has no connection: the
-// harness gives it one, a test starts a Session in it, or a test delivers messages to its ReceivedReplication itself.
+// the Start scene registered and the hangar loaded as a Session starts it, on a ScriptedPlatform (ScriptedPlatformOf).
+// It has no connection: the harness gives it one, a test starts a Session in it, or a test delivers messages to its
+// ReceivedReplication itself.
 [[nodiscard]] std::unique_ptr<engine::EngineContext> MakeClientWorld();
 
 // The ScriptedPlatform of a world MakeClientWorld made.

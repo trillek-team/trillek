@@ -11,6 +11,7 @@
 #include "movement/client/avatar_input_module.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "start_screen/client/start_scene.hpp"
 
 namespace trillek::client {
 
@@ -27,6 +28,7 @@ ClientModule::ClientModule(flecs::world& world) {
 	world.import<building::GhostModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<netcode::DisconnectedOverlayModule>();
+	world.import<start_screen::StartScreenModule>();
 
 	world.component<hangar::HangarSceneTag>();
 	engine::scene::RegisterScene<hangar::HangarSceneTag>(world, std::make_shared<hangar::HangarScene>());

@@ -15,6 +15,7 @@
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/server/netcode_server_module.hpp"
+#include "start_screen/client/start_scene.hpp"
 
 namespace trillek::netcode {
 
@@ -85,7 +86,8 @@ private:
 bool ScriptedPlatform::IsKeyDown(const int key) const { return std::ranges::contains(keysDown, key); }
 
 bool ScriptedPlatform::IsMouseButtonDown(const int button) const {
-	return button >= 0 && button < static_cast<int>(buttonsDown.size()) && buttonsDown[static_cast<std::size_t>(button)];
+	return button >= 0 && button < static_cast<int>(buttonsDown.size())
+		&& buttonsDown[static_cast<std::size_t>(button)];
 }
 
 ScriptedPlatform& ScriptedPlatformOf(engine::EngineContext& context) {
@@ -106,6 +108,7 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	world.import<avatar::AvatarBodyModule>();
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();
+	world.import<start_screen::StartScreenModule>();
 	EXPECT_TRUE(avatar::DefineClientAvatarPrefab(world).has_value());
 	const auto prefabs = building::DefineBuildingPrefabs(world);
 	EXPECT_TRUE(prefabs.has_value()) << prefabs.error();
