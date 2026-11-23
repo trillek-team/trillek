@@ -66,6 +66,14 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   `get trillek.aim.AimClientModule.Aim` shows what the ray hit before you click. The overridden click stays down for the
   few Frames until `restore-input`, so it can place a second Part on the one it just placed (offline) or send a
   duplicate the Server refuses (over the network). Aim so that a repeat lands somewhere refused, or count on it.
+- **To place or remove without aiming**, set the Command itself on the own Avatar, on the Client's world: `PlaceRoot`,
+  `PlacePart` or `RemovePart` (`trillek.building.BuildingModule.*`). It is sent and taken off again, so `set` reports
+  `applied: false`, and only the Server checks it (its log says why it refuses one). `"structure"` is the Structure's
+  `NetworkId` value, such as `{"value": 5}`. Within Interaction Range, 10 m, there needn't be a line of sight.
+- **To fly**, set `engine.physics.PhysicsModule.Gravity` to a zero `acceleration` on the Avatar in both worlds, once it
+  stands still (a falling one keeps its speed), then move it on its Server. `tools/hub/build_hub.js` does both.
+- **A new world starts as the hub** (the Seed). For an empty one, launch with `--save` on a file holding
+  `{"version": 1, "structures": []}`.
 - **Remote Avatars** (every Avatar on a Client but its own) have no `CharacterBody` or `MoveIntent`: Replication
   alone places them. They show a Snapshot delay (100 ms) behind the Server, so a read on the Client trails one on the
   Server while the Avatar moves and matches once it stops. Their `trillek.netcode.InterpolationModule.InterpolationBuffer`

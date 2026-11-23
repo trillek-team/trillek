@@ -99,7 +99,7 @@ TEST_F(PlaceRootTest, a_refused_place_root_changes_nothing_anywhere) {
 	constexpr PlaceRoot kOutOfReach{.position = {5.0F, 0.0F, 5.0F}, .yaw = 0.0F};
 	constexpr PlaceRoot kOnAlice{.position = {-8.0F, 0.0F, -3.0F}, .yaw = 0.0F};
 	constexpr PlaceRoot kOnBob{.position = {-7.6F, 0.0F, -1.2F}, .yaw = 0.0F};
-	constexpr PlaceRoot kAboveReach{.position = {-6.5F, 5.0F, -3.0F}, .yaw = 0.0F};
+	constexpr PlaceRoot kAboveReach{.position = {-6.5F, 12.0F, -3.0F}, .yaw = 0.0F};
 
 	// The Client's pre-check refuses each, so a Player never sends them; sent anyway, the Server refuses them too.
 	for (const PlaceRoot& command : {kOutOfReach, kOnAlice, kOnBob, kAboveReach}) {

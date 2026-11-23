@@ -11,6 +11,7 @@
 #include "computers/computer_module.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "hud/client/hud_module.hpp"
+#include "levels/level.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
@@ -125,7 +126,13 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	return context;
 }
 
-NetcodeHarness::NetcodeHarness() : server(std::make_unique<Server>(TRILLEK_ASSET_DIR)) {}
+NetcodeHarness::NetcodeHarness() : server(std::make_unique<Server>(TRILLEK_ASSET_DIR)) {
+	// The level's Spawn Points stand on the deck of the Seed's hub. This Server starts without it, so a Player appears on
+	// the ground under them rather than falling to it.
+	server->World().query_builder<engine::spatial::Transform>().with<levels::SpawnPoint>().build().each(
+		[](engine::spatial::Transform& transform) { transform.position.y = 0.0F; }
+	);
+}
 
 NetcodeHarness::~NetcodeHarness() = default;
 

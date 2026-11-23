@@ -10,6 +10,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/engine.hpp"
+#include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "netcode/conditioner_flags.hpp"
 #include "netcode/server/netcode_server_module.hpp"
@@ -74,7 +75,13 @@ int main(int argc, char** argv) {
 	std::signal(SIGINT, HandleSignal);
 	std::signal(SIGTERM, HandleSignal);
 
-	trillek::netcode::Server server(AssetDirectory(argv[0]), trillek::netcode::RestApi{.port = kRestPort}, *savePath);
+	const std::string assets = AssetDirectory(argv[0]);
+	trillek::netcode::Server server(
+		assets,
+		trillek::netcode::RestApi{.port = kRestPort},
+		*savePath,
+		std::filesystem::path(assets) / trillek::hangar::kSeedPath
+	);
 	// A save that won't load stops the Server, which never writes the file in that case.
 	if (server.LoadError()) {
 		return 1;

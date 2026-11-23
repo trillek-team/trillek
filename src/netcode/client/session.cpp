@@ -21,7 +21,7 @@ struct IntegratedStart {
 };
 
 std::expected<IntegratedStart, std::string> MakeIntegratedServer(const SessionSetup& setup, const ClientFlags& flags) {
-	auto server = std::make_unique<Server>(setup.assetDirectory, setup.integratedRestApi, setup.savePath);
+	auto server = std::make_unique<Server>(setup.assetDirectory, setup.integratedRestApi, setup.savePath, setup.seedPath);
 	// A save that won't load (the Server logged why) stops the Session rather than start over it.
 	if (server->LoadError()) {
 		return std::unexpected("the save won't load: " + *server->LoadError());

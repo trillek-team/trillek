@@ -19,19 +19,31 @@ aim::Capsule Shifted(const aim::Capsule& capsule, const glm::vec3 shift) {
 	return {.a = capsule.a + shift, .b = capsule.b + shift, .radius = capsule.radius};
 }
 
+// Whether `capsule` overlaps any of `cells`, the Cells filled in the Structure posed at `pose`. Only those around the
+// capsule are looked at.
+bool OverlapsAnyCell(const StructurePose& pose, const CellMap& cells, const aim::Capsule& capsule) {
+	const glm::vec3 a = WorldToGrid(pose, capsule.a);
+	const glm::vec3 b = WorldToGrid(pose, capsule.b);
+	const Cell low = NearestCell(glm::min(a, b) - capsule.radius);
+	const Cell high = NearestCell(glm::max(a, b) + capsule.radius);
+	bool overlaps = false;
+	ForEachCell(low, {high.x - low.x + 1, high.y - low.y + 1, high.z - low.z + 1}, [&](const Cell& cell) {
+		overlaps = overlaps
+			|| (cells.parts.contains(cell) && BoxOverlapsCapsule(PartBox(pose, cell, {1, 1, 1}), capsule));
+	});
+	return overlaps;
+}
+
 } // namespace
 
 bool OverlapsAnyPart(const flecs::world& world, const aim::Capsule& capsule) {
 	bool overlaps = false;
 	WorldOf(world).each(world.id<Structure>(), [&](const flecs::entity structure) {
-		if (overlaps || structure.has(flecs::Prefab)) {
-			return;
+		const auto* pose = structure.try_get<StructurePose>();
+		const auto* cells = structure.try_get<CellMap>();
+		if (!structure.has(flecs::Prefab) && pose != nullptr && cells != nullptr) {
+			overlaps = overlaps || OverlapsAnyCell(*pose, *cells, capsule);
 		}
-		structure.children([&](const flecs::entity part) {
-			if (const auto box = !overlaps ? PartBoxOf(part) : std::nullopt; box && BoxOverlapsCapsule(*box, capsule)) {
-				overlaps = true;
-			}
-		});
 	});
 	return overlaps;
 }

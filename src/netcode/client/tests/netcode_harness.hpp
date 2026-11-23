@@ -119,6 +119,7 @@ protected:
 	// One Frame of the test clock: a Tick's worth, so each Step runs one Tick in every world.
 	static constexpr std::chrono::microseconds kFrame{1'000'000 / 60};
 
+	// The Server starts with no save and no Seed: the level alone, its Spawn Points lowered to the ground.
 	NetcodeHarness();
 	~NetcodeHarness() override;
 

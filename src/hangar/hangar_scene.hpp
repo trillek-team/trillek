@@ -1,10 +1,15 @@
 #pragma once
 
+#include <string_view>
+
 #include <flecs.h>
 
 #include "engine/engine.hpp"
 
 namespace trillek::hangar {
+
+// The shipped Seed, under the asset directory: the hub, which both Games give their Server (tools/hub/README.md).
+inline constexpr std::string_view kSeedPath = "seeds/hub.json";
 
 // Identity tag for the hangar scene, used to register, find and activate it (also by name over the REST API).
 struct HangarSceneTag {};

@@ -120,6 +120,20 @@ void UpdateBuildMode(const flecs::entity avatar) {
 	}
 }
 
+// Sends each `Command` set on the own Avatar, and takes it off again.
+template<typename Command>
+void SendCommandsSet(const flecs::world& world, const char* observer) {
+	world.observer<const Command>(observer)
+		.template with<movement::OwnAvatar>()
+		.filter()
+		.event(flecs::OnSet)
+		.each([](const flecs::entity avatar, const Command& command) {
+			const flecs::world world = avatar.world();
+			netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
+			avatar.remove<Command>();
+		});
+}
+
 } // namespace
 
 void SetBuildMode(const flecs::world& world, const bool active) {
@@ -240,6 +254,10 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 	// so they read their keys first.
 	world.import<RemoveModeModule>();
 	world.import<WireModeModule>();
+
+	SendCommandsSet<PlaceRoot>(world, "SendPlaceRootSet");
+	SendCommandsSet<PlacePart>(world, "SendPlacePartSet");
+	SendCommandsSet<RemovePart>(world, "SendRemovePartSet");
 
 	world.system("UpdateBuildMode")
 		.kind(flecs::PostLoad)

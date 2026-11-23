@@ -38,6 +38,8 @@ struct SessionSetup {
 	std::optional<RestApi> integratedRestApi;
 	// The Integrated Server's save, if it keeps one.
 	std::optional<std::filesystem::path> savePath;
+	// The Seed an Integrated Server with no save starts from, if any.
+	std::optional<std::filesystem::path> seedPath;
 	// The Network Conditioner around the Client's end, and around a Hosting Integrated Server's.
 	ConditionerSettings conditioner;
 	// The Client end's Network Conditioner seed, fixed so a bad connection plays the same way twice.

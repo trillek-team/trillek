@@ -1,7 +1,10 @@
 #include "building/structure.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <format>
 #include <set>
+#include <utility>
 
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
@@ -104,18 +107,22 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 }
 
 // The first entry of `structure`'s Part list that `match` accepts, or none.
-template<typename Match>
-std::optional<PartEntry> FindEntryWhere(const flecs::entity structure, Match&& match) {
-	const auto* list = structure ? structure.try_get<PartList>() : nullptr;
-	if (list == nullptr) {
-		return std::nullopt;
-	}
-	for (const PartEntry& entry : list->parts) {
-		if (match(entry)) {
-			return entry;
+// The anchor Cell a Part child is named by (PartName), or none when `name` is no such name.
+std::optional<Cell> AnchorNamed(const std::string_view name) {
+	Cell anchor;
+	std::string_view rest = name;
+	for (auto [prefix, value] : {std::pair{"p_", &anchor.x}, {"_", &anchor.y}, {"_", &anchor.z}}) {
+		if (!rest.starts_with(prefix)) {
+			return std::nullopt;
 		}
+		rest.remove_prefix(std::string_view(prefix).size());
+		const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), *value);
+		if (error != std::errc{}) {
+			return std::nullopt;
+		}
+		rest.remove_prefix(static_cast<std::size_t>(end - rest.data()));
 	}
-	return std::nullopt;
+	return rest.empty() ? std::optional{anchor} : std::nullopt;
 }
 
 } // namespace
@@ -183,16 +190,21 @@ flecs::entity FindStructure(const flecs::world& stage, const netcode::NetworkId 
 }
 
 std::optional<PartEntry> FindEntry(const flecs::entity structure, const Cell& anchor) {
-	return FindEntryWhere(structure, [&](const PartEntry& entry) { return entry.anchor == anchor; });
+	const auto* list = structure ? structure.try_get<PartList>() : nullptr;
+	if (list == nullptr) {
+		return std::nullopt;
+	}
+	const auto found = std::ranges::find(list->parts, anchor, &PartEntry::anchor);
+	return found != list->parts.end() ? std::optional{*found} : std::nullopt;
 }
 
 std::optional<PartEntry> EntryOf(const flecs::entity part) {
 	if (!part || !part.has<PartType>()) {
 		return std::nullopt;
 	}
-	// A Part child is named by its anchor Cell.
-	const std::string_view name = part.name().c_str();
-	return FindEntryWhere(part.parent(), [&](const PartEntry& entry) { return PartName(entry.anchor) == name; });
+	// The name is read once rather than one built for every entry: a Structure can hold thousands of Parts.
+	const auto anchor = AnchorNamed(part.name().c_str());
+	return anchor ? FindEntry(part.parent(), *anchor) : std::nullopt;
 }
 
 std::optional<aim::Box> PartBoxOf(const flecs::entity part) {

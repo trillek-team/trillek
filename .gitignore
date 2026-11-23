@@ -20,3 +20,6 @@ vcpkg_installed/
 # Scratch files for agents and local tooling
 .scratch/
 imgui.ini
+
+# Python bytecode
+__pycache__/

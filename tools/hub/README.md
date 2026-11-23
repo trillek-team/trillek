@@ -26,3 +26,40 @@ Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_fl
   unconverted, so the hub's flat colors look darker there (its ceiling brown rather than cream).
 - **The atlas** holds the plate's texture, or its material's color when it has none, and the dark color in a strip on
   the right and bottom. The Framework draws a loaded mesh with the entity's `albedo` alone, so a block has one texture.
+
+## `plan_hub.py`
+
+    python tools/hub/plan_hub.py
+
+Turns the hub's shell into Parts and writes `hub_build.json`, the recording `build_hub.js` replays: where to stand, and
+each Part to place from there. It reads the Part types' footprints and Connection Points from their prefabs and the
+Avatar's reach from its own, so rerun it when the grid, the blocks or the reach change, then build again. The same input
+gives the same file. It prints how many Parts of each type, and every plate and Part it left out with why.
+
+- **Plates** are the shell's 1 m tiles, read by object (`SHELL`) and material (`BLOCK_OF`). Which way a plate faces makes
+  it a floor, ceiling or wall, and its block fills the Cell behind it. The 45 degree chamfers are skipped.
+- **Off the grid.** Floors and ceilings half a Cell off snap away from the main deck, so no level loses height: the LVL0
+  room, Lvl-1 and Ceiling2 down, the upper deck and the stair landings up. The hall's walls snap back, out of the hall.
+  The sleeping room snaps toward the corridor it opens on.
+- **Two plates for one Cell**: a floor wins over a ceiling, and a ceiling over a wall. A partition with a panel on both
+  sides is one block on its +x or +z side.
+- **Corners.** A wall's block meets its room's floor and ceiling only edge to edge, where nothing joins, so a wall block
+  goes in the corner under and over it.
+- **Ramps** go on the LVL0 room's four rims (`RIMS`), and the Root Part in the middle of its floor. Parts that don't
+  connect to it are dropped.
+
+## `build_hub.js`
+
+    node tools/hub/build_hub.js [--watch] [--minutes <n>] [--config Release|Debug]
+
+Replays `hub_build.json` in a running game and writes the result to `assets/seeds/hub.json`, the shipped Seed. It needs
+a build of both Games, but not the hub's art. The same recording gives the same Seed, byte for byte.
+
+It starts a Client on an empty world with gravity off for its Avatar, moves the Avatar from stand to stand, and places
+every Part with a `PlacePart` Command over the Flecs REST API, so the Server's own rules accept each one. Then it takes
+the Structure from the game's save. As fast as it goes, that is about six minutes.
+
+**To watch or film it**, `--watch --minutes 20` builds on a Dedicated Server over twenty minutes, with a second Client
+for you. Your Avatar has no gravity either: walk where you look, and it climbs or dives. Frame the shot, then press Enter
+in the terminal to start. A Part your Avatar is in the way of is refused and sent again every two seconds. Press Enter
+again at the end; only then do the games close.

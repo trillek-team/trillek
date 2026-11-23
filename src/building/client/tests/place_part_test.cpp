@@ -137,6 +137,24 @@ protected:
 	}
 };
 
+TEST_F(PlacePartTest, commands_set_on_the_own_avatar_are_sent_in_order_and_taken_off) {
+	auto [alice, bob] = JoinBesideARoot();
+	const flecs::entity avatar = alice.Connection().OwnAvatar();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+
+	// The second goes on the first, which the Client doesn't hold yet: only the Server checks them.
+	avatar.set<PlacePart>(On(alice, origin, {}, Face::Top, "cube", Facing(kDown, Face::Top), kCubeBottom));
+	avatar.set<PlacePart>(On(alice, origin, {0, 1, 0}, Face::Top, "cube", Facing(kDown, Face::Top), kCubeBottom));
+	EXPECT_FALSE(avatar.has<PlacePart>());
+	Step(60);
+	EXPECT_TRUE(FindPart(StructureAt(bob.World(), origin), {0, 2, 0}));
+
+	avatar.set<RemovePart>({.structure = StructureAt(alice.World(), origin).get<netcode::NetworkId>(), .anchor = {0, 2, 0}});
+	Step(60);
+	EXPECT_FALSE(FindPart(StructureAt(bob.World(), origin), {0, 2, 0}));
+	EXPECT_TRUE(FindPart(StructureAt(bob.World(), origin), {0, 1, 0}));
+}
+
 TEST_F(PlacePartTest, two_clients_place_cubes_and_wedges_under_loss_and_every_world_matches) {
 	auto [alice, bob] = JoinBesideARoot(kBadNetwork);
 	const glm::vec3 origin = RootCellCenter(kRoot);
@@ -261,10 +279,10 @@ TEST_F(PlacePartTest, a_refused_place_part_changes_nothing_anywhere) {
 	// An upright wedge on the Root Part, its slope facing front and up, and a second Structure touching its right.
 	ASSERT_TRUE(SendPlacePart(own, On(alice, origin, {}, Face::Top, "wedge", 0, kWedgeBottom)));
 	ASSERT_TRUE(SendPlaceRoot(own, kNeighbor));
-	// A tower of cubes on the Root Part's back, up to Cell (0, 5, 1), past alice's reach: from her eye, 1.65 m above
-	// (-8, 0, -3), its box is 3.5 m away, and the one below it 2.6 m.
+	// A tower of cubes on the Root Part's back, up to Cell (0, 12, 1), past alice's reach: from her eye, 1.65 m above
+	// (-8, 0, -3), its box is 10.4 m away, and the one below it 9.4 m.
 	ASSERT_TRUE(SendPlacePart(own, On(alice, origin, {}, Face::Back, "cube", Facing(kFront, Face::Back), kCubeFront)));
-	for (std::int32_t y = 0; y < 5; ++y) {
+	for (std::int32_t y = 0; y < 12; ++y) {
 		Step(10);
 		ASSERT_TRUE(SendPlacePart(own, On(alice, origin, {0, y, 1}, Face::Top, "cube", 0, kCubeBottom))) << "cube " << y;
 	}
@@ -272,7 +290,7 @@ TEST_F(PlacePartTest, a_refused_place_part_changes_nothing_anywhere) {
 	const flecs::entity served = StructureAt(TheServer().World(), origin);
 	ASSERT_TRUE(served);
 	const Parts before = PartsOf(served);
-	ASSERT_EQ(before.size(), 8U) << "the setup didn't build";
+	ASSERT_EQ(before.size(), 15U) << "the setup didn't build";
 
 	PlacePart unknownStructure = On(alice, origin, {}, Face::Back, "cube", 0, kCubeBottom);
 	unknownStructure.structure = {9999};
@@ -281,7 +299,7 @@ TEST_F(PlacePartTest, a_refused_place_part_changes_nothing_anywhere) {
 		// No Part there.
 		On(alice, origin, {0, -3, 0}, Face::Top, "cube", 0, kCubeBottom),
 		// Out of reach: the top of the tower.
-		On(alice, origin, {0, 5, 1}, Face::Top, "cube", 0, kCubeBottom),
+		On(alice, origin, {0, 12, 1}, Face::Top, "cube", 0, kCubeBottom),
 		// No such Part type, orientation or Connection Point.
 		On(alice, origin, {}, Face::Left, "girder", 0, kCubeBottom),
 		On(alice, origin, {}, Face::Left, "cube", 24, kCubeBottom),

@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
+#include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/client_flags.hpp"
@@ -103,6 +105,7 @@ int main(int argc, char** argv) {
 			.portEnv = engine::ecs::RestPortEnv::Ignore,
 		},
 		.savePath = *savePath,
+		.seedPath = std::filesystem::path(context->GetPlatform()->AssetDirectory()) / trillek::hangar::kSeedPath,
 		.conditioner = *conditioner,
 		.conditionerSeed = kConditionerSeed,
 		.transports = trillek::netcode::GnsSessionTransports(),

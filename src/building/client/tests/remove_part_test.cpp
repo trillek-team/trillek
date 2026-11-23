@@ -138,8 +138,8 @@ TEST_F(RemovePartTest, a_refused_remove_part_changes_nothing_anywhere) {
 	auto [alice, bob] = JoinBesideARoot();
 	const glm::vec3 origin = RootCellCenter(kRoot);
 	const flecs::entity own = alice.Connection().OwnAvatar();
-	// A tower of cubes on the Root Part, up to Cell (0, 5, 0), past alice's reach.
-	for (std::int32_t y = 0; y < 5; ++y) {
+	// A tower of cubes on the Root Part, up to Cell (0, 12, 0), past alice's reach.
+	for (std::int32_t y = 0; y < 12; ++y) {
 		ASSERT_TRUE(SendPlacePart(own, CubeOn(alice, origin, {0, y, 0}, Face::Top))) << "cube " << y;
 		Step(10);
 	}
@@ -147,7 +147,7 @@ TEST_F(RemovePartTest, a_refused_remove_part_changes_nothing_anywhere) {
 	const flecs::entity served = StructureAt(TheServer().World(), origin);
 	ASSERT_TRUE(served);
 	const Anchors before = AnchorsOf(served);
-	ASSERT_EQ(before.size(), 6U) << "the setup didn't build";
+	ASSERT_EQ(before.size(), 13U) << "the setup didn't build";
 
 	RemovePart unknownStructure = Remove(alice, origin, {0, 1, 0});
 	unknownStructure.structure = {9999};
@@ -160,7 +160,7 @@ TEST_F(RemovePartTest, a_refused_remove_part_changes_nothing_anywhere) {
 		// The Root Part, while others remain.
 		Remove(alice, origin, {0, 0, 0}),
 		// Out of reach: the top of the tower.
-		Remove(alice, origin, {0, 5, 0}),
+		Remove(alice, origin, {0, 12, 0}),
 	};
 	// The Client's pre-check refuses each, so a Player never sends them; sent anyway, the Server refuses them too.
 	for (const RemovePart& command : refused) {

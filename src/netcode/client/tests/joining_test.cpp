@@ -27,7 +27,8 @@ namespace {
 using engine::spatial::Transform;
 using movement::ViewAngles;
 
-// The hangar's two Spawn Points, as hangar.level.json places them, both facing yaw -1.5708.
+// The hangar's two Spawn Points, as hangar.level.json places them but on the ground (NetcodeHarness), both facing yaw
+// -1.5708.
 constexpr glm::vec3 kFirstSpawnPoint{-8.0F, 0.0F, -3.0F};
 constexpr glm::vec3 kSecondSpawnPoint{-8.0F, 0.0F, -1.0F};
 constexpr float kSpawnYaw = -1.5708F;
@@ -157,7 +158,7 @@ TEST_F(Joining, level_entities_bind_by_their_level_path) {
 	StepUntilAnswered(client);
 
 	std::set<std::uint32_t> ids;
-	for (const std::string path : {"hangar", "floor", "bob"}) {
+	for (const std::string path : {"floor", "bob"}) {
 		const std::string full = "HangarSceneRoot::" + path;
 		const flecs::entity served = TheServer().World().lookup(full.c_str());
 		const flecs::entity local = client.World().lookup(full.c_str());
@@ -169,7 +170,7 @@ TEST_F(Joining, level_entities_bind_by_their_level_path) {
 		EXPECT_EQ(FindReplicated(client.World(), served.get<NetworkId>()), local) << path;
 		ids.insert(served.get<NetworkId>().value);
 	}
-	EXPECT_EQ(ids.size(), 3U) << "each level entity has its own Network Id";
+	EXPECT_EQ(ids.size(), 2U) << "each level entity has its own Network Id";
 }
 
 TEST_F(Joining, a_protocol_version_mismatch_is_rejected_with_a_reason_and_no_avatar) {

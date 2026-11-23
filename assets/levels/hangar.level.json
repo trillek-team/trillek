@@ -7,28 +7,6 @@
 	},
 	"entities": [
 		{
-			"name": "hangar",
-			"components": {
-				"transform": {
-					"position": [0.0, 0.0, 0.0]
-				},
-				"mesh": {
-					"path": "models/hangar.glb"
-				},
-				"material": {
-					"color": [255, 255, 255, 255],
-					"double_sided": true
-				},
-				"rigid_body": {
-					"motion_type": "static"
-				},
-				"collision_shape": {
-					"type": "mesh",
-					"mesh_path": "models/hangar.glb"
-				}
-			}
-		},
-		{
 			"name": "floor",
 			"components": {
 				"transform": {
@@ -54,7 +32,7 @@
 			"name": "bob",
 			"components": {
 				"transform": {
-					"position": [0.0, 0.0, -5.0],
+					"position": [3.0, 6.0, -2.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"mesh": {
@@ -82,7 +60,7 @@
 			"name": "player_spawn",
 			"components": {
 				"transform": {
-					"position": [-8.0, 0.0, -3.0],
+					"position": [-8.0, 7.0, -3.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"spawn_point": {}
@@ -92,7 +70,7 @@
 			"name": "player_spawn_b",
 			"components": {
 				"transform": {
-					"position": [-8.0, 0.0, -1.0],
+					"position": [-8.0, 7.0, -1.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"spawn_point": {}
@@ -102,7 +80,7 @@
 			"name": "hangar_light",
 			"components": {
 				"transform": {
-					"position": [0.0, 1.1, 0.0]
+					"position": [0.5, 12.0, 0.5]
 				},
 				"point_light": {
 					"color": [255, 115, 102, 255],

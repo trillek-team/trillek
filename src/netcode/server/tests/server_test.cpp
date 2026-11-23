@@ -168,8 +168,7 @@ TEST(ServerHangar, a_server_stepped_for_a_second_has_no_terminal_running) {
 	EXPECT_FALSE(world.query_builder().with<ScreenOutput>().build().is_true());
 }
 
-// The hangar's shell (a mesh collider read from its model), the floor and bob. A character dropped
-// into the hangar lands on one of them, which it couldn't if the bodies were only authored and never built.
+// The floor and bob. A character dropped into the hangar lands on one of them, which it couldn't if the bodies were only authored and never built.
 TEST(ServerHangar, the_hangars_static_colliders_are_built_headless) {
 	Server server(TRILLEK_ASSET_DIR);
 	flecs::world& world = server.World();
@@ -186,7 +185,7 @@ TEST(ServerHangar, the_hangars_static_colliders_are_built_headless) {
 	StepForASecond(server);
 
 	std::set<flecs::entity_t> colliders;
-	for (const std::string name : {"hangar", "floor", "bob"}) {
+	for (const std::string name : {"floor", "bob"}) {
 		const auto entity = world.lookup(("HangarSceneRoot::" + name).c_str());
 		ASSERT_TRUE(entity) << name;
 		ASSERT_TRUE(entity.has<engine::physics::RigidBody>()) << name;

@@ -69,6 +69,8 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // - Left click places: with the Root Part selected, where AimedRootPlacement says, once CheckPlaceRoot accepts it, as
 //   a PlaceRoot Command; with any other type, on the aimed Part as AimedPartPlacement says, once CheckPlacePart
 //   accepts it, as a PlacePart Command. Nothing is predicted: a Part shows when the Part list brings it.
+// A PlaceRoot, PlacePart or RemovePart set on the own Avatar is sent as the own Player's Command and taken off again, in
+// any mode and with no check but the Server's: how a tool builds over the REST API (tools/hub/build_hub.js).
 // It imports RemoveModeModule and WireModeModule ahead of its own systems, so they read their keys first.
 class BuildModeModule {
 public:
