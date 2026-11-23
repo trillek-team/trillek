@@ -1,5 +1,6 @@
 #include "building/client/build_mode_module.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -85,9 +86,13 @@ void UpdateBuildMode(const flecs::entity avatar) {
 		SetBuildMode(world, false);
 		return;
 	}
+	if (input.WasKeyPressed(KeyCode::Tab)) {
+		TurnHotbarPage(world);
+	}
 	for (std::size_t i = 0; i < kPartTypeKeys.size(); ++i) {
-		if (input.WasKeyPressed(kPartTypeKeys[i])) {
-			mode.selected = static_cast<std::uint32_t>(i);
+		const std::size_t index = HotbarFirstIndex(HotbarPageOf(mode.selected)) + i;
+		if (input.WasKeyPressed(kPartTypeKeys[i]) && index < kPartTypes.size()) {
+			mode.selected = static_cast<std::uint32_t>(index);
 		}
 	}
 	if (RootSelected(mode)) {
@@ -123,6 +128,14 @@ void SetBuildMode(const flecs::world& world, const bool active) {
 		world.get_mut<RemoveMode>().active = false;
 	}
 	world.get_mut<BuildMode>().active = active;
+}
+
+void TurnHotbarPage(const flecs::world& world) {
+	auto& mode = world.get_mut<BuildMode>();
+	const auto slots = static_cast<std::uint32_t>(kPartTypeKeyCount);
+	const std::uint32_t page = (HotbarPageOf(mode.selected) + 1) % HotbarPageCount();
+	const auto last = static_cast<std::uint32_t>(kPartTypes.size()) - 1;
+	mode.selected = std::min(HotbarFirstIndex(page) + mode.selected % slots, last);
 }
 
 void SelectPart(const flecs::world& world, const std::uint32_t index) {

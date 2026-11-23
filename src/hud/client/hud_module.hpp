@@ -7,10 +7,16 @@
 
 namespace trillek::hud {
 
-// Tags a hotbar button: the Part type at `index` in building::kPartTypes.
+// Tags a hotbar button: the slot it holds (from 0, a key's number less one) and the Part type in that slot on the current
+// page, `index` in building::kPartTypes. The HUD retargets `index` when the page turns; past the types shipped, the slot
+// is empty and the button hidden.
 struct PartButton {
 	std::uint32_t index{0};
+	std::uint32_t slot{0};
 };
+
+// Tags the page indicator, a button by the hotbar that turns its page.
+struct PageButton {};
 
 // The tool buttons, top left: Build, Wire and Remove, each a mode.
 enum class Tool : std::uint8_t { Build, Wire, Remove };
@@ -37,14 +43,17 @@ enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
 
 // Client Module for the HUD, layout A (the hotbar). Every element is anchored (UIAnchor) on the canvas, so it sits in
 // the same place at any window size:
-// - A button per Part type in a Stack along the bottom center, in kPartTypes' order, each labeled with its type, after
-//   its key for those that have one.
+// - A button per hotbar slot (seven) in a Stack along the bottom center, showing the current page of kPartTypes: each
+//   labeled with its key and its type, and hidden when the slot is empty. The page is the selected Part type's
+//   (building::HotbarPageOf), so a Tab, a wheel step or a click that moves the selection turns it.
+// - A page indicator ("1/2") at the bottom right, a button that turns the page (building::TurnHotbarPage).
+//   The hotbar and the indicator show only in Build mode (SyncHotbar hides them, and a hidden button takes no click).
 // - Build, Wire and Remove buttons in a row top left, labeled with their keys.
 // The HUD hangs from the hangar scene's root, so it exists only while the hangar is loaded: nothing of it is left on
 // the Start screen.
 //
 // Clicks write through the same paths as the keys (building::SelectPart, SetBuildMode, SetWireMode, SetRemoveMode), so
-// the two never disagree. Choosing a Part enters Build mode; each tool button toggles its mode and leaves the others.
+// the two never disagree. Choosing a Part (SelectPart) enters Build mode; each tool button toggles its mode and leaves the others.
 // The Framework's click capture keeps a click on a button from reaching Build, Wire or Remove mode.
 //
 // Its UpdateHudColors system (in PostLoad) recolors the buttons when BuildMode, WireMode or RemoveMode changes, not

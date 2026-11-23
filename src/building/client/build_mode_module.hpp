@@ -7,6 +7,7 @@
 
 #include <flecs.h>
 
+#include "building/part.hpp"
 #include "building/placing.hpp"
 
 namespace trillek::building {
@@ -25,9 +26,25 @@ struct BuildMode {
 	std::uint32_t spin{0};
 };
 
-// How many number keys pick a Part type: 1 to 7, for the first of kPartTypes. The rest are picked by the hotbar or the
-// wheel.
+// How many number keys pick a Part type: 1 to 7, which is also how many slots a hotbar page holds. The hotbar pages are
+// kPartTypes in slices of this many, so a type's page is its index over it and a later type lands on a page without a
+// new rule.
 inline constexpr std::size_t kPartTypeKeyCount = 7;
+
+// How many hotbar pages kPartTypes fills; the last may have empty slots.
+[[nodiscard]] constexpr std::uint32_t HotbarPageCount() {
+	return static_cast<std::uint32_t>((kPartTypes.size() + kPartTypeKeyCount - 1) / kPartTypeKeyCount);
+}
+
+// The first Part type's index on hotbar page `page` (from 0).
+[[nodiscard]] constexpr std::uint32_t HotbarFirstIndex(const std::uint32_t page) {
+	return page * static_cast<std::uint32_t>(kPartTypeKeyCount);
+}
+
+// The hotbar page (from 0) the Part type at `index` is on.
+[[nodiscard]] constexpr std::uint32_t HotbarPageOf(const std::uint32_t index) {
+	return index / static_cast<std::uint32_t>(kPartTypeKeyCount);
+}
 
 // How far = and - move the Height Offset, in meters.
 inline constexpr float kHeightOffsetStep = 0.25F;
@@ -44,7 +61,8 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // the Pause menu has them), and a focused UI text field withholds them from InputState:
 // - B enters and leaves Build mode. In it:
 // - Escape leaves Build mode and consumes the key press, so the Pause menu opens only on the next one.
-// - 1 to 7 pick the Part type in kPartTypes' order; the rest of them have no key.
+// - Tab turns the hotbar page, wrapping (TurnHotbarPage). 1 to 7 pick the Part type in that slot of the current page;
+//   a key for an empty slot does nothing.
 // - With the Root Part selected, = and - step the Height Offset by kHeightOffsetStep, never below 0, and R spins it
 //   one kRootYawStep. With any other type, R spins the Part a quarter turn about the aimed face, and T picks the next
 //   of its Connection Points to attach (nothing for a type with one).
@@ -65,6 +83,10 @@ void SetBuildMode(const flecs::world& world, bool active);
 // end. Does
 // nothing for an index past the types shipped.
 void SelectPart(const flecs::world& world, std::uint32_t index);
+
+// Turns the hotbar to the next page, wrapping. The selected Part type keeps its slot on the new page, or becomes that
+// page's last filled slot when its own is empty. Tab and the HUD's page indicator both come through here.
+void TurnHotbarPage(const flecs::world& world);
 
 // The Root Part placement the Aim and `mode` give for the own Avatar looking along `viewYaw`: upright on the aimed
 // point raised by the Height Offset, turned to the view yaw snapped to kRootYawStep plus `mode`'s steps. None unless

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
@@ -128,8 +129,9 @@ protected:
 	}
 };
 
-TEST_F(Hud, clicking_a_part_selects_it_and_enters_build_mode) {
+TEST_F(Hud, clicking_a_part_selects_it) {
 	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
 
 	ClickOn(client, PartButtonFor(client, 3));
 
@@ -137,16 +139,36 @@ TEST_F(Hud, clicking_a_part_selects_it_and_enters_build_mode) {
 	EXPECT_EQ(Build(client).selected, 3U);
 }
 
-TEST_F(Hud, clicking_a_part_leaves_wire_mode) {
+TEST_F(Hud, the_hotbar_and_its_indicator_show_only_in_build_mode) {
 	HarnessClient& client = Join();
+	Step();
+	const auto shown = [&] {
+		return Named(client, "HangarSceneRoot::HudRoot::Hotbar").get<engine::ui::UIElement>().visible;
+	};
+	const auto indicatorShown = [&] {
+		return Named(client, "HangarSceneRoot::HudRoot::PageIndicator").get<engine::ui::UIElement>().visible;
+	};
+	EXPECT_FALSE(shown());
+	EXPECT_FALSE(indicatorShown());
+
+	Tap(client, KeyCode::B);
+	EXPECT_TRUE(shown());
+	EXPECT_TRUE(indicatorShown());
+
 	Tap(client, KeyCode::V);
-	ASSERT_TRUE(Wire(client).active);
+	EXPECT_FALSE(shown()) << "Wire mode";
+	Tap(client, KeyCode::Delete);
+	EXPECT_FALSE(shown()) << "Remove mode";
+}
 
-	ClickOn(client, PartButtonFor(client, 2));
+TEST_F(Hud, a_hidden_hotbar_takes_no_clicks) {
+	HarnessClient& client = Join();
+	Step();
 
-	EXPECT_FALSE(Wire(client).active);
-	EXPECT_TRUE(Build(client).active);
-	EXPECT_EQ(Build(client).selected, 2U);
+	ClickOn(client, PartButtonFor(client, 3));
+
+	EXPECT_FALSE(Build(client).active);
+	EXPECT_EQ(Build(client).selected, 0U);
 }
 
 // Straight to the path a click takes: a Frame with a picked end that names no Part would trip the Wire highlights.
@@ -220,7 +242,7 @@ TEST_F(Hud, the_remove_button_and_del_toggle_remove_mode_and_leave_the_others) {
 
 	Tap(client, KeyCode::Delete);
 	ASSERT_TRUE(Removing(client));
-	ClickOn(client, PartButtonFor(client, 1));
+	ClickOn(client, ToolButtonFor(client, Tool::Build));
 	EXPECT_TRUE(Build(client).active);
 	EXPECT_FALSE(Removing(client));
 
@@ -305,11 +327,11 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	EXPECT_FLOAT_EQ(tools.x, 16.0F);
 	EXPECT_FLOAT_EQ(tools.y, 16.0F);
 
-	// Every Part type's button in a row inside the hotbar, all of it on the canvas.
+	// Every slot's button in a row inside the hotbar, all of it on the canvas.
 	EXPECT_GE(hotbar.x, 0.0F);
 	EXPECT_LE(hotbar.x + hotbar.w, width);
 	float previousRight = hotbar.x;
-	for (std::uint32_t i = 0; i < building::kPartTypes.size(); ++i) {
+	for (std::uint32_t i = 0; i < building::kPartTypeKeyCount; ++i) {
 		const auto& rect = PartButtonFor(client, i).get<UIRect>().rect;
 		EXPECT_GT(rect.x, previousRight - 0.01F) << "button " << i;
 		EXPECT_GE(rect.x, hotbar.x);
@@ -324,13 +346,142 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	EXPECT_LT(wire.x, remove.x);
 }
 
-TEST_F(Hud, a_part_button_names_its_key_only_when_it_has_one) {
-	HarnessClient& client = Join();
+// The slot buttons, in order, as the hotbar shows them: the label of each, or "" for a hidden (empty) slot.
+std::vector<std::string> HotbarLabels(HarnessClient& client) {
+	std::vector<std::string> labels(building::kPartTypeKeyCount);
+	client.World().query<const PartButton, const Button>().each([&](const flecs::entity e, const PartButton& part, const Button& button) {
+		const auto* element = e.try_get<engine::ui::UIElement>();
+		labels[part.slot] = element == nullptr || element->visible ? button.label : "";
+	});
+	return labels;
+}
 
-	EXPECT_EQ(PartButtonFor(client, 0).get<Button>().label, "1 root");
-	EXPECT_EQ(PartButtonFor(client, 6).get<Button>().label, "7 vidstand");
-	EXPECT_EQ(PartButtonFor(client, 7).get<Button>().label, "hub_floor") << "the number keys stop at 7";
-	EXPECT_EQ(PartButtonFor(client, 11).get<Button>().label, "hub_ramp");
+std::string IndicatorText(HarnessClient& client) {
+	return client.World().lookup("HangarSceneRoot::HudRoot::PageIndicator").get<Button>().label;
+}
+
+const std::vector<std::string> kPageOne{"1 root", "2 cube", "3 wedge", "4 computer", "5 screen", "6 keyboard", "7 vidstand"};
+
+TEST_F(Hud, page_one_shows_the_first_seven_part_types_each_after_its_key) {
+	HarnessClient& client = Join();
+	Step();
+
+	const auto labels = HotbarLabels(client);
+	ASSERT_EQ(labels.size(), 7U);
+	EXPECT_EQ(labels.front(), "1 root");
+	EXPECT_EQ(labels.back(), "7 vidstand");
+	EXPECT_EQ(IndicatorText(client), "1/2");
+}
+
+TEST_F(Hud, tab_turns_the_page_wrapping_and_the_hotbar_shows_it) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	const auto pageOne = HotbarLabels(client);
+
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 hub_floor", "2 hub_floor_marked", "3 hub_wall", "4 hub_ceiling", "5 hub_ramp", "", ""}));
+	EXPECT_EQ(IndicatorText(client), "2/2");
+
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(HotbarLabels(client), pageOne) << "wraps to page 1, unchanged";
+	EXPECT_EQ(IndicatorText(client), "1/2");
+}
+
+TEST_F(Hud, tab_keeps_the_slot_or_takes_the_last_filled_one) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key3);
+	ASSERT_EQ(Build(client).selected, 2U);
+
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, 9U) << "slot 3 of page 2";
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, 2U) << "and back";
+
+	Tap(client, KeyCode::Key7);
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 7 is empty on page 2: its last filled slot";
+}
+
+TEST_F(Hud, tab_does_nothing_outside_build_mode) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, 0U);
+	EXPECT_EQ(IndicatorText(client), "1/2");
+}
+
+TEST_F(Hud, the_number_keys_pick_within_the_page_and_an_empty_slot_does_nothing) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Tab);
+
+	Tap(client, KeyCode::Key2);
+	EXPECT_EQ(Build(client).selected, 8U) << "hub_floor_marked";
+	Tap(client, KeyCode::Key5);
+	EXPECT_EQ(Build(client).selected, 11U) << "hub_ramp";
+	Tap(client, KeyCode::Key6);
+	EXPECT_EQ(Build(client).selected, 11U) << "slot 6 is empty";
+	Tap(client, KeyCode::Key7);
+	EXPECT_EQ(Build(client).selected, 11U);
+
+	Tap(client, KeyCode::Tab);
+	Tap(client, KeyCode::Key2);
+	EXPECT_EQ(Build(client).selected, 1U) << "back on page 1 the keys are the old ones";
+}
+
+TEST_F(Hud, clicking_a_hub_button_selects_it_and_the_indicator_turns_the_page_without_placing) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	Tap(client, KeyCode::Key1);
+	AimAtGround(client);
+	const int before = ServerStructures();
+
+	const flecs::entity indicator = Named(client, "HangarSceneRoot::HudRoot::PageIndicator");
+	ClickOn(client, indicator);
+	EXPECT_EQ(IndicatorText(client), "2/2");
+	EXPECT_EQ(Build(client).selected, 7U);
+
+	ClickOn(client, PartButtonFor(client, 10));
+	EXPECT_EQ(Build(client).selected, 10U);
+	EXPECT_TRUE(Build(client).active);
+
+	ClickOn(client, indicator);
+	EXPECT_EQ(IndicatorText(client), "1/2");
+	Step(10);
+	EXPECT_EQ(ServerStructures(), before) << "a click on the indicator never places a Part";
+}
+
+TEST_F(Hud, the_wheel_steps_across_the_pages_and_the_hotbar_follows) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::B);
+	client.Platform().SetCursorLocked(true);
+	const auto wheel = [&](const float y) {
+		client.Platform().wheel = {0.0F, y};
+		Step();
+		client.Platform().wheel = {0.0F, 0.0F};
+		Step();
+	};
+
+	for (int i = 0; i < 6; ++i) {
+		wheel(-1.0F);
+	}
+	EXPECT_EQ(Build(client).selected, 6U);
+	EXPECT_EQ(HotbarLabels(client), kPageOne);
+
+	wheel(-1.0F);
+	EXPECT_EQ(Build(client).selected, 7U);
+	EXPECT_EQ(HotbarLabels(client).front(), "1 hub_floor") << "stepping past page 1 turns the page";
+	EXPECT_EQ(IndicatorText(client), "2/2");
+
+	wheel(1.0F);
+	EXPECT_EQ(Build(client).selected, 6U);
+	EXPECT_EQ(HotbarLabels(client), kPageOne) << "and back";
+
+	for (int i = 0; i < 7; ++i) {
+		wheel(1.0F);
+	}
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "up from the first wraps to the last, on page 2";
+	EXPECT_EQ(IndicatorText(client), "2/2");
 }
 
 TEST_F(Hud, the_hud_is_torn_down_on_the_start_screen_and_built_again_in_a_session) {
@@ -545,6 +696,8 @@ TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
 
 TEST(HudText, the_hints_list_what_a_mode_does_not_how_to_enter_or_leave_it) {
 	EXPECT_NE(HudHints(HudMode::Remove, true).find("left click"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, true).find("Tab page"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, false).find("Tab page"), std::string::npos);
 	const std::string walk = HudHints(HudMode::Walk, true);
 	for (const char* part : {"Alt", "right click"}) {
 		EXPECT_NE(walk.find(part), std::string::npos) << part;

@@ -31,9 +31,9 @@ constexpr const char* kHangarRoot = "HangarSceneRoot";
 constexpr const char* kHudPath = "HangarSceneRoot::HudRoot";
 
 constexpr float kMargin = 16.0F;
-// Sized so a button for every Part type fits a 1280 canvas in one row.
-constexpr float kPartButtonWidth = 98.0F;
-constexpr float kPartButtonFontSize = 11.0F;
+constexpr float kPartButtonWidth = 140.0F;
+constexpr float kPartButtonFontSize = 13.0F;
+constexpr float kPageButtonWidth = 80.0F;
 constexpr float kButtonHeight = 40.0F;
 constexpr float kButtonFontSize = 18.0F;
 constexpr float kButtonGap = 6.0F;
@@ -83,14 +83,17 @@ flecs::entity Anchor(
 	return element.child_of(parent).set_name(name).set<UIAnchor>({.anchor = anchor, .pivot = anchor, .offset = offset});
 }
 
-// The Part type's name, after its key when it has one.
-std::string PartLabel(const std::uint32_t index) {
-	const std::string_view type = building::kPartTypes[index];
-	return index < building::kPartTypeKeyCount ? std::format("{} {}", index + 1, type) : std::string(type);
+// The Part type's name after its slot's key.
+std::string PartLabel(const std::uint32_t slot, const std::uint32_t index) {
+	return std::format("{} {}", slot + 1, building::kPartTypes[index]);
+}
+
+std::string PageText(const std::uint32_t selected) {
+	return std::format("{}/{}", building::HotbarPageOf(selected) + 1, building::HotbarPageCount());
 }
 
 void CreateHotbar(const flecs::world& world, const flecs::entity root) {
-	constexpr auto kCount = static_cast<float>(building::kPartTypes.size());
+	constexpr auto kCount = static_cast<float>(building::kPartTypeKeyCount);
 	const float width = kCount * kPartButtonWidth + (kCount - 1.0F) * kButtonGap + 2.0F * kButtonGap;
 	const flecs::entity hotbar = engine::ui::CreateStack(
 		world,
@@ -99,17 +102,25 @@ void CreateHotbar(const flecs::world& world, const flecs::entity root) {
 	);
 	Anchor(hotbar, root, "Hotbar", {0.5F, 1.0F}, {0.0F, kMargin});
 
-	for (std::uint32_t i = 0; i < building::kPartTypes.size(); ++i) {
+	// Page 1's types; SyncHotbar retargets the slots when the page turns.
+	for (std::uint32_t slot = 0; slot < building::kPartTypeKeyCount; ++slot) {
 		const flecs::entity button = engine::ui::CreateButton(
 			world,
 			{.x = 0.0F, .y = 0.0F, .w = kPartButtonWidth, .h = kButtonHeight},
-			PartLabel(i),
-			[i](const flecs::entity e) {
-				building::SelectPart(e.world(), i);
-			}
+			PartLabel(slot, slot),
+			[](const flecs::entity e) { building::SelectPart(e.world(), e.get<PartButton>().index); }
 		);
-		button.child_of(hotbar).set_name(std::format("Part_{}", building::kPartTypes[i]).c_str()).set<PartButton>({i});
+		button.child_of(hotbar).set_name(std::format("Slot_{}", slot + 1).c_str()).set<PartButton>({slot, slot});
 	}
+
+	// Right of the hotbar, which is centered, level with it.
+	const flecs::entity page = engine::ui::CreateButton(
+		world,
+		{.x = 0.0F, .y = 0.0F, .w = kPageButtonWidth, .h = kButtonHeight},
+		PageText(0),
+		[](const flecs::entity e) { building::TurnHotbarPage(e.world()); }
+	);
+	Anchor(page, root, "PageIndicator", {1.0F, 1.0F}, {kMargin, kMargin + kButtonGap}).add<PageButton>();
 }
 
 void CreateTools(const flecs::world& world, const flecs::entity root) {
@@ -174,8 +185,49 @@ void SizeHudButtons(const flecs::world& world) {
 			button.font_size = fontSize;
 		}
 	};
+	world.query<Button, const PageButton>().each([&](Button& button, const PageButton&) { size(button, kButtonFontSize); });
 	world.query<Button, const PartButton>().each([&](Button& button, const PartButton&) { size(button, kPartButtonFontSize); });
 	world.query<Button, const ToolButton>().each([&](Button& button, const ToolButton&) { size(button, kButtonFontSize); });
+}
+
+// Points each slot at its Part type on the selected Part type's page, hides the empty ones, and keeps the page
+// indicator's text current.
+void SyncHotbar(const flecs::world& world) {
+	if (!world.lookup(kHudPath)) {
+		return;
+	}
+	const std::uint32_t selected = world.get<BuildMode>().selected;
+	// The hotbar and its indicator show only in Build mode; hiding them hides their buttons' clicks too.
+	const bool building = world.get<BuildMode>().active;
+	for (const char* name : {"HangarSceneRoot::HudRoot::Hotbar", "HangarSceneRoot::HudRoot::PageIndicator"}) {
+		const flecs::entity element = world.lookup(name);
+		const auto* ui = element.try_get<engine::ui::UIElement>();
+		if (ui == nullptr || ui->visible != building) {
+			element.set<engine::ui::UIElement>({.visible = building});
+		}
+	}
+	const auto first = building::HotbarFirstIndex(building::HotbarPageOf(selected));
+	world.query<Button, PartButton>().each([&](const flecs::entity e, Button& button, PartButton& part) {
+		const std::uint32_t index = first + part.slot;
+		const bool filled = index < building::kPartTypes.size();
+		if (part.index != index) {
+			part.index = index;
+		}
+		if (filled) {
+			if (std::string label = PartLabel(part.slot, index); button.label != label) {
+				button.label = std::move(label);
+			}
+		}
+		const auto* element = e.try_get<engine::ui::UIElement>();
+		if (element == nullptr || element->visible != filled) {
+			e.set<engine::ui::UIElement>({.visible = filled});
+		}
+	});
+	world.query<Button, const PageButton>().each([&](Button& button, const PageButton&) {
+		if (std::string text = PageText(selected); button.label != text) {
+			button.label = std::move(text);
+		}
+	});
 }
 
 void UpdateHudText(const flecs::world& world) {
@@ -225,6 +277,7 @@ void UpdateHudColors(const flecs::world& world) {
 			Style(button, kChosenSoft, kChosenSoftHover);
 		}
 	});
+	world.query<Button, const PageButton>().each([&](Button& button, const PageButton&) { Style(button, kDim, kDimHover); });
 	world.query<Button, const ToolButton>().each([&](Button& button, const ToolButton& tool) {
 		if (tool.tool == Tool::Build && build.active) {
 			Style(button, kBuildLit, kBuildLitHover);
@@ -251,7 +304,7 @@ void StepPartWithWheel(const flecs::entity avatar) {
 		return;
 	}
 	const auto count = static_cast<std::uint32_t>(building::kPartTypes.size());
-	// Wheel down is the next Part, up the one before.
+	// Wheel down is the next Part, up the one before, across every page: the hotbar follows the selection.
 	world.get_mut<BuildMode>().selected = (mode.selected + (wheel < 0.0F ? 1U : count - 1U)) % count;
 }
 
@@ -293,7 +346,7 @@ std::string HudHints(const HudMode mode, const bool rootPart) {
 	switch (mode) {
 	case HudMode::Build:
 		return std::string{"left click place  |  R spin  |  wheel or 1-"} + std::to_string(building::kPartTypeKeyCount) +
-			" pick  |  " + (rootPart ? "= / - height" : "T attach");
+			" pick  |  Tab page  |  " + (rootPart ? "= / - height" : "T attach");
 	case HudMode::Wire: return "left click pick an end  |  Escape cancel";
 	case HudMode::Remove: return "left click remove the aimed Part";
 	case HudMode::Walk: break;
@@ -316,6 +369,7 @@ HudModule::HudModule(flecs::world& world) {
 
 	world.component<PartButton>();
 	world.component<ToolButton>();
+	world.component<PageButton>();
 	world.component<HudRoot>();
 	world.component<HudShown>();
 	world.set<HudShown>({});
@@ -330,6 +384,13 @@ HudModule::HudModule(flecs::world& world) {
 		while (it.next()) {
 		}
 		SizeHudButtons(it.world());
+	});
+
+	// After the wheel's system below moves the selection a Frame earlier, the hotbar shows its page.
+	world.system("SyncHotbar").kind(flecs::PostLoad).run([](flecs::iter& it) {
+		while (it.next()) {
+		}
+		SyncHotbar(it.world());
 	});
 
 	world.system("UpdateHudText").kind(flecs::PostLoad).run([](flecs::iter& it) {

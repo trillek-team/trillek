@@ -175,7 +175,7 @@ other.
 _Avoid_: wiring tool, link mode, cable mode
 
 **HUD**:
-The Client's on-screen controls while a Session runs: the hotbar of Part buttons along the bottom and the Build,
+The Client's on-screen controls while a Session runs: the hotbar of Part buttons along the bottom (seven slots a page, turned by Tab or its page indicator) and the Build,
 Wire and Remove buttons (the tools) top left. A click on it selects a Part or toggles a mode, as its key does, and never
 reaches Build or Wire mode. It also names the mode top center (Walk, Build, Wire or Remove), says whether a Wire's
 first end is picked, lists the keys that work now above the hotbar, and tags top right when the cursor is free and
