@@ -1,4 +1,5 @@
-"""Cuts the hub blocks out of the hub's art: one .glb mesh and one .png atlas per hub Part type.
+"""Cuts the hub blocks out of the hub's art: one .glb mesh and one .png atlas per hub Part type, and one .glb per decor
+object, kept for later.
 
     python tools/hub/export_blocks.py
 
@@ -7,6 +8,7 @@ See README.md beside this file for what it needs and writes.
 
 import json
 import math
+import re
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +18,31 @@ from PIL import Image
 REPO = Path(__file__).resolve().parents[2]
 HUB = REPO / "assets" / "models" / "hub"
 OUT = REPO / "assets" / "models" / "parts"
+PROPS = REPO / "assets" / "models" / "props"
+
+# The hub's shell: every other object is decor. Keep in step with SHELL in plan_hub.py.
+SHELL = {
+    "FloorLVL0_Cube.030",
+    "FloorLvl-1_Cube.001",
+    "FloorLvl1Cafeteria_Cube.005",
+    "FloorLvl1Main_Cube.022",
+    "FloorLvl1MaintenenceRoom_Cube.048",
+    "FloorLvl1SleepingRoom_Cube.024",
+    "FloorLvl1StorageArea_Cube.004",
+    "Inside_Structure_Cube.025",
+    "Ceiling_Cube.019",
+    "Ceiling2_Cube.003",
+    "StaircaseCeiling_Cube.010",
+    "StorageAreaCeiling_Cube.007",
+    "MainWalls_Cube.021",
+    "MainWalls.001_Cube.006",
+    "MainteneceCorridor_Cube.047",
+    "SleepingRoom_Cube.014",
+    "SleepingRoomCorridor_Cube.031",
+    "Staircase_Cube.043",
+}
+# raylib reads 16-bit indices, so a primitive stays well under 65536 vertices.
+MAX_PRIMITIVE_TRIANGLES = 20000
 
 ATLAS_SIZE = 512
 # The plate fills the atlas's top left, wrapped PLATE_MARGIN texels past its edges so filtering never reaches the dark.
@@ -347,6 +374,149 @@ def write_atlas(path, plate_material, dark_material):
     atlas.save(path, optimize=True)
 
 
+# Decor: each non-shell hub object as its own .glb, in the hub's frame
+
+
+def prop_name(hub_object):
+    """The file name for a hub object: Blender's mesh suffix dropped, lowercase, snake_case."""
+    stem = re.sub(r"(_(Cube|Cylinder))?(\.\d+)?$", "", hub_object)
+    return re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_")
+
+
+def read_decor(path):
+    """Each decor object's triangles by material, as (position, uv, normal) corners, in the hub frame."""
+    positions, uvs, normals = [], [], []
+    decor, current, material = {}, None, None
+    with open(path, encoding="utf-8") as obj:
+        for line in obj:
+            fields = line.split()
+            if not fields:
+                continue
+            kind = fields[0]
+            if kind == "v":
+                positions.append(tuple(float(v) for v in fields[1:4]))
+            elif kind == "vt":
+                uvs.append((float(fields[1]), 1 - float(fields[2])))
+            elif kind == "vn":
+                normals.append(tuple(float(v) for v in fields[1:4]))
+            elif kind == "o":
+                current = None if fields[1] in SHELL else decor.setdefault(fields[1], {})
+                material = None
+            elif kind == "usemtl" and current is not None:
+                material = current.setdefault(fields[1], [])
+            elif kind == "f" and current is not None:
+                corners = []
+                for corner in fields[1:]:
+                    index = [int(i) - 1 if i else None for i in corner.split("/")]
+                    index += [None] * (3 - len(index))
+                    corners.append((positions[index[0]], uvs[index[1]] if index[1] is not None else (0.0, 0.0),
+                                    normals[index[2]] if index[2] is not None else None))
+                for i in range(1, len(corners) - 1):
+                    triangle = [corners[0], corners[i], corners[i + 1]]
+                    flat = cross(sub(triangle[1][0], triangle[0][0]), sub(triangle[2][0], triangle[0][0]))
+                    if dot(flat, flat) == 0:
+                        continue
+                    # A corner with no normal takes its triangle's.
+                    material.append([(p, uv, n or normalized(flat)) for p, uv, n in triangle])
+    return decor
+
+
+def write_prop(path, name, by_material, materials):
+    """One mesh with a primitive per material (split to stay under 16-bit indices). A material with a texture carries it
+    in the file as its own; any other carries its color, which glTF wants linear, as the MTL has it."""
+    chunks, views, accessors = [], [], []
+    images, textures, gltf_materials, primitives = [], [], [], []
+    material_index, texture_index = {}, {}
+    size = 0
+
+    def add_view(data, target=None):
+        nonlocal size
+        view = {"buffer": 0, "byteOffset": size, "byteLength": len(data)}
+        if target:
+            view["target"] = target
+        views.append(view)
+        data = padded(data, b"\0")
+        chunks.append(data)
+        size += len(data)
+        return len(views) - 1
+
+    def add_accessor(data, component, kind, count, target, **bounds):
+        accessors.append({"bufferView": add_view(data, target), "componentType": component, "count": count,
+                          "type": kind, **bounds})
+        return len(accessors) - 1
+
+    for material_name, triangles in by_material.items():
+        if not triangles:
+            continue
+        material = materials[material_name]
+        if material_name not in material_index:
+            pbr = {"metallicFactor": 0}
+            if material["texture"]:
+                texture = material["texture"]
+                if texture not in texture_index:
+                    mime = "image/png" if texture.suffix.lower() == ".png" else "image/jpeg"
+                    images.append({"bufferView": add_view(texture.read_bytes()), "mimeType": mime})
+                    textures.append({"source": len(images) - 1})
+                    texture_index[texture] = len(textures) - 1
+                pbr["baseColorTexture"] = {"index": texture_index[texture]}
+            else:
+                pbr["baseColorFactor"] = [round(c, 6) for c in material["color"]] + [1]
+            material_index[material_name] = len(gltf_materials)
+            gltf_materials.append({"name": material_name, "pbrMetallicRoughness": pbr})
+        for start in range(0, len(triangles), MAX_PRIMITIVE_TRIANGLES):
+            vertices, indices = {}, []
+            for triangle in triangles[start:start + MAX_PRIMITIVE_TRIANGLES]:
+                for position, uv, normal in triangle:
+                    vertex = tuple(round(v, 6) + 0.0 for v in (*position, *normal, *uv))
+                    indices.append(vertices.setdefault(vertex, len(vertices)))
+            ordered = list(vertices)
+            stored = [struct.unpack("<3f", struct.pack("<3f", *v[0:3])) for v in ordered]
+            bounds = {"min": [min(p[a] for p in stored) for a in range(3)],
+                      "max": [max(p[a] for p in stored) for a in range(3)]}
+            attributes = {}
+            for semantic, kind, lo, hi, fmt in (("POSITION", "VEC3", 0, 3, "<3f"), ("NORMAL", "VEC3", 3, 6, "<3f"),
+                                                ("TEXCOORD_0", "VEC2", 6, 8, "<2f")):
+                data = b"".join(struct.pack(fmt, *v[lo:hi]) for v in ordered)
+                extra = bounds if semantic == "POSITION" else {}
+                attributes[semantic] = add_accessor(data, 5126, kind, len(ordered), 34962, **extra)
+            index = add_accessor(struct.pack(f"<{len(indices)}H", *indices), 5123, "SCALAR", len(indices), 34963)
+            primitives.append({"attributes": attributes, "indices": index, "material": material_index[material_name]})
+    binary = b"".join(chunks)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "tools/hub/export_blocks.py"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": name, "mesh": 0}],
+        "materials": gltf_materials,
+        "meshes": [{"name": name, "primitives": primitives}],
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views,
+        "accessors": accessors,
+    }
+    if images:
+        gltf["images"], gltf["textures"] = images, textures
+    json_chunk = padded(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
+    with open(path, "wb") as glb:
+        glb.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(json_chunk) + 8 + len(binary)))
+        glb.write(struct.pack("<I4s", len(json_chunk), b"JSON") + json_chunk)
+        glb.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
+
+
+def export_decor(materials):
+    decor = read_decor(HUB / "hub.obj")
+    names = {hub_object: prop_name(hub_object) for hub_object in decor}
+    if len(set(names.values())) != len(names):
+        raise SystemExit(f"two decor objects share a file name: {names}")
+    PROPS.mkdir(exist_ok=True)
+    # A rerun after the hub's objects change must not leave a stale file behind.
+    for stale in PROPS.glob("*.glb"):
+        if stale.stem not in names.values():
+            stale.unlink()
+    for hub_object, by_material in decor.items():
+        write_prop(PROPS / f"{names[hub_object]}.glb", names[hub_object], by_material, materials)
+        print(f"{names[hub_object]}: {sum(len(t) for t in by_material.values())} triangles")
+
+
 def main():
     wanted = {(block.hub_object, block.material) for block in BLOCKS}
     positions, triangles = read_triangles(HUB / "hub.obj", wanted)
@@ -357,6 +527,7 @@ def main():
         write_glb(OUT / f"{block.name}.glb", block.name, mesh)
         write_atlas(OUT / f"{block.name}.png", materials[block.material], materials[DARK_MATERIAL])
         print(f"{block.name}: {len(mesh)} triangles")
+    export_decor(materials)
 
 
 if __name__ == "__main__":

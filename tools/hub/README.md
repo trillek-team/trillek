@@ -16,7 +16,8 @@ about 1 cm.
     python tools/hub/export_blocks.py
 
 Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_floor`, `hub_floor_marked`, `hub_wall`,
-`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. Running it again gives the same files, byte for byte.
+`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. It also writes the hub's decor to
+`assets/models/props/` (below). Running it again gives the same files, byte for byte.
 
 - **The plate** is one whole tile of the hub, found by its object and material (`BLOCKS`), moved so its flat face is
   centered on and flush with the Cell's face. Its bevel goes down to a dark panel 2 cm below, which closes the block.
@@ -26,6 +27,18 @@ Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_fl
   unconverted, so the hub's flat colors look darker there (its ceiling brown rather than cream).
 - **The atlas** holds the plate's texture, or its material's color when it has none, and the dark color in a strip on
   the right and bottom. The Framework draws a loaded mesh with the entity's `albedo` alone, so a block has one texture.
+
+**Decor** is every hub object not in `SHELL` (the same list `plan_hub.py` reads; keep the two in step): the consoles and
+their controls, screens, computer body, supercomputer, sleeping cells, mounted table, pipes, wires and cables, doors,
+railings, airlocks, docking and the window frames. Each becomes `props/<name>.glb`,
+named for its hub object with Blender's `_Cube.NNN` suffix dropped and snake_case (`consolecontrols.glb`,
+`wires_pipes_and_cables.glb`; 21 files).
+
+- **In the hub's frame**, not recentered, so placing one later needs no stored offsets.
+- **Materials carry over**: one primitive per material, with the MTL's color as `baseColorFactor` or, for the one
+  textured decor material (the computer's keyboard), its texture embedded. There is no atlas, since nothing draws them.
+- **Nothing uses them yet**: no Part prefab, and nothing places them. A rerun removes a `props/` file whose object is
+  gone.
 
 ## `plan_hub.py`
 
