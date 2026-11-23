@@ -1,0 +1,25 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 1, 1],
+			"connection_points": ["top", "bottom", "left", "right", "front", "back"]
+		},
+		"mesh": {
+			"path": "models/parts/hub_ceiling.glb"
+		},
+		"material": {
+			"color": [255, 255, 255, 255],
+			"unlit": true
+		},
+		"albedo": {
+			"path": "models/parts/hub_ceiling.png"
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.5, 0.5, 0.5]
+		}
+	}
+}

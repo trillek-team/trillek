@@ -141,6 +141,11 @@ The kind of a Part, such as a cube, a wedge or a Computer. Every Part of one typ
 way.
 _Avoid_: blueprint, proto, block type, schematic
 
+**Hub block**:
+A Part type cut from the hub's art: a solid Part with a plate (the hub's floor, wall or ceiling tile) on one face and
+the dark panel on the others. The ramp's plate is its slope.
+_Avoid_: hub tile (that is the art's), panel, building block
+
 **Root Part**:
 The one Part a Structure grows out of, which fixes the Structure's cube grid. A Part belongs to a Structure only while
 it connects back to the Root Part through other Parts. Placing a Root Part is the only way to start a Structure, and
@@ -170,7 +175,7 @@ other.
 _Avoid_: wiring tool, link mode, cable mode
 
 **HUD**:
-The Client's on-screen controls while a Session runs: the hotbar of seven Part buttons along the bottom and the Build,
+The Client's on-screen controls while a Session runs: the hotbar of Part buttons along the bottom and the Build,
 Wire and Remove buttons (the tools) top left. A click on it selects a Part or toggles a mode, as its key does, and never
 reaches Build or Wire mode. It also names the mode top center (Walk, Build, Wire or Remove), says whether a Wire's
 first end is picked, lists the keys that work now above the hotbar, and tags top right when the cursor is free and

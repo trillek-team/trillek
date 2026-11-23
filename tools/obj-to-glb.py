@@ -1,6 +1,6 @@
 """Writes the triangles of a Wavefront .obj as a .glb, for a mesh collider.
 
-The Framework's mesh colliders read only glTF (its physics README, "Mesh colliders"), while Part meshes are .obj.
+The Framework's mesh colliders read only glTF (its physics README, "Mesh colliders"), while some Part meshes are .obj.
 This copies an .obj's positions and faces (fanned into triangles, winding kept) into a .glb with one mesh and nothing
 else: no normals, UVs or materials, since a collider needs none.
 

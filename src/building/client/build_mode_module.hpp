@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -24,6 +25,10 @@ struct BuildMode {
 	std::uint32_t spin{0};
 };
 
+// How many number keys pick a Part type: 1 to 7, for the first of kPartTypes. The rest are picked by the hotbar or the
+// wheel.
+inline constexpr std::size_t kPartTypeKeyCount = 7;
+
 // How far = and - move the Height Offset, in meters.
 inline constexpr float kHeightOffsetStep = 0.25F;
 
@@ -39,7 +44,7 @@ inline constexpr float kSteepestRootGround = 0.866F;
 // the Pause menu has them), and a focused UI text field withholds them from InputState:
 // - B enters and leaves Build mode. In it:
 // - Escape leaves Build mode and consumes the key press, so the Pause menu opens only on the next one.
-// - 1 to 7 pick the Part type in kPartTypes' order; a key past the types shipped does nothing.
+// - 1 to 7 pick the Part type in kPartTypes' order; the rest of them have no key.
 // - With the Root Part selected, = and - step the Height Offset by kHeightOffsetStep, never below 0, and R spins it
 //   one kRootYawStep. With any other type, R spins the Part a quarter turn about the aimed face, and T picks the next
 //   of its Connection Points to attach (nothing for a type with one).

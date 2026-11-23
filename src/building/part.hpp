@@ -37,9 +37,11 @@ struct PartType {
 // The scope every Part prefab is defined under, so no Part type's name clashes with another root entity.
 inline constexpr std::string_view kPartsScope = "parts";
 
-// The Part types this build ships, in Build mode's key order: key 1 picks the first.
-inline constexpr std::array<std::string_view, 7> kPartTypes{
-	"root", "cube", "wedge", "computer", "screen", "keyboard", "vidstand"
+// The Part types this build ships, in the order the hotbar and the wheel go through them. The number keys pick the
+// first few, key 1 the first.
+inline constexpr std::array<std::string_view, 12> kPartTypes{
+	"root", "cube", "wedge", "computer", "screen", "keyboard", "vidstand",
+	"hub_floor", "hub_floor_marked", "hub_wall", "hub_ceiling", "hub_ramp",
 };
 
 // The Part type a Structure grows out of.

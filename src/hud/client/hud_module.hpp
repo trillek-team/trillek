@@ -37,8 +37,8 @@ enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
 
 // Client Module for the HUD, layout A (the hotbar). Every element is anchored (UIAnchor) on the canvas, so it sits in
 // the same place at any window size:
-// - Seven Part buttons in a Stack along the bottom center, in the number keys' order, each labeled with its key and
-//   type.
+// - A button per Part type in a Stack along the bottom center, in kPartTypes' order, each labeled with its type, after
+//   its key for those that have one.
 // - Build, Wire and Remove buttons in a row top left, labeled with their keys.
 // The HUD hangs from the hangar scene's root, so it exists only while the hangar is loaded: nothing of it is left on
 // the Start screen.

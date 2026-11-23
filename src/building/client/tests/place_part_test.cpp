@@ -14,8 +14,10 @@
 #include <gtest/gtest.h>
 
 #include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
 #include "building/client/tests/structures_match.hpp"
 #include "building/orientation.hpp"
+#include "building/part.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
 #include "engine/engine.hpp"
@@ -104,6 +106,19 @@ protected:
 		};
 	}
 
+	// Which of `type`'s Connection Points faces `direction` from `position` in the type's own frame, as its Part type file
+	// orders them.
+	static std::uint32_t PointAt(const flecs::world& world, const char* type, const glm::vec3 position, const glm::vec3 direction) {
+		const flecs::entity prefab = FindPartPrefab(world, type);
+		EXPECT_TRUE(prefab) << type << " has no Part prefab";
+		const auto points = prefab ? prefab.get<PartType>().connectionPoints : std::vector<ConnectionPoint>{};
+		const auto found = std::ranges::find_if(points, [&](const ConnectionPoint& point) {
+			return glm::length(point.position - position) < 1e-4F && glm::length(point.direction - direction) < 1e-4F;
+		});
+		EXPECT_TRUE(found != points.end()) << type << " has no such Connection Point";
+		return static_cast<std::uint32_t>(found - points.begin());
+	}
+
 	static void SendUnchecked(HarnessClient& client, const PlacePart& command) {
 		const flecs::world& world = client.World();
 		netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
@@ -170,6 +185,72 @@ TEST_F(PlacePartTest, a_wedge_attached_by_its_back_turns_its_slope_away_from_the
 	const glm::mat3 turn(wedge.get<engine::spatial::WorldTransform>().matrix);
 	EXPECT_LT(glm::length(turn * kBack - kBack), 1e-4F);
 	EXPECT_LT(glm::length(turn * kDown - kDown), 1e-4F);
+	ExpectStructuresMatch(TheServer().World(), bob.World());
+}
+
+TEST_F(PlacePartTest, a_hub_block_joins_by_any_of_its_six_faces) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+
+	for (const char* type : {"hub_floor", "hub_floor_marked", "hub_wall", "hub_ceiling"}) {
+		for (const glm::vec3 out : {kDown, -kDown, kLeft, -kLeft, kFront, kBack}) {
+			const std::uint32_t point = PointAt(alice.World(), type, out * 0.5F, out);
+			const PlacePart command = On(alice, origin, {}, Face::Top, type, Facing(out, Face::Top), point);
+			const auto placed = CheckPlacePart(own, command);
+			ASSERT_TRUE(placed.has_value()) << type << ": " << placed.error();
+			EXPECT_EQ(placed->anchor, (Cell{0, 1, 0})) << type;
+		}
+	}
+}
+
+TEST_F(PlacePartTest, a_hub_ramp_fills_two_cells_and_joins_by_its_bottoms_its_tall_end_and_the_tall_cells_sides_until_removed) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const std::uint32_t tallEnd = PointAt(alice.World(), "hub_ramp", kBack, kBack);
+	const std::uint32_t lowBottom = PointAt(alice.World(), "hub_ramp", {0.0F, -0.5F, -0.5F}, kDown);
+	const std::uint32_t tallBottom = PointAt(alice.World(), "hub_ramp", {0.0F, -0.5F, 0.5F}, kDown);
+
+	// Standing on the Root Part by either bottom: that Cell is over the Root Part, the other off its front or back.
+	const auto onTall = CheckPlacePart(own, On(alice, origin, {}, Face::Top, "hub_ramp", 0, tallBottom));
+	ASSERT_TRUE(onTall.has_value()) << onTall.error();
+	EXPECT_EQ(onTall->anchor, (Cell{0, 1, -1}));
+	const auto onLow = CheckPlacePart(own, On(alice, origin, {}, Face::Top, "hub_ramp", 0, lowBottom));
+	ASSERT_TRUE(onLow.has_value()) << onLow.error();
+	EXPECT_EQ(onLow->anchor, (Cell{0, 1, 0}));
+
+	// By its tall end on the Root Part's front, it rises toward the Root Part from two Cells out.
+	ASSERT_TRUE(
+		SendPlacePart(own, On(alice, origin, {}, Face::Front, "hub_ramp", Facing(kBack, Face::Front), tallEnd))
+	);
+	Step(10);
+	constexpr Cell kRamp{0, 0, -2};
+	ASSERT_TRUE(FindPart(StructureAt(alice.World(), origin), kRamp));
+	ExpectStructuresMatch(TheServer().World(), alice.World());
+	ExpectStructuresMatch(TheServer().World(), bob.World());
+
+	// What joins it lands beside the tall Cell, (0, 0, -1), or under it.
+	const std::vector<std::tuple<Face, glm::vec3, Cell>> joins{
+		{Face::Left, kLeft, {-1, 0, -1}}, {Face::Right, -kLeft, {1, 0, -1}}, {Face::Bottom, kDown, {0, -1, -1}}
+	};
+	for (const auto& [face, out, cell] : joins) {
+		const std::uint32_t point = PointAt(alice.World(), "hub_wall", -out * 0.5F, -out);
+		const auto joined = CheckPlacePart(own, On(alice, origin, kRamp, face, "hub_wall", 0, point));
+		ASSERT_TRUE(joined.has_value()) << FaceName(face) << ": " << joined.error();
+		EXPECT_EQ(joined->anchor, cell) << FaceName(face);
+	}
+	// Nothing joins its slope or its low end.
+	for (const Face face : {Face::Top, Face::Front}) {
+		const auto out = FaceNormal(face);
+		const std::uint32_t point = PointAt(alice.World(), "hub_wall", -out * 0.5F, -out);
+		EXPECT_FALSE(CheckPlacePart(own, On(alice, origin, kRamp, face, "hub_wall", 0, point)).has_value()) << FaceName(face);
+	}
+
+	const auto structureId = StructureAt(alice.World(), origin).get<netcode::NetworkId>();
+	ASSERT_TRUE(SendRemovePart(own, {.structure = structureId, .anchor = kRamp}));
+	Step(10);
+	EXPECT_FALSE(FindPart(StructureAt(alice.World(), origin), kRamp));
 	ExpectStructuresMatch(TheServer().World(), bob.World());
 }
 

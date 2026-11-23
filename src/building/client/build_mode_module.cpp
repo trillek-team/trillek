@@ -31,9 +31,10 @@ namespace {
 using engine::input::InputState;
 namespace KeyCode = engine::input::KeyCode;
 
-constexpr std::array<int, 7> kPartTypeKeys{
+constexpr std::array<int, kPartTypeKeyCount> kPartTypeKeys{
 	KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4, KeyCode::Key5, KeyCode::Key6, KeyCode::Key7,
 };
+static_assert(kPartTypeKeyCount <= kPartTypes.size());
 
 bool IsLevelEntity(flecs::entity entity) {
 	for (; entity; entity = entity.parent()) {
@@ -84,7 +85,7 @@ void UpdateBuildMode(const flecs::entity avatar) {
 		SetBuildMode(world, false);
 		return;
 	}
-	for (std::size_t i = 0; i < kPartTypeKeys.size() && i < kPartTypes.size(); ++i) {
+	for (std::size_t i = 0; i < kPartTypeKeys.size(); ++i) {
 		if (input.WasKeyPressed(kPartTypeKeys[i])) {
 			mode.selected = static_cast<std::uint32_t>(i);
 		}

@@ -305,7 +305,9 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	EXPECT_FLOAT_EQ(tools.x, 16.0F);
 	EXPECT_FLOAT_EQ(tools.y, 16.0F);
 
-	// The seven Parts sit in a row inside the hotbar, in the number keys' order.
+	// Every Part type's button in a row inside the hotbar, all of it on the canvas.
+	EXPECT_GE(hotbar.x, 0.0F);
+	EXPECT_LE(hotbar.x + hotbar.w, width);
 	float previousRight = hotbar.x;
 	for (std::uint32_t i = 0; i < building::kPartTypes.size(); ++i) {
 		const auto& rect = PartButtonFor(client, i).get<UIRect>().rect;
@@ -320,6 +322,15 @@ TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	const auto& remove = ToolButtonFor(client, Tool::Remove).get<UIRect>().rect;
 	EXPECT_LT(build.x, wire.x);
 	EXPECT_LT(wire.x, remove.x);
+}
+
+TEST_F(Hud, a_part_button_names_its_key_only_when_it_has_one) {
+	HarnessClient& client = Join();
+
+	EXPECT_EQ(PartButtonFor(client, 0).get<Button>().label, "1 root");
+	EXPECT_EQ(PartButtonFor(client, 6).get<Button>().label, "7 vidstand");
+	EXPECT_EQ(PartButtonFor(client, 7).get<Button>().label, "hub_floor") << "the number keys stop at 7";
+	EXPECT_EQ(PartButtonFor(client, 11).get<Button>().label, "hub_ramp");
 }
 
 TEST_F(Hud, the_hud_is_torn_down_on_the_start_screen_and_built_again_in_a_session) {

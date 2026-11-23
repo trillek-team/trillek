@@ -4,6 +4,7 @@
 #include <format>
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include "building/client/build_mode_module.hpp"
 #include "building/client/remove_mode_module.hpp"
@@ -30,7 +31,9 @@ constexpr const char* kHangarRoot = "HangarSceneRoot";
 constexpr const char* kHudPath = "HangarSceneRoot::HudRoot";
 
 constexpr float kMargin = 16.0F;
-constexpr float kPartButtonWidth = 132.0F;
+// Sized so a button for every Part type fits a 1280 canvas in one row.
+constexpr float kPartButtonWidth = 98.0F;
+constexpr float kPartButtonFontSize = 11.0F;
 constexpr float kButtonHeight = 40.0F;
 constexpr float kButtonFontSize = 18.0F;
 constexpr float kButtonGap = 6.0F;
@@ -80,6 +83,12 @@ flecs::entity Anchor(
 	return element.child_of(parent).set_name(name).set<UIAnchor>({.anchor = anchor, .pivot = anchor, .offset = offset});
 }
 
+// The Part type's name, after its key when it has one.
+std::string PartLabel(const std::uint32_t index) {
+	const std::string_view type = building::kPartTypes[index];
+	return index < building::kPartTypeKeyCount ? std::format("{} {}", index + 1, type) : std::string(type);
+}
+
 void CreateHotbar(const flecs::world& world, const flecs::entity root) {
 	constexpr auto kCount = static_cast<float>(building::kPartTypes.size());
 	const float width = kCount * kPartButtonWidth + (kCount - 1.0F) * kButtonGap + 2.0F * kButtonGap;
@@ -94,7 +103,7 @@ void CreateHotbar(const flecs::world& world, const flecs::entity root) {
 		const flecs::entity button = engine::ui::CreateButton(
 			world,
 			{.x = 0.0F, .y = 0.0F, .w = kPartButtonWidth, .h = kButtonHeight},
-			std::format("{} {}", i + 1, building::kPartTypes[i]),
+			PartLabel(i),
 			[i](const flecs::entity e) {
 				building::SelectPart(e.world(), i);
 			}
@@ -157,16 +166,16 @@ void SetText(const flecs::entity label, const std::string& text) {
 	}
 }
 
-// The buttons' font size, which a system can't set as it builds them (EnsureHud's writes are deferred, so it can't read
+// The buttons' font sizes, which a system can't set as it builds them (EnsureHud's writes are deferred, so it can't read
 // back a button it just made).
 void SizeHudButtons(const flecs::world& world) {
-	const auto size = [](Button& button) {
-		if (button.font_size != kButtonFontSize) {
-			button.font_size = kButtonFontSize;
+	const auto size = [](Button& button, const float fontSize) {
+		if (button.font_size != fontSize) {
+			button.font_size = fontSize;
 		}
 	};
-	world.query<Button, const PartButton>().each([&](Button& button, const PartButton&) { size(button); });
-	world.query<Button, const ToolButton>().each([&](Button& button, const ToolButton&) { size(button); });
+	world.query<Button, const PartButton>().each([&](Button& button, const PartButton&) { size(button, kPartButtonFontSize); });
+	world.query<Button, const ToolButton>().each([&](Button& button, const ToolButton&) { size(button, kButtonFontSize); });
 }
 
 void UpdateHudText(const flecs::world& world) {
@@ -283,8 +292,8 @@ std::string HudWireState(const bool wireMode, const bool firstPicked) {
 std::string HudHints(const HudMode mode, const bool rootPart) {
 	switch (mode) {
 	case HudMode::Build:
-		return std::string{"left click place  |  R spin  |  wheel or 1-7 pick  |  "} +
-			(rootPart ? "= / - height" : "T attach");
+		return std::string{"left click place  |  R spin  |  wheel or 1-"} + std::to_string(building::kPartTypeKeyCount) +
+			" pick  |  " + (rootPart ? "= / - height" : "T attach");
 	case HudMode::Wire: return "left click pick an end  |  Escape cancel";
 	case HudMode::Remove: return "left click remove the aimed Part";
 	case HudMode::Walk: break;
