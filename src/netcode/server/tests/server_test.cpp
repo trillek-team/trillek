@@ -1,10 +1,21 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <flecs.h>
 
+#include "building/part.hpp"
+#include "building/server/building_server_module.hpp"
+#include "building/structure.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/screen.hpp"
 #include "computers/server/computer_server_module.hpp"
@@ -26,7 +37,125 @@ void StepForASecond(Server& server) {
 	}
 }
 
+// Where a Structure's root Part stands, to tell one hand-made world from another.
+std::vector<float> StructureOriginsX(flecs::world& world) {
+	std::vector<float> origins;
+	world.query_builder<const trillek::building::StructurePose>().build().each(
+		[&](const trillek::building::StructurePose& pose) { origins.push_back(pose.origin.x); }
+	);
+	std::ranges::sort(origins);
+	return origins;
+}
+
+std::string ReadFile(const std::filesystem::path& path) {
+	std::ifstream in(path, std::ios::binary);
+	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// A scratch directory for the Seed and the save, emptied at both ends.
+class ServerSeed : public testing::Test {
+protected:
+	void SetUp() override {
+		directory = std::filesystem::temp_directory_path() / "trillek_server_seed_test";
+		std::filesystem::remove_all(directory);
+		std::filesystem::create_directories(directory);
+		save = directory / "save.json";
+		seed = directory / "seed.json";
+	}
+	void TearDown() override { std::filesystem::remove_all(directory); }
+
+	// Writes a save document at `path` holding one Structure whose root Part stands at x = `x`, by saving a Server that
+	// holds just that.
+	void WriteWorldAt(const std::filesystem::path& path, const float x) {
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, path);
+		trillek::building::PartList parts;
+		parts.parts.push_back({.type = std::string(trillek::building::kRootPartType), .anchor = {0, 0, 0}});
+		trillek::building::StartStructure(maker.World(), {.origin = {x, 5.0F, 0.0F}}, std::move(parts), {});
+		maker.Save();
+		ASSERT_TRUE(std::filesystem::exists(path));
+	}
+
+	void WriteText(const std::filesystem::path& path, const std::string& text) {
+		std::ofstream(path, std::ios::binary) << text;
+	}
+
+	std::filesystem::path directory, save, seed;
+};
+
 } // namespace
+
+TEST_F(ServerSeed, a_missing_save_loads_the_seed) {
+	WriteWorldAt(seed, 11.0F);
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save, seed);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(StructureOriginsX(server.World()), std::vector<float>{11.0F});
+}
+
+TEST_F(ServerSeed, a_present_save_wins_over_the_seed) {
+	WriteWorldAt(seed, 11.0F);
+	WriteWorldAt(save, 22.0F);
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save, seed);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(StructureOriginsX(server.World()), std::vector<float>{22.0F});
+}
+
+TEST_F(ServerSeed, an_autosave_leaves_the_seed_unchanged_and_the_next_server_loads_the_save) {
+	WriteWorldAt(seed, 11.0F);
+	const std::string seedBefore = ReadFile(seed);
+	{
+		Server server(TRILLEK_ASSET_DIR, std::nullopt, save, seed);
+		ASSERT_FALSE(std::filesystem::exists(save)) << "loading the Seed wrote a save";
+		for (std::uint64_t frame = 0; frame <= Server::kAutosaveTicks; ++frame) {
+			server.Step(kTick);
+		}
+		ASSERT_TRUE(std::filesystem::exists(save)) << "the autosave never came";
+	}
+	EXPECT_EQ(ReadFile(seed), seedBefore);
+
+	std::filesystem::remove(seed);
+	WriteWorldAt(directory / "other.json", 33.0F);
+	Server next(TRILLEK_ASSET_DIR, std::nullopt, save, directory / "other.json");
+
+	EXPECT_FALSE(next.LoadError());
+	EXPECT_EQ(StructureOriginsX(next.World()), std::vector<float>{11.0F}) << "the next Server didn't load the save";
+}
+
+TEST_F(ServerSeed, a_seed_that_is_missing_wont_parse_or_has_an_unknown_version_is_a_load_error_and_nothing_is_written) {
+	const std::vector<std::pair<std::string, std::optional<std::string>>> seeds{
+		{"missing", std::nullopt},
+		{"not JSON", "this is not json"},
+		{"no version", R"({"structures": []})"},
+		{"unknown version", R"({"version": 999, "structures": []})"},
+	};
+	for (const auto& [name, text] : seeds) {
+		SCOPED_TRACE(name);
+		std::filesystem::remove(seed);
+		if (text) {
+			WriteText(seed, *text);
+		}
+		Server server(TRILLEK_ASSET_DIR, std::nullopt, save, seed);
+		EXPECT_TRUE(server.LoadError());
+		for (std::uint64_t frame = 0; frame <= Server::kAutosaveTicks; ++frame) {
+			server.Step(kTick);
+		}
+		server.Save();
+		EXPECT_FALSE(std::filesystem::exists(save)) << "a Server that couldn't load its Seed wrote a save";
+		if (text) {
+			EXPECT_EQ(ReadFile(seed), *text);
+		}
+	}
+}
+
+TEST_F(ServerSeed, no_seed_path_and_no_save_starts_empty) {
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_TRUE(StructureOriginsX(server.World()).empty());
+}
 
 TEST(ServerHangar, a_server_stepped_for_a_second_has_no_terminal_running) {
 	Server server(TRILLEK_ASSET_DIR);

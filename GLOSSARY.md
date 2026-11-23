@@ -105,6 +105,12 @@ snapshot independent of the level, written every minute and on a clean shutdown,
 connections. A save that won't load stops the Game and is never overwritten (ADR 0009).
 _Avoid_: world file, backup
 
+**Seed**:
+The save a Server starts from when it has none of its own. It is a save document in the current save format, loaded
+the way a save is, and never written: the world is written to the Server's own save from the first autosave on, and then
+that save is loaded instead. A Seed that won't load stops the Game like a bad save (ADR 0009).
+_Avoid_: template, default world, starter save
+
 **Local Player**:
 The Player of a Client on its own Integrated Server, when that Client gave no username. Its Player Record stands apart
 from every username's, so no name a Player types reaches it. A Dedicated Server has none.

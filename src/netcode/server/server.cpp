@@ -52,14 +52,16 @@ void StandClearOfParts(const flecs::entity avatar) {
 Server::Server(
 	std::string assetDirectory,
 	const std::optional<RestApi> restApi,
-	std::optional<std::filesystem::path> savePath
+	std::optional<std::filesystem::path> savePath,
+	std::optional<std::filesystem::path> seedPath
 ) :
 		context_(
 			std::make_unique<engine::EngineContext>(
 				std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
 			)
 		),
-		savePath_(std::move(savePath)) {
+		savePath_(std::move(savePath)),
+		seedPath_(std::move(seedPath)) {
 	flecs::world& world = *context_->GetWorld();
 	engine::ecs::SetWorldLogger(world, "server");
 	// Before any Module below, as the Client's main does for its world. Flecs' stats components keep one id for the
@@ -102,7 +104,30 @@ Server::Server(
 	spawner_ = std::make_unique<avatar::AvatarSpawner>(world);
 	records_ = std::make_unique<PlayerRecords>(world);
 
-	// Before any transport exists, so nobody connects to a half-built world.
+	// Before any transport exists, so nobody connects to a half-built world. The save if there is one, else the Seed.
+	LoadStart();
+}
+
+void Server::LoadStart() {
+	flecs::world& world = World();
+	std::error_code ignored;
+	const bool saved = savePath_ && std::filesystem::exists(*savePath_, ignored);
+	if (!saved && seedPath_) {
+		// LoadSave takes a missing file for an empty world, which is right for a save and wrong for a Seed.
+		if (!std::filesystem::exists(*seedPath_, ignored)) {
+			loadError_ = std::format("the Seed {} is missing", seedPath_->string());
+		}
+		else if (const auto loaded = saving::LoadSave(world, *records_, *seedPath_); !loaded) {
+			loadError_ = loaded.error();
+		}
+		if (loadError_) {
+			engine::ecs::Log(world).error("[Server] Can't load the Seed: {}", *loadError_);
+		}
+		else {
+			engine::ecs::Log(world).info("[Server] Seed {} loaded", seedPath_->string());
+		}
+		return;
+	}
 	if (savePath_) {
 		if (const auto loaded = saving::LoadSave(world, *records_, *savePath_); !loaded) {
 			loadError_ = loaded.error();

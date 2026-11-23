@@ -59,7 +59,10 @@ struct RestApi {
 // on the Tick; each Snapshot message tells the Client the last Input Command applied.
 //
 // Given a save path, the Server loads the save straight after the level, before any transport exists, and Save writes
-// it (see saving/server/save_file.hpp). It also saves itself after the Tick that reaches kAutosaveTicks Ticks since
+// it (see saving/server/save_file.hpp). Given a Seed path too, a Server whose save file is missing loads the Seed
+// instead, the same way, and the Seed is ignored when the save exists. The Seed is never written: Save writes the save
+// path alone, so from the first save on the world lives there. A Seed that is missing, won't parse or has an unknown
+// version is a load error as a bad save is. The Server also saves itself after the Tick that reaches kAutosaveTicks Ticks since
 // its last save, never in the middle of one. A save that won't load is reported by LoadError, and then the Server
 // never writes the file: the Game is to stop.
 //
@@ -72,7 +75,8 @@ public:
 	explicit Server(
 		std::string assetDirectory,
 		std::optional<RestApi> restApi = std::nullopt,
-		std::optional<std::filesystem::path> savePath = std::nullopt
+		std::optional<std::filesystem::path> savePath = std::nullopt,
+		std::optional<std::filesystem::path> seedPath = std::nullopt
 	);
 	~Server();
 
@@ -95,7 +99,7 @@ public:
 	// logs the error and leaves the old file.
 	void Save();
 
-	// Why the save wouldn't load, if it wouldn't: the Server is then empty and never writes the file.
+	// Why the save (or the Seed) wouldn't load, if it wouldn't: the Server never writes the save.
 	[[nodiscard]] const std::optional<std::string>& LoadError() const { return loadError_; }
 
 	// Ticks between autosaves: 60 s at the default 60 Hz.
@@ -134,6 +138,8 @@ private:
 		StreamBaseline stream;
 	};
 
+	// Loads what the Server starts from: the save, or the Seed when there is no save file.
+	void LoadStart();
 	void Handle(Transport& transport, const TransportEvent& event);
 	void HandleMessage(ConnectionId id, Connection& connection, const Message& message);
 	void Join(ConnectionId id, Connection& connection, const Hello& hello);
@@ -172,6 +178,7 @@ private:
 	// The first Tick count at which the next send goes out.
 	std::uint64_t nextSendTick_ = 0;
 	std::optional<std::filesystem::path> savePath_;
+	std::optional<std::filesystem::path> seedPath_;
 	std::optional<std::string> loadError_;
 	// The Tick count at which the next autosave is due.
 	std::uint64_t nextSaveTick_ = kAutosaveTicks;

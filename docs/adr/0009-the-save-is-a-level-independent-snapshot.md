@@ -19,7 +19,10 @@ and on a clean shutdown, always between Ticks, each file to a temp file renamed 
 first and the main file last, then deletes the Computer files it no longer references. A crash mid-save leaves the old
 main file, at worst beside Computer files up to one autosave newer, an accepted loss. A file that won't parse (or a
 Computer file it references), or has no `version` or one this build doesn't read, stops the Game and is never written,
-since the next autosave would otherwise destroy a world a bug only failed to read. A missing file is an empty world.
+since the next autosave would otherwise destroy a world a bug only failed to read. A missing file is the Seed: a save
+document of its own, in the same format, that the Server loads in the save's place and never writes, so the first
+autosave writes the world to the Server's own save and that save is loaded from then on. A Server given no Seed starts
+empty. The Seed is held to the rule above: one that is missing, won't parse or has an unknown `version` stops the Game.
 
 The Local Player has a slot of its own beside the by-username map, so no name a Player types reaches it. The Server
 knows it by its loopback link, which only the Client's own Integrated Server marks (`AddTransport`'s `local`).
