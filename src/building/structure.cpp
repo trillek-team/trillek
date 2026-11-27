@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
-#include <set>
+#include <map>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
@@ -51,55 +53,93 @@ flecs::entity SpawnPart(const flecs::entity structure, const PartEntry& entry, c
 		.is_a(prefab);
 }
 
+// Frees the Cells of the Part child `built`, anchored at `anchor`, in `cells`, and destroys it.
+void Unbuild(const flecs::world& world, CellMap& cells, const Cell& anchor, const BuiltPart& built) {
+	ForEachCell(anchor, built.footprint, [&](const Cell& cell) {
+		if (const auto found = cells.parts.find(cell); found != cells.parts.end() && found->second == built.entity) {
+			cells.parts.erase(found);
+		}
+	});
+	if (world.is_alive(built.entity)) {
+		world.entity(built.entity).destruct();
+	}
+}
+
+// Destroys every Part child of `structure`, for a CellMap that has no record of them.
+void DestroyPartChildren(const flecs::entity structure) {
+	std::vector<flecs::entity> parts;
+	structure.children([&](const flecs::entity child) {
+		if (child.has<PartType>()) {
+			parts.push_back(child);
+		}
+	});
+	for (const flecs::entity part : parts) {
+		part.destruct();
+	}
+}
+
+// Rebuilds only what changed since the last build: a Part whose anchor, type and orientation are all unchanged keeps
+// its child, so a Structure of thousands of Parts costs one pass over its list, not a spawn or a name per Part.
 void Build(const flecs::entity structure, const StructurePose& pose, const PartList& list) {
 	const flecs::world world = structure.world();
 	Pose(structure, pose);
 
-	std::map<std::string, flecs::entity> children;
-	structure.children([&](const flecs::entity child) {
-		if (child.has<PartType>()) {
-			children.emplace(child.name().c_str(), child);
-		}
-	});
-
+	// Worked on as a local and written back at the end: spawning and destroying Part children runs observers, so no
+	// pointer into the Structure's storage is held across them.
 	CellMap cells;
-	std::set<std::string> kept;
+	if (auto* owned = structure.try_get_mut<CellMap>()) {
+		cells = std::move(*owned);
+	}
+	if (cells.built.empty()) {
+		DestroyPartChildren(structure);
+		cells.parts.clear();
+	}
+
+	std::map<Cell, BuiltPart> kept;
+	std::vector<const PartEntry*> added;
 	for (const auto& entry : list.parts) {
-		const flecs::entity prefab = FindPartPrefab(world, entry.type);
-		if (!prefab) {
+		const auto found = cells.built.find(entry.anchor);
+		if (found != cells.built.end() && found->second.type == entry.type
+			&& found->second.orientation == entry.orientation && world.is_alive(found->second.entity)) {
+			kept.insert(cells.built.extract(found));
+		}
+		else {
+			added.push_back(&entry);
+		}
+	}
+	// What is left was taken out or changed, and frees its Cells before anything new fills them.
+	for (const auto& [anchor, built] : cells.built) {
+		Unbuild(world, cells, anchor, built);
+	}
+
+	std::map<std::string_view, flecs::entity> prefabs;
+	for (const PartEntry* entry : added) {
+		auto [prefab, fresh] = prefabs.try_emplace(entry->type);
+		if (fresh) {
+			prefab->second = FindPartPrefab(world, entry->type);
+		}
+		if (!prefab->second) {
 			engine::ecs::Log(world).error(
 				"[Building] {} has a Part of type '{}', which has no Part prefab here; it isn't built",
 				structure.path().c_str(),
-				entry.type
+				entry->type
 			);
 			continue;
 		}
-		std::string name = PartName(entry.anchor);
-		flecs::entity part;
-		const auto found = children.find(name);
-		if (found != children.end() && found->second.has(flecs::IsA, prefab)
-			&& found->second.get<Transform>().rotation == OrientationEuler(entry.orientation)) {
-			part = found->second;
-		}
-		else {
-			if (found != children.end()) {
-				found->second.destruct();
-				children.erase(found);
-			}
-			part = SpawnPart(structure, entry, prefab);
-		}
-		kept.insert(std::move(name));
-		const Cell footprint = OrientedFootprint(prefab.get<PartType>().footprint, entry.orientation);
-		ForEachCell(entry.anchor, footprint, [&](const Cell& cell) { cells.parts[cell] = part.id(); });
+		const flecs::entity part = SpawnPart(structure, *entry, prefab->second);
+		const Cell footprint = OrientedFootprint(prefab->second.get<PartType>().footprint, entry->orientation);
+		ForEachCell(entry->anchor, footprint, [&](const Cell& cell) { cells.parts[cell] = part.id(); });
+		kept[entry->anchor] = {
+			.entity = part.id(),
+			.type = entry->type,
+			.orientation = entry->orientation,
+			.footprint = footprint,
+		};
 	}
-	for (const auto& [name, child] : children) {
-		if (!kept.contains(name)) {
-			child.destruct();
-		}
-	}
+	cells.built = std::move(kept);
 	// In place where the prefab gave it one: adding a component would move the Structure out of a locked table.
-	if (auto* map = structure.try_get_mut<CellMap>()) {
-		*map = std::move(cells);
+	if (auto* owned = structure.try_get_mut<CellMap>()) {
+		*owned = std::move(cells);
 	}
 	else {
 		structure.set<CellMap>(std::move(cells));

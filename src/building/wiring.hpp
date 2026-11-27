@@ -24,6 +24,8 @@ inline constexpr std::uint32_t kComputerSlots = 32;
 struct WireEntry {
 	Cell a;
 	Cell b;
+
+	[[nodiscard]] bool operator==(const WireEntry&) const = default;
 };
 
 // The Wire joining the Parts anchored at `x` and `y`, normalized.

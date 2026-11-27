@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <expected>
 #include <map>
+#include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -22,8 +22,11 @@ struct StreamHeld {
 	// The value's bytes for one with its own delta, which needs the old value to compare against, and its encoding for
 	// one sent whole.
 	std::vector<std::byte> bytes;
-	// A list's entries, each encoded.
-	std::set<std::string> entries;
+	// A copy of a list as last sent, and each of its entries' encoding, in the same order: an unchanged list is told
+	// apart by comparing entries, and an unchanged entry keeps its encoding, so a send costs what changed, not the
+	// list's size, in encoding.
+	std::shared_ptr<const void> list;
+	std::vector<std::string> encoded;
 };
 
 // Stream Replication's Baseline for one Client: what it was last sent of each entity's Stream components, by name.

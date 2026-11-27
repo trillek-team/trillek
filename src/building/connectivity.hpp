@@ -2,8 +2,8 @@
 
 #include <cstddef>
 #include <functional>
-#include <map>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "building/cell.hpp"
@@ -40,7 +40,7 @@ public:
 	[[nodiscard]] bool Stays(const Cell& removed) const;
 
 private:
-	std::map<Cell, std::size_t> indexOf_;  // each entry's anchor
+	std::unordered_map<Cell, std::size_t, CellHash> indexOf_;  // each entry's anchor
 	std::vector<bool> cut_;                // whether each entry is one whose removal cuts the rest off the Root Part
 	std::vector<std::size_t> unreached_;   // the entries that don't reach the Root Part as they are
 	bool hasRoot_{false};

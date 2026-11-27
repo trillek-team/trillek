@@ -1,8 +1,10 @@
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,9 +67,9 @@ struct StreamDelta {
 
 // The stream_list trait: on a Stream component's own entity, it says the component is a list of entries and travels
 // as a List Delta, the entries removed and added since the Client's Baseline, so an edit costs one entry on the wire
-// and a send of any size splits at entry boundaries. A Full Sync is the delta from empty. Entries are compared by their
-// encoding, so a list holds no two equal entries, and its order isn't replicated: a Client holds the same entries,
-// added ones last. Add it where the component is registered, with MarkStreamList; a component has this trait or
+// and a send of any size splits at entry boundaries. A Full Sync is the delta from empty. Entries are compared by `==`,
+// which must agree with their encoding, so a list holds no two equal entries, and its order isn't replicated: a Client
+// holds the same entries, added ones last. Add it where the component is registered, with MarkStreamList; a component has this trait or
 // stream_delta, never both. Not reflected, since a function can't be.
 struct StreamList {
 	// The entries' type, which must be reflected.
@@ -77,6 +79,11 @@ struct StreamList {
 	// Appends a copy of the entry at `entry`.
 	void (*append)(void* list, const void* entry){nullptr};
 	void (*erase)(void* list, std::size_t index){nullptr};
+	// Whether two entries are equal: the Server compares a list against the copy it last sent with it, and a Client
+	// finds a removed entry with it, rather than encoding every entry.
+	bool (*equal)(const void* a, const void* b){nullptr};
+	// A copy of the list, which the Server keeps as what a Client holds.
+	std::shared_ptr<const void> (*copy)(const void* list){nullptr};
 };
 
 // A Replicated Component, or a component with the player_state trait, as the netcode found it in a world.
@@ -148,8 +155,9 @@ void MarkStreamDelta(flecs::world& world) {
 }
 
 // Gives `Component`, a Stream Replicated Component, the stream_list trait for its list `entries` of `Entry`, a
-// reflected type. Call it in a module constructor, after importing NetcodeModule.
+// reflected type whose `==` agrees with its encoding. Call it in a module constructor, after importing NetcodeModule.
 template<typename Component, typename Entry, std::vector<Entry> Component::*entries>
+	requires std::equality_comparable<Entry> && std::copy_constructible<Component>
 void MarkStreamList(flecs::world& world) {
 	world.component<Component>().template set<StreamList>({
 		.entry = world.component<Entry>().id(),
@@ -165,6 +173,11 @@ void MarkStreamList(flecs::world& world) {
 				auto& vector = static_cast<Component*>(list)->*entries;
 				vector.erase(vector.begin() + static_cast<std::ptrdiff_t>(index));
 			},
+		.equal = [](const void* a,
+					const void* b) { return *static_cast<const Entry*>(a) == *static_cast<const Entry*>(b); },
+		.copy = [](const void* list) -> std::shared_ptr<const void> {
+			return std::make_shared<const Component>(*static_cast<const Component*>(list));
+		},
 	});
 }
 

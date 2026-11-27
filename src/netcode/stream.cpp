@@ -4,6 +4,8 @@
 #include <cstring>
 #include <format>
 #include <functional>
+#include <set>
+#include <string_view>
 #include <utility>
 
 #include <nlohmann/json.hpp>
@@ -32,30 +34,84 @@ std::string ListDeltaText(json removed, json added) {
 	return PlainText(json{{kRemove, std::move(removed)}, {kAdd, std::move(added)}});
 }
 
+// How far past the next unmatched held entry a current one is looked for, so an entry taken out of the middle, which
+// shifts the rest down by one, keeps the encodings after it. A list reordered further than this still sends the right
+// delta; it only encodes more.
+constexpr std::size_t kMatchLookahead = 8;
+
+bool SameList(const StreamList& list, const void* a, const void* b) {
+	const std::size_t size = list.size(a);
+	if (size != list.size(b)) {
+		return false;
+	}
+	for (std::size_t i = 0; i < size; ++i) {
+		if (!list.equal(list.at(a, i), list.at(b, i))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 std::optional<std::string> EncodeListChange(
 	const flecs::world& world, const StreamList& list, const void* current, std::optional<StreamHeld>& held
 ) {
-	std::set<std::string> now;
-	json added = json::array();
+	const void* before = held ? held->list.get() : nullptr;
+	if (before != nullptr && SameList(list, before, current)) {
+		return std::nullopt;
+	}
+
+	// Each current entry takes the encoding of the held entry it equals, matched in order, or is encoded afresh.
+	const std::size_t heldSize = before != nullptr ? list.size(before) : 0;
+	std::vector<bool> matched(heldSize, false);
+	std::vector<std::string> encoded;
+	std::vector<std::size_t> fresh;
+	encoded.reserve(list.size(current));
+	std::size_t next = 0;
 	for (std::size_t i = 0; i < list.size(current); ++i) {
-		std::string entry = EncodeValue(world, list.entry, list.at(current, i));
-		if (!held || !held->entries.contains(entry)) {
-			added.push_back(json::parse(entry));
+		const void* entry = list.at(current, i);
+		const std::size_t end = std::min(heldSize, next + kMatchLookahead);
+		std::size_t at = next;
+		while (at < end && !list.equal(list.at(before, at), entry)) {
+			++at;
 		}
-		now.insert(std::move(entry));
+		if (at < end) {
+			encoded.push_back(held->encoded[at]);
+			matched[at] = true;
+			next = at + 1;
+		}
+		else {
+			fresh.push_back(i);
+			encoded.push_back(EncodeValue(world, list.entry, entry));
+		}
+	}
+
+	// An entry encoded afresh that a held one left unmatched also encodes was only moved: it is neither removed nor
+	// added. The list holds no two equal entries, so the sets are exact.
+	std::set<std::string_view> unmatched;
+	for (std::size_t i = 0; i < heldSize; ++i) {
+		if (!matched[i]) {
+			unmatched.insert(held->encoded[i]);
+		}
+	}
+	std::set<std::string_view> freshEncodings;
+	json added = json::array();
+	for (const std::size_t i : fresh) {
+		freshEncodings.insert(encoded[i]);
+		if (!unmatched.contains(encoded[i])) {
+			added.push_back(json::parse(encoded[i]));
+		}
 	}
 	json removed = json::array();
-	if (held) {
-		for (const auto& entry : held->entries) {
-			if (!now.contains(entry)) {
-				removed.push_back(json::parse(entry));
-			}
+	for (const std::string_view entry : unmatched) {
+		if (!freshEncodings.contains(entry)) {
+			removed.push_back(json::parse(entry));
 		}
 	}
+
 	// A Full Sync always says the list, even an empty one, so the Client holds the component.
-	const bool fullSync = !held;
-	held = StreamHeld{.bytes = {}, .entries = std::move(now)};
-	if (!fullSync && added.empty() && removed.empty()) {
+	const bool unchanged = held && added.empty() && removed.empty();
+	held = StreamHeld{.bytes = {}, .list = list.copy(current), .encoded = std::move(encoded)};
+	if (unchanged) {
 		return std::nullopt;
 	}
 	return ListDeltaText(std::move(removed), std::move(added));
@@ -93,19 +149,19 @@ ApplyListChange(const flecs::world& world, const StreamList& list, void* value, 
 	}
 
 	if (!delta.at(kRemove).empty()) {
-		// An entry is named by its encoding as this world writes it, so what arrived is decoded and encoded again.
-		std::map<std::string, std::size_t> held;
-		for (std::size_t i = 0; i < list.size(value); ++i) {
-			held.emplace(EncodeValue(world, list.entry, list.at(value, i)), i);
-		}
+		// What arrived is decoded and found by equality, which agrees with the encoding, rather than encoding every
+		// entry held.
 		std::vector<std::size_t> gone;
 		for (const auto& removed : delta.at(kRemove)) {
 			const EntryValue entry(world, list.entry);
 			if (auto decoded = DecodeValue(world, list.entry, entry.Get(), PlainText(removed)); !decoded) {
 				return decoded;
 			}
-			if (const auto found = held.find(EncodeValue(world, list.entry, entry.Get())); found != held.end()) {
-				gone.push_back(found->second);
+			for (std::size_t i = 0; i < list.size(value); ++i) {
+				if (list.equal(list.at(value, i), entry.Get())) {
+					gone.push_back(i);
+					break;
+				}
 			}
 		}
 		std::ranges::sort(gone, std::greater{});
@@ -136,7 +192,7 @@ std::optional<std::string> EncodeStreamChange(
 		// that whatever it leaves unsent (a Screen whose revision hasn't moved) is unchanged.
 		auto encoded = delta->encode(held ? held->bytes.data() : nullptr, current);
 		const auto size = static_cast<std::size_t>(ecs_get_type_info(world, component)->size);
-		held = StreamHeld{.bytes = std::vector<std::byte>(size), .entries = {}};
+		held = StreamHeld{.bytes = std::vector<std::byte>(size), .list = {}, .encoded = {}};
 		std::memcpy(held->bytes.data(), current, size);
 		return encoded;
 	}
@@ -146,7 +202,7 @@ std::optional<std::string> EncodeStreamChange(
 	if (held && held->bytes == now) {
 		return std::nullopt;
 	}
-	held = StreamHeld{.bytes = std::move(now), .entries = {}};
+	held = StreamHeld{.bytes = std::move(now), .list = {}, .encoded = {}};
 	return encoded;
 }
 

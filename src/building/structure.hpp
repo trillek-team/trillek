@@ -37,6 +37,8 @@ struct PartEntry {
 	std::string type;
 	Cell anchor;
 	std::uint32_t orientation{0};
+
+	[[nodiscard]] bool operator==(const PartEntry&) const = default;
 };
 
 // Every Part of a Structure. A Stream Replicated Component with the stream_list trait, so placing or removing a Part
@@ -45,9 +47,20 @@ struct PartList {
 	std::vector<PartEntry> parts;
 };
 
-// Which Part fills each Cell of a Structure, derived from its Part list by BuildStructure. A Local Component.
+// A Part child as BuildStructure last built it: its entity, what it was built as, and its footprint turned by its
+// orientation.
+struct BuiltPart {
+	flecs::entity_t entity{0};
+	std::string type;
+	std::uint32_t orientation{0};
+	Cell footprint{1, 1, 1};
+};
+
+// Which Part fills each Cell of a Structure, derived from its Part list by BuildStructure, and each Part child it
+// built by anchor Cell, so a rebuild spawns and destroys only the Parts that changed. A Local Component.
 struct CellMap {
 	std::map<Cell, flecs::entity_t> parts;
+	std::map<Cell, BuiltPart> built;
 };
 
 // The prefab every Structure is an instance of, defined in both worlds from one file: the Server spawns one for each

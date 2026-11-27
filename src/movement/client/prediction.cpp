@@ -6,9 +6,6 @@
 #include <vector>
 
 #include "engine/engine.hpp"
-// A backend, so never exported through engine/engine.hpp (CODING_STANDARDS.md): the Framework's replay restores a
-// character through the JoltBackend singleton.
-#include "engine/physics/jolt/jolt_backend.hpp"
 #include "movement/client/avatar_input_module.hpp"
 #include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
@@ -19,22 +16,6 @@ namespace {
 
 using engine::spatial::Transform;
 using engine::spatial::WorldTransform;
-
-// Puts the character at `position` with `velocity`, as the Server had it, ready to step from there.
-void RestoreCharacter(const flecs::entity avatar, const glm::vec3 position, const glm::vec3 velocity) {
-	auto& backend = avatar.world().get_mut<engine::physics::JoltBackend>();
-	const flecs::entity_t id = avatar.id();
-	backend.SetCharacterPosition(id, position);
-	backend.SetCharacterVelocity(id, velocity);
-	// Single-threaded and before PhysicsStep in the Tick, so the step's temp allocator is free.
-	backend.RefreshCharacterContacts(id);
-	// Written back as a step would, so CharacterTeleport doesn't take the restore for a teleport.
-	avatar.get_mut<Transform>().position = position;
-	backend.SetCharacterWrittenPosition(id, position);
-	if (auto* state = avatar.try_get_mut<engine::physics::CharacterState>()) {
-		state->velocity = velocity;
-	}
-}
 
 // One Tick of `command` for the character alone: ApplyMoveIntent's velocity, then the Framework's single step.
 void StepCommand(const flecs::entity avatar, const InputCommand& command) {
@@ -95,7 +76,7 @@ void Reconcile(const flecs::world& world, const flecs::entity avatar, const std:
 
 	++avatar.get_mut<PredictionStats>().mispredictions;
 	const glm::vec3 before = avatar.get<Transform>().position;
-	RestoreCharacter(avatar, server->position, server->velocity);
+	engine::physics::RestoreCharacter(avatar, server->position, server->velocity);
 	// An acknowledgement older than the history takes the Server's state as it is. Otherwise every later command
 	// already applied here is replayed, and its prediction rewritten.
 	if (predicted != ticks.end()) {
@@ -221,7 +202,7 @@ void ReplayOwnAvatar(
 	const glm::vec3 velocity,
 	const std::span<const InputCommand> commands
 ) {
-	RestoreCharacter(avatar, position, velocity);
+	engine::physics::RestoreCharacter(avatar, position, velocity);
 	for (const auto& command : commands) {
 		StepCommand(avatar, command);
 	}

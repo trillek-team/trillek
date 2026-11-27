@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <map>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -16,31 +19,48 @@ namespace {
 
 constexpr std::array<Cell, 6> kNeighborSteps{{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}};
 
-// A Part with what the search needs of it: its footprint turned by its orientation and its Connection Points in the
-// grid.
-struct Placed {
-	const PartEntry* entry{nullptr};
+// A Part type turned to one orientation: its footprint and its Connection Points about its center.
+struct Shape {
 	Cell footprint{1, 1, 1};
 	std::vector<ConnectionPoint> points;
 };
 
-Placed Place(const PartEntry& entry, const PartTypeLookup& typeOf) {
-	Placed placed{.entry = &entry};
-	if (const PartType* type = typeOf(entry.type)) {
-		placed.footprint = OrientedFootprint(type->footprint, entry.orientation);
-		placed.points = OrientedConnectionPoints(*type, entry.orientation);
-		const glm::vec3 center = PartCenter(entry.anchor, placed.footprint);
-		for (ConnectionPoint& point : placed.points) {
-			point.position += center;
+// A Part with what the search needs of it: its shape, shared by every Part of its type and orientation, and its center
+// in the grid.
+struct Placed {
+	const PartEntry* entry{nullptr};
+	const Shape* shape{nullptr};
+	glm::vec3 center{0.0F};
+};
+
+// Each shape a Part list uses, worked out once rather than once per Part: a Structure can hold thousands.
+class Shapes {
+public:
+	explicit Shapes(const PartTypeLookup& typeOf) : typeOf_(typeOf) {}
+
+	const Shape& Of(const PartEntry& entry) {
+		auto [found, fresh] = shapes_.try_emplace({entry.type, entry.orientation});
+		if (fresh) {
+			if (const PartType* type = typeOf_(entry.type)) {
+				found->second = {
+					.footprint = OrientedFootprint(type->footprint, entry.orientation),
+					.points = OrientedConnectionPoints(*type, entry.orientation),
+				};
+			}
 		}
+		return found->second;
 	}
-	return placed;
-}
+
+private:
+	const PartTypeLookup& typeOf_;
+	std::map<std::pair<std::string_view, std::uint32_t>, Shape> shapes_;
+};
 
 bool Joined(const Placed& a, const Placed& b) {
-	for (const ConnectionPoint& mine : a.points) {
-		for (const ConnectionPoint& theirs : b.points) {
-			if (glm::length(mine.position - theirs.position) < kMeetTolerance
+	const glm::vec3 offset = b.center - a.center;
+	for (const ConnectionPoint& mine : a.shape->points) {
+		for (const ConnectionPoint& theirs : b.shape->points) {
+			if (glm::length(mine.position - theirs.position - offset) < kMeetTolerance
 				&& glm::length(mine.direction + theirs.direction) < kMeetTolerance) {
 				return true;
 			}
@@ -56,15 +76,19 @@ bool StaysConnected(const std::vector<PartEntry>& parts, const Cell& removed, co
 }
 
 RemovalCheck::RemovalCheck(const std::vector<PartEntry>& parts, const PartTypeLookup& typeOf) {
+	Shapes shapes(typeOf);
 	std::vector<Placed> placed;
 	placed.reserve(parts.size());
+	indexOf_.reserve(parts.size());
 	for (const PartEntry& entry : parts) {
-		placed.push_back(Place(entry, typeOf));
+		const Shape& shape = shapes.Of(entry);
+		placed.push_back({.entry = &entry, .shape = &shape, .center = PartCenter(entry.anchor, shape.footprint)});
 	}
-	std::map<Cell, std::size_t> byCell;
+	std::unordered_map<Cell, std::size_t, CellHash> byCell;
+	byCell.reserve(placed.size() * 2);
 	for (std::size_t i = 0; i < placed.size(); ++i) {
 		indexOf_[placed[i].entry->anchor] = i;
-		ForEachCell(placed[i].entry->anchor, placed[i].footprint, [&](const Cell& cell) { byCell[cell] = i; });
+		ForEachCell(placed[i].entry->anchor, placed[i].shape->footprint, [&](const Cell& cell) { byCell[cell] = i; });
 	}
 	const auto rootAt = indexOf_.find(kRootAnchor);
 	hasRoot_ = rootAt != indexOf_.end();
@@ -75,7 +99,7 @@ RemovalCheck::RemovalCheck(const std::vector<PartEntry>& parts, const PartTypeLo
 	// The Parts that are joined: edges between the Parts of neighboring Cells whose Connection Points meet.
 	std::vector<std::vector<std::size_t>> joined(placed.size());
 	for (std::size_t i = 0; i < placed.size(); ++i) {
-		ForEachCell(placed[i].entry->anchor, placed[i].footprint, [&](const Cell& cell) {
+		ForEachCell(placed[i].entry->anchor, placed[i].shape->footprint, [&](const Cell& cell) {
 			for (const Cell& step : kNeighborSteps) {
 				const auto found = byCell.find(cell + step);
 				if (found != byCell.end() && found->second != i && Joined(placed[i], placed[found->second])) {

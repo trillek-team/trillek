@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 
 #include <glm/gtc/quaternion.hpp>
@@ -20,14 +21,35 @@ namespace {
 
 using engine::spatial::Transform;
 
-// The world-space box of `structure`'s Part `entry`, or none when its Part type has no Part prefab.
-std::optional<aim::Box> EntryBox(const flecs::world& world, const flecs::entity structure, const PartEntry& entry) {
-	const flecs::entity prefab = FindPartPrefab(world, entry.type);
-	if (!prefab) {
-		return std::nullopt;
+// The first filled Cell of the Structure posed at `pose`, with `cells`, that `box` overlaps, as the Part child filling
+// it. Only the Cells around the box are looked at, so the cost follows the box, not the Structure's size.
+flecs::entity_t FindOverlappedPart(const StructurePose& pose, const CellMap& cells, const aim::Box& box) {
+	glm::vec3 low{std::numeric_limits<float>::max()};
+	glm::vec3 high{std::numeric_limits<float>::lowest()};
+	for (const float x : {-1.0F, 1.0F}) {
+		for (const float y : {-1.0F, 1.0F}) {
+			for (const float z : {-1.0F, 1.0F}) {
+				const glm::vec3 corner =
+					WorldToGrid(pose, box.center + box.rotation * (box.halfExtents * glm::vec3{x, y, z}));
+				low = glm::min(low, corner);
+				high = glm::max(high, corner);
+			}
+		}
 	}
-	const Cell footprint = OrientedFootprint(prefab.get<PartType>().footprint, entry.orientation);
-	return PartBox(structure.get<StructurePose>(), entry.anchor, footprint);
+	const Cell first = NearestCell(low);
+	const Cell last = NearestCell(high);
+	flecs::entity_t found = 0;
+	ForEachCell(first, {last.x - first.x + 1, last.y - first.y + 1, last.z - first.z + 1}, [&](const Cell& cell) {
+		if (found != 0) {
+			return;
+		}
+		// A Part counts as its whole Cells, so each filled Cell is tested as a cube.
+		if (const auto part = cells.parts.find(cell);
+			part != cells.parts.end() && BoxesOverlap(box, PartBox(pose, cell, {1, 1, 1}))) {
+			found = part->second;
+		}
+	});
+	return found;
 }
 
 // The first Part of any Structure but `own`, or Avatar, `box` overlaps, described for a refusal. A Part counts as its
@@ -35,16 +57,13 @@ std::optional<aim::Box> EntryBox(const flecs::world& world, const flecs::entity 
 std::optional<std::string> FindOverlap(const flecs::world& world, const aim::Box& box, const flecs::entity own = {}) {
 	std::optional<std::string> found;
 	world.each(world.id<Structure>(), [&](const flecs::entity structure) {
-		const auto* list = structure.try_get<PartList>();
-		if (found || structure == own || structure.has(flecs::Prefab) || list == nullptr
-			|| !structure.has<StructurePose>()) {
+		const auto* pose = structure.try_get<StructurePose>();
+		const auto* cells = structure.try_get<CellMap>();
+		if (found || structure == own || structure.has(flecs::Prefab) || pose == nullptr || cells == nullptr) {
 			return;
 		}
-		for (const PartEntry& entry : list->parts) {
-			if (const auto partBox = EntryBox(world, structure, entry); partBox && BoxesOverlap(box, *partBox)) {
-				found = std::format("it overlaps Part {}/{}", structure.name().c_str(), PartName(entry.anchor));
-				return;
-			}
+		if (const flecs::entity_t part = FindOverlappedPart(*pose, *cells, box); part != 0) {
+			found = std::format("it overlaps Part {}/{}", structure.name().c_str(), world.entity(part).name().c_str());
 		}
 	});
 	world.each(world.id<avatar::Avatar>(), [&](const flecs::entity avatar) {

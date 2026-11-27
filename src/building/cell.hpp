@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -22,6 +23,17 @@ struct Cell {
 };
 
 [[nodiscard]] inline Cell operator+(const Cell& a, const Cell& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+
+// A hash of a Cell, for unordered containers keyed by one: a large Structure's lookups by Cell are many.
+struct CellHash {
+	[[nodiscard]] std::size_t operator()(const Cell& cell) const {
+		constexpr std::uint64_t kMix = 0x9E3779B97F4A7C15ULL;
+		std::uint64_t hash = static_cast<std::uint32_t>(cell.x);
+		hash = (hash * kMix) ^ static_cast<std::uint32_t>(cell.y);
+		hash = (hash * kMix) ^ static_cast<std::uint32_t>(cell.z);
+		return static_cast<std::size_t>(hash * kMix);
+	}
+};
 
 // The center of `cell` in its Structure's grid, in meters.
 [[nodiscard]] inline glm::vec3 CellCenter(const Cell& cell) {

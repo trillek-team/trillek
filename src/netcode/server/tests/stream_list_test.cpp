@@ -1,5 +1,6 @@
 // Stream Replication of a list: a Full Sync is the delta from empty, a send of any size reaches the Client split
-// under the cap, and building a list from empty ends where applying its deltas one at a time does.
+// under the cap, building a list from empty ends where applying its deltas one at a time does, and an edit sends only
+// the entries it changed, whatever the order.
 
 #include <algorithm>
 #include <cstdint>
@@ -8,6 +9,7 @@
 
 #include <flecs.h>
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include "netcode/encoding.hpp"
 #include "netcode/netcode_module.hpp"
@@ -144,6 +146,75 @@ TEST(StreamList, NothingChangedSendsNothing) {
 	EXPECT_FALSE(replication.StreamChanges(baseline).empty()) << "a Full Sync sends the list";
 	EXPECT_TRUE(replication.StreamChanges(baseline).empty());
 }
+// The List Delta one send carries for the test entity, read back.
+nlohmann::json OnlyDelta(const std::vector<EntityState>& changes) {
+	EXPECT_EQ(changes.size(), 1U);
+	EXPECT_EQ(changes.front().components.size(), 1U);
+	return nlohmann::json::parse(changes.front().components.front().value);
+}
+
+TEST(StreamList, AnEditSendsOnlyTheEntriesItChanged) {
+	End server;
+	Replication replication(server.world);
+	replication.Spawn(server.entity, "structure");
+	for (int i = 0; i < 100; ++i) {
+		server.entity.get_mut<TestList>().entries.push_back(Entry(i));
+	}
+	End client;
+	StreamBaseline baseline;
+	Deliver(client, replication.PackStream(replication.StreamChanges(baseline), kCap));
+
+	auto& entries = server.entity.get_mut<TestList>().entries;
+	entries.erase(entries.begin() + 40);
+	entries.push_back(Entry(100));
+	const auto changes = replication.StreamChanges(baseline);
+	const auto delta = OnlyDelta(changes);
+	Deliver(client, replication.PackStream(changes, kCap));
+
+	EXPECT_EQ(delta.at("remove").size(), 1U);
+	EXPECT_EQ(delta.at("add").size(), 1U);
+	EXPECT_EQ(client.Sorted(), server.Sorted());
+}
+
+TEST(StreamList, AReorderedListSendsNothing) {
+	End server;
+	Replication replication(server.world);
+	replication.Spawn(server.entity, "structure");
+	for (int i = 0; i < 100; ++i) {
+		server.entity.get_mut<TestList>().entries.push_back(Entry(i));
+	}
+	StreamBaseline baseline;
+	(void) replication.StreamChanges(baseline);
+
+	// Further than the encoder looks ahead for a match.
+	std::ranges::reverse(server.entity.get_mut<TestList>().entries);
+
+	EXPECT_TRUE(replication.StreamChanges(baseline).empty());
+}
+
+TEST(StreamList, AnEntryMovedAndAnotherReplacedSendsOnlyTheReplacement) {
+	End server;
+	Replication replication(server.world);
+	replication.Spawn(server.entity, "structure");
+	for (int i = 0; i < 100; ++i) {
+		server.entity.get_mut<TestList>().entries.push_back(Entry(i));
+	}
+	End client;
+	StreamBaseline baseline;
+	Deliver(client, replication.PackStream(replication.StreamChanges(baseline), kCap));
+
+	auto& entries = server.entity.get_mut<TestList>().entries;
+	std::ranges::rotate(entries, entries.begin() + 30);
+	entries[60] = Entry(500);
+	const auto changes = replication.StreamChanges(baseline);
+	const auto delta = OnlyDelta(changes);
+	Deliver(client, replication.PackStream(changes, kCap));
+
+	EXPECT_EQ(delta.at("remove").size(), 1U);
+	EXPECT_EQ(delta.at("add").size(), 1U);
+	EXPECT_EQ(client.Sorted(), server.Sorted());
+}
+
 
 } // namespace
 } // namespace trillek::netcode
