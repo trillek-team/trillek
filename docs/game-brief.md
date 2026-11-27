@@ -1,7 +1,7 @@
 # Game brief
 
 What Trillek is meant to become, kept to what shapes technical decisions. It isn't a design document: features,
-balance and progression are decided where they're built.
+balance and progression are decided where they're built, and recorded once built in [`design/`](design/README.md).
 
 ## The game
 

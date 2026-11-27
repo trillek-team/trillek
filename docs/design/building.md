@@ -1,0 +1,81 @@
+# Building
+
+Building is the core loop (see [the game brief](../game-brief.md)). Players build Structures out of Parts, and
+everything built, from a wall to a working terminal, goes through one placement path, one Save and one Replication
+path. Terms are in [`GLOSSARY.md`](../../GLOSSARY.md), under Building.
+
+## How it plays
+
+### Structures
+
+- A Structure grows out of exactly one Root Part, which fixes its 1 m cube grid. A Root Part goes on upward-facing
+  level ground (within about 30° of up) at any position, upright, at the view's yaw snapped to 15°. `=` and `-` raise
+  and lower it by 0.25 m (the Height Offset), never below the ground.
+- Every Part fills whole Cells, in any of the 24 axis-aligned orientations, and joins only where Connection Points
+  meet facing each other. A face with no Connection Point can't be built on: a wedge's slope, a Door's way through.
+- Structures stand still. Nothing pushes them, and gravity doesn't act on them. Avatars walk on them and collide with
+  them.
+- Structures never merge or overlap. A new Part joins only the Structure whose Part was aimed at, and a placement that
+  would overlap another Structure's Part, or any Avatar (including the placer's own), is refused.
+- Removal never splits a Structure. Removing a Part is refused if any remaining Part would lose its path back to the
+  Root Part, so Structures come apart from the outside in. The Root Part goes last, and removing it ends the Structure.
+- Building is unlimited and shared: any Part can be placed at any time, and any Player can remove anything.
+
+### The modes
+
+Build mode (B), Remove mode (Del) and Wire mode (V) exclude one another. Outside them, nothing a Player does adds or
+removes a Part. Every edit acts on the Aim, within Interaction Range (10 m from the eye, set on the `avatar` prefab).
+
+- **Build mode**: left click places the selected Part. Its Ghost shows where it will go, green when it would be
+  accepted and red when refused, and every other Player sees it in a neutral tint. The selected Part attaches by one
+  of its Connection Points facing the aimed face: R spins it 90° about that face, and T picks which Connection Point
+  attaches. The orientation is kept between placements. One click places one Part.
+- **Remove mode**: left click removes the aimed Part. It is tinted to show whether removing it is allowed.
+- **Wire mode**: see [Computers](computers.md#wiring).
+- Escape leaves the mode. Use (E) works in every mode.
+
+Edits are Action Commands the Server validates with the same function the Client uses for its pre-check, so a refusal
+is caught before sending. Placing isn't predicted: offline and while Hosting the Part appears on the same Tick, and on
+a Dedicated Server after one round trip, with the Ghost staying up until it arrives.
+
+### Part types
+
+There are 23, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
+
+| Group | Types |
+|---|---|
+| Blocks | `root`, `cube`, `wedge` (a 45° ramp, walkable) |
+| Devices and Computers | `computer`, `screen`, `keyboard`, `vidstand` (Computer, Screen and Keyboard prewired) |
+| Hub blocks | `hub_floor`, `hub_floor_marked`, `hub_wall`, `hub_ceiling`, `hub_ramp` (1 m up over 2 m) ([The hub](hub.md)) |
+| Hub screens and computers | `wide_screen` (6×2), `small_screen`, `tiny_screen`, `computer_small` (with its own Screen), `console`, `console_controls`, `supercomputer` (20×5×20) |
+| Lighting | `lamp`: a point light, no collider, so an Avatar walks through it |
+| Doors | `door_2x3`, `door_4x3`, `door_6x4` |
+
+A Part type is one prefab file under `assets/prefabs/parts/` with a `part` component (footprint, Connection Points,
+optional state kind), so adding one is a JSON file and a mesh.
+
+### Part state and Doors
+
+- A Part type can name a state kind, and then every Part of it always has a state, which replicates reliably and is
+  saved. Changing a Part's state changes only that Part and never rebuilds the Structure. The Door is the first and
+  only kind so far ([ADR 0012](../adr/0012-part-state-is-a-per-structure-list-of-json-payloads.md)).
+- A Player Uses a Door (E) to open or close it, in any mode, within Interaction Range. The HUD shows "E: open" or
+  "E: close" and the Door is tinted. A Door asks for a target state, not a toggle, so two Players opening it at once
+  both get an open Door.
+- Closed, a Door blocks like a wall. Open, it becomes its frame only, and an Avatar can walk through at once, while the
+  panel is still sliding aside (about 0.4 s, Presentation only).
+- A placed Door starts closed. Removing a Door forgets its state. A Door joins only by its sides, top and bottom.
+- Closing a Door on an Avatar isn't refused. The character body pushes the Avatar clear, as checked at runtime.
+
+## Open
+
+- [Ships as a frame of reference](../../.scratch/backlog/issues/37-ships-as-a-frame-of-reference.md): Structures
+  that move.
+- [Aim at a Part's Cells, not its collider](../../.scratch/backlog/issues/45-aim-at-a-parts-cells.md)
+- [Place on a Part's second Connection Point of one face](../../.scratch/backlog/issues/42-place-on-the-ramps-second-bottom.md)
+- [Door art with a frame and a separate panel](../../.scratch/backlog/issues/46-door-art.md): the hub's door meshes
+  keep their fused leaf, which shows through an open Door.
+- [Airlocks](../../.scratch/backlog/issues/47-airlocks.md)
+- [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): the building keys are bound
+  directly for now.
+- Part icons on the hotbar, which need art, and categories in place of pages.

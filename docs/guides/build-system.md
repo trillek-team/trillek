@@ -1,4 +1,4 @@
-# Building
+# Build system
 
 How Trillek's dependencies come in, and how to move them. `AGENTS.md` has the three everyday commands and points here.
 

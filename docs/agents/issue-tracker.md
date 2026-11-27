@@ -29,22 +29,35 @@ issues, labels or assignees; every one of those becomes a line in the file.
 - Research findings go to `.scratch/<feature-slug>/research/<slug>.md`, next to the map or spec they serve, not on a
   branch
 
+## When a feature is done
+
+A feature directory is a workspace, not an archive. When its last slice is `done`:
+
+1. Fold what lasts into the area's file under `docs/design/` (see its README): the rules a Player now meets and the
+   numbers. What the feature left out was its scope and is dropped, unless it is hard to reverse, when it is an ADR.
+2. File every follow-up still only in a ticket's Comments as a backlog item, and point the design file's **Open**
+   section at it.
+3. Add the feature under **Done** in `.scratch/status.md`, and close the backlog items it drew in.
+
+The feature directory can then be deleted. So can a closed backlog item: `status.md` keeps a line for it.
+
 ## The backlog
 
 `.scratch/backlog/` holds everything wanted but not yet part of a feature: what's left to move from TEC, and ideas
-ruled out of a phase. `index.md` lists the phases, the inventory of TEC systems the Framework replaces, and every
-backlog issue. Each item is `.scratch/backlog/issues/<NN>-<slug>.md` with `Status: needs-triage` until someone
+ruled out of a phase. `.scratch/status.md` is its one index: every open item ordered by what to do next, with its
+blocker, effort and value, plus what has shipped, the Framework issues Trillek waits on, and what from TEC is not
+ported. Each item is `.scratch/backlog/issues/<NN>-<slug>.md` with `Status: needs-triage` until someone
 schedules it. When an item becomes a feature or joins a phase, link it from there and set its `Status:` to say so.
 
 Work that belongs in the Framework goes to its GitHub issues (`gh issue create -R adam4813/game-framework`, labeled
-`bug` or `enhancement` plus `needs-triage`), not here, and gets a line under the index's **Framework** heading. If
-Trillek has its own follow-up once the Framework change lands, that follow-up is a backlog item with a
-`Blocked by: game-framework#NN` line.
+`bug` or `enhancement` plus `needs-triage`), not here, and gets a line under the **Framework** heading of
+`.scratch/status.md`. If Trillek has its own follow-up once the Framework change lands, that follow-up is a backlog
+item with a `Blocked by: game-framework#NN` line.
 
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed). Work that belongs to no feature
-goes to `.scratch/backlog/issues/`, with a row added to `.scratch/backlog/index.md`.
+goes to `.scratch/backlog/issues/`, with a row added to the **Open** table of `.scratch/status.md`.
 
 ## When a skill says "fetch the relevant ticket"
 

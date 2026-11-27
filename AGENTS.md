@@ -9,6 +9,8 @@ codebase at `D:\src\tec`, which is reference only.
 - `CODING_STANDARDS.md` holds the design principles and style. Skim it before writing code and lean on it in review.
 - `GLOSSARY.md` is the project's vocabulary. Use its words in code and docs rather than the synonyms under _Avoid_.
 - `docs/game-brief.md` says what the game is meant to become, kept to what shapes technical decisions.
+- `docs/design/` says how each area of the game plays today and what it ruled out. Read the area's file before
+  changing how a feature behaves, and update it when a feature lands.
 - `docs/adr/` holds decisions and their reasons. If your work cuts against one, say so and explain why, rather than
   quietly overriding it.
 - The Framework's own coding standards, glossary and ADRs (ECS, platform, scripting, scenes) apply here and are not
@@ -44,7 +46,7 @@ ctest --preset desktop-test-release            # run tests
 ```
 
 Bumping the Framework, a cold-cache or stale-checkout configure, vcpkg, the vcomputer pin and local source overrides:
-`docs/guides/building.md`.
+`docs/guides/build-system.md`.
 
 In GitHub workflows, `$/.github/actions/<name>` is the canonical way to reference an action in this repo from the repo
 root. Keep that form; don't rewrite it to `./.github/actions/...`.
