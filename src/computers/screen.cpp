@@ -57,7 +57,19 @@ void RegisterScreen(flecs::world& world) {
 	world.component<ScreenOutput>().member("driven", &ScreenOutput::driven).member("revision", &ScreenOutput::revision);
 	netcode::MarkReplicated<ScreenOutput, netcode::Stream>(world);
 	netcode::MarkStreamDelta<ScreenOutput, EncodeScreenDelta, ApplyScreenDelta>(world);
-	engine::level::RegisterTag<Screen>(world, "screen");
+	engine::level::RegisterComponentLoader(world, "screen", [](const flecs::entity e, const nlohmann::json& j) {
+		Screen screen{};
+		const auto vec = [&](const char* key, glm::vec3& into) {
+			if (j.contains(key)) {
+				into = {j.at(key).at(0).get<float>(), j.at(key).at(1).get<float>(), j.at(key).at(2).get<float>()};
+			}
+		};
+		vec("face_center", screen.faceCenter);
+		vec("face_normal", screen.faceNormal);
+		screen.faceWidth = j.value("face_width", screen.faceWidth);
+		screen.faceHeight = j.value("face_height", screen.faceHeight);
+		e.set<Screen>(screen);
+	});
 }
 
 } // namespace trillek::computers

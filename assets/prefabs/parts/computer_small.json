@@ -1,0 +1,66 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 1, 1],
+			"connection_points": ["bottom"]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.25, 0.25, 0.39],
+			"offset": [0, -0.25, 0]
+		}
+	},
+	"children": [
+		{
+			"name": "body",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/computer_small.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/parts/computer_small.png"
+				}
+			}
+		},
+		{
+			"name": "computer",
+			"components": {
+				"computer": {
+					"cpu": "tr3200",
+					"rom": "roms/type1.ffi"
+				}
+			}
+		},
+		{
+			"name": "screen",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/computer_small_screen.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/vidstand/vidstand_screen.png"
+				},
+				"screen": {"face_center": [-0.007, -0.195, -0.071], "face_normal": [0, 0, -1], "face_width": 0.283, "face_height": 0.24},
+				"device_slot": 5,
+				"wired_to": "computer"
+			}
+		}
+	]
+}

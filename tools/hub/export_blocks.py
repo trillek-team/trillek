@@ -303,10 +303,13 @@ def padded(data, fill):
 
 
 def write_glb(path, name, triangles):
+    """One mesh and one primitive. A triangle is (corners, uvs), flat shaded, or (corners, uvs, normals)."""
     vertices, indices = {}, []
-    for corners, uvs in triangles:
-        normal = normalized(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])))
-        for corner, uv in zip(corners, uvs):
+    for triangle in triangles:
+        corners, uvs = triangle[0], triangle[1]
+        flat = normalized(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])))
+        normals = triangle[2] if len(triangle) == 3 else [flat] * 3
+        for corner, uv, normal in zip(corners, uvs, normals):
             # Adding 0.0 turns -0.0 into 0.0, so equal vertices are one.
             vertex = tuple(round(value, 6) + 0.0 for value in (*corner, *normal, *uv))
             indices.append(vertices.setdefault(vertex, len(vertices)))
@@ -375,6 +378,155 @@ def write_atlas(path, plate_material, dark_material):
 
 
 # Decor: each non-shell hub object as its own .glb, in the hub's frame
+
+
+@dataclass(frozen=True)
+class DecorPart:
+    """A decor object that is also a Part type: its `props/` name, the Part's footprint in Cells, how the mesh sits in
+    the footprint on each axis (`c` centered, `min` or `max` flush with that side), and the quarter turns about +Y that
+    bring its front, where its screen or controls face, to -Z, as the Part frame has it."""
+
+    name: str
+    part: str
+    footprint: tuple
+    align: tuple
+    turns: int = 0
+    # The decor object whose flat screen is this one's display, when its own `screen` material is only a bezel.
+    display: str = ""
+    # How much bigger the Part is than the hub's object, along x, y and z once it is turned.
+    scale: tuple = (1.0, 1.0, 1.0)
+
+
+PART_DECOR = {
+    spec.name: spec
+    for spec in [
+        # 6 x 2 m: x by 6 / 2.631, and y and z together by 2 / 1.072 so the screen keeps its tilt.
+        DecorPart("screen2", "wide_screen", (6, 2, 1), ("c", "c", "max"), scale=(2.2805, 1.8657, 1.8657)),
+        DecorPart("screen1", "small_screen", (1, 1, 1), ("c", "c", "max"), 2),
+        DecorPart("screen4_body", "tiny_screen", (1, 1, 1), ("c", "c", "max")),
+        DecorPart("computer_body", "computer_small", (1, 1, 1), ("c", "min", "c"), display="screen4_body"),
+        DecorPart("console", "console", (1, 2, 1), ("c", "min", "max"), 2, display="screen1"),
+        DecorPart("consolecontrols", "console_controls", (1, 1, 1), ("c", "c", "max"), 2),
+        DecorPart("supercomputer", "supercomputer", (20, 5, 20), ("c", "c", "c")),
+    ]
+}
+SCREEN_MATERIAL = "screen"
+SWATCH_ATLAS_SIZE = 256
+SWATCH_SIZE = 16
+# A decor texture lands in the atlas's top left quarter; colors are a row of swatches below it.
+SWATCH_ROW = 192
+
+
+def turn_y(vector, quarter_turns):
+    """`vector` turned about +Y by whole quarter turns."""
+    x, y, z = vector
+    for _ in range(quarter_turns % 4):
+        x, z = z, -x
+    return (x, y, z)
+
+
+def screen_uvs(triangles):
+    """UVs for a screen's triangles, which the hub gives none: its largest face laid flat, u along the viewer's right
+    (-X, as the front faces -Z) and v down. Also the face itself: its center, normal, width and height."""
+    def edges(triangle):
+        a, b, c = (corner[0] for corner in triangle)
+        return cross(sub(b, a), sub(c, a))
+
+    # The face is the largest triangle that looks toward the front, so a slab's rim and back don't count.
+    fronts = [(edges(t), t) for t in triangles if dot(normalized(edges(t)), (0.0, 0.0, -1.0)) > 0.5]
+    if not fronts:
+        raise SystemExit("a screen does not face -Z once turned")
+    largest, on_face = max(fronts, key=lambda f: dot(f[0], f[0]))
+    normal = normalized(largest)
+    up = normalized(sub((0.0, 1.0, 0.0), scaled(normal, normal[1])))
+    right = (-1.0, 0.0, 0.0)
+    points = [corner[0] for triangle in triangles for corner in triangle]
+    u_low, u_high = min(dot(p, right) for p in points), max(dot(p, right) for p in points)
+    v_low, v_high = min(dot(p, up) for p in points), max(dot(p, up) for p in points)
+    uvs = [[((dot(corner[0], right) - u_low) / (u_high - u_low), (v_high - dot(corner[0], up)) / (v_high - v_low))
+            for corner in triangle] for triangle in triangles]
+    # The middle of the screen's bounds across the face, on the plane of the face itself.
+    center = add(add(scaled(right, (u_low + u_high) / 2), scaled(up, (v_low + v_high) / 2)),
+                 scaled(normal, dot(on_face[0][0], normal)))
+    face = {"face_center": [round(c, 3) for c in center], "face_normal": [round(n, 4) for n in normal],
+            "face_width": round(u_high - u_low, 3), "face_height": round(v_high - v_low, 3)}
+    return uvs, face
+
+
+def write_swatch_atlas(path, colors, texture):
+    """One atlas for a body: `texture` (a path or None) in the top left quarter, and each color a swatch in a row."""
+    atlas = Image.new("RGB", (SWATCH_ATLAS_SIZE,) * 2)
+    if texture:
+        atlas.paste(Image.open(texture).convert("RGB").resize((SWATCH_ATLAS_SIZE // 2,) * 2, Image.Resampling.LANCZOS))
+    for i, color in enumerate(colors):
+        swatch = Image.new("RGB", (SWATCH_SIZE,) * 2, tuple(srgb_byte(channel) for channel in color))
+        atlas.paste(swatch, (i * SWATCH_SIZE, SWATCH_ROW))
+    atlas.save(path, optimize=True)
+
+
+def export_part(spec, by_material, materials, display=None):
+    """Writes the Part's meshes to `parts/`, in the Part's frame (its footprint's center the origin, its front -Z): its
+    screen, if the object has the `screen` material, and its body, the rest on one atlas. A Part with both has
+    `<part>.glb` for the body and `<part>_screen.glb`; one with only a screen has `<part>.glb`. When `display` (another
+    object's triangles by material) is given, its `screen` is the Part's screen and the object's own is bezel, part of the
+    body. Returns what its prefab
+    needs: the footprint, the center and half extents of the box its collider is, and its screen's face (or None).
+    """
+
+    def sized(position):
+        return tuple(p * k for p, k in zip(position, spec.scale))
+
+    def turned(corner):
+        position, uv, normal = corner
+        return (sized(turn_y(position, spec.turns)), uv, turn_y(normal, spec.turns))
+
+    moved = {m: [[turned(corner) for corner in triangle] for triangle in triangles] for m, triangles in by_material.items()}
+    points = [corner[0] for triangles in moved.values() for triangle in triangles for corner in triangle]
+    low = [min(p[a] for p in points) for a in range(3)]
+    high = [max(p[a] for p in points) for a in range(3)]
+    shift = []
+    for axis, (mode, cells) in enumerate(zip(spec.align, spec.footprint)):
+        shift.append({"c": -(low[axis] + high[axis]) / 2, "min": -cells / 2 - low[axis],
+                      "max": cells / 2 - high[axis]}[mode])
+
+    def placed(by):
+        return {m: [[(add(sized(turn_y(c[0], spec.turns)), tuple(shift)), c[1], turn_y(c[2], spec.turns)) for c in triangle]
+                    for triangle in triangles] for m, triangles in by.items()}
+
+    parts = placed(by_material)
+    screen = placed(display)[SCREEN_MATERIAL] if display else parts.pop(SCREEN_MATERIAL, [])
+    face = None
+    if screen:
+        uvs_by_triangle, face = screen_uvs(screen)
+        triangles = [([c[0] for c in t], uvs, [c[2] for c in t]) for t, uvs in zip(screen, uvs_by_triangle)]
+        write_glb(OUT / (f"{spec.part}_screen.glb" if parts else f"{spec.part}.glb"), spec.part, triangles)
+    if parts:
+        colors, texture, triangles = [], None, []
+        for material_name, tris in parts.items():
+            material = materials[material_name]
+            slot = None
+            if material["texture"]:
+                texture = material["texture"]
+            else:
+                colors.append(material["color"])
+                slot = len(colors) - 1
+            for t in tris:
+                if slot is None:
+                    uvs = [(u * 0.5, v * 0.5) for _, (u, v), _ in t]
+                    if not all(0 <= u <= 0.5 and 0 <= v <= 0.5 for u, v in uvs):
+                        raise SystemExit(f"{spec.part}: a texture coordinate leaves the texture")
+                else:
+                    uvs = [((slot * SWATCH_SIZE + SWATCH_SIZE / 2) / SWATCH_ATLAS_SIZE,
+                            (SWATCH_ROW + SWATCH_SIZE / 2) / SWATCH_ATLAS_SIZE)] * 3
+                triangles.append(([c[0] for c in t], uvs, [c[2] for c in t]))
+        if len(colors) > SWATCH_ATLAS_SIZE // SWATCH_SIZE:
+            raise SystemExit(f"{spec.part} has more colors than the atlas has swatches")
+        write_glb(OUT / f"{spec.part}.glb", spec.part, triangles)
+        write_swatch_atlas(OUT / f"{spec.part}.png", colors, texture)
+    box_low = [low[a] + shift[a] for a in range(3)]
+    box_high = [high[a] + shift[a] for a in range(3)]
+    return (spec.footprint, [round((lo + hi) / 2, 3) for lo, hi in zip(box_low, box_high)],
+            [round((hi - lo) / 2, 3) for lo, hi in zip(box_low, box_high)], face)
 
 
 def prop_name(hub_object):
@@ -502,17 +654,81 @@ def write_prop(path, name, by_material, materials):
         glb.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
 
 
+# The hub's own light fixture the lamp is made of: a strip of the `Lights` material, about 0.24 x 0.24 x 0.86 m.
+LAMP_SIZE = (0.24, 0.24, 0.86)
+LAMP_TOLERANCE = 0.03
+
+
+def export_lamp():
+    """Writes `lamp.glb`: the first `Lights` fixture of the LAMP_SIZE, long along Z and flush with the top of its Cell.
+
+    A fixture is the faces of the material that share vertices.
+    """
+    positions, triangles = read_triangles(HUB / "hub.obj", {("MainWalls_Cube.021", "Lights")})
+    triangles = triangles[("MainWalls_Cube.021", "Lights")]
+    parent = list(range(len(triangles)))
+
+    def root(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    owner = {}
+    for i, corners in enumerate(triangles):
+        for corner in corners:
+            if corner in owner:
+                parent[root(i)] = root(owner[corner])
+            else:
+                owner[corner] = i
+    groups = {}
+    for i in range(len(triangles)):
+        groups.setdefault(root(i), []).append(i)
+    for group in groups.values():
+        points = [positions[c] for i in group for c in triangles[i]]
+        low = [min(p[k] for p in points) for k in range(3)]
+        high = [max(p[k] for p in points) for k in range(3)]
+        size = [b - a for a, b in zip(low, high)]
+        if all(abs(a - b) <= LAMP_TOLERANCE for a, b in zip(sorted(size), LAMP_SIZE)):
+            break
+    else:
+        raise SystemExit("no light fixture of the lamp's size in hub.obj")
+    long_axis = size.index(max(size))
+    short_axes = [k for k in range(3) if k != long_axis]
+    middle = [(a + b) / 2 for a, b in zip(low, high)]
+
+    def place(point):
+        x, y, z = (point[k] - middle[k] for k in (*short_axes, long_axis))
+        return (x, y + 0.5 - size[short_axes[1]] / 2, z)
+
+    mesh = [
+        (tuple(place(positions[c]) for c in triangles[i]), [(0.0, 0.0)] * 3)
+        for i in group
+    ]
+    write_glb(OUT / "lamp.glb", "lamp", mesh)
+    print(f"lamp: {len(mesh)} triangles, {size[short_axes[0]]:.2f} x {size[short_axes[1]]:.2f} x {size[long_axis]:.2f} m")
+
+
 def export_decor(materials):
     decor = read_decor(HUB / "hub.obj")
     names = {hub_object: prop_name(hub_object) for hub_object in decor}
     if len(set(names.values())) != len(names):
         raise SystemExit(f"two decor objects share a file name: {names}")
     PROPS.mkdir(exist_ok=True)
-    # A rerun after the hub's objects change must not leave a stale file behind.
+    # A rerun after the hub's objects change must not leave a stale file behind. A decor object that is a Part type
+    # lives in `parts/` instead.
     for stale in PROPS.glob("*.glb"):
-        if stale.stem not in names.values():
+        if stale.stem not in names.values() or stale.stem in PART_DECOR:
             stale.unlink()
     for hub_object, by_material in decor.items():
+        if names[hub_object] in PART_DECOR:
+            spec = PART_DECOR[names[hub_object]]
+            display = {names[o]: decor[o] for o in decor}[spec.display] if spec.display else None
+            footprint, center, half, face = export_part(spec, by_material, materials, display)
+            print(f"{spec.part}: footprint {footprint}, collider offset {center}, half extents {half}")
+            if face:
+                print(f"    screen {json.dumps(face)}")
+            continue
         write_prop(PROPS / f"{names[hub_object]}.glb", names[hub_object], by_material, materials)
         print(f"{names[hub_object]}: {sum(len(t) for t in by_material.values())} triangles")
 
@@ -527,6 +743,7 @@ def main():
         write_glb(OUT / f"{block.name}.glb", block.name, mesh)
         write_atlas(OUT / f"{block.name}.png", materials[block.material], materials[DARK_MATERIAL])
         print(f"{block.name}: {len(mesh)} triangles")
+    export_lamp()
     export_decor(materials)
 
 

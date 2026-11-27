@@ -152,6 +152,12 @@ A Part type cut from the hub's art: a solid Part with a plate (the hub's floor, 
 the dark panel on the others. The ramp's plate is its slope.
 _Avoid_: hub tile (that is the art's), panel, building block
 
+**Lamp**:
+A one Cell Part with a point light at its center and one of the hub's own light fixtures (a strip) set against its top face. It joins a Structure by
+any face, like a cube, so its orientation turns the strip, but it has no collider, so an Avatar walks through it. The hub's are placed from its model's light
+fixtures (`tools/hub/plan_lights.py`).
+_Avoid_: light (the Framework's component), bulb, fixture (the model's)
+
 **Root Part**:
 The one Part a Structure grows out of, which fixes the Structure's cube grid. A Part belongs to a Structure only while
 it connects back to the Root Part through other Parts. Placing a Root Part is the only way to start a Structure, and
@@ -236,9 +242,10 @@ _Avoid_: cable, link, connection (Parts connect at Connection Points), bus
 
 **Focus**:
 The state of a Player whose typing goes to one Keyboard instead of moving their Avatar. A Player enters it on the
-Keyboard they aim at. The world keeps running, and the camera eases to frame the lowest-slot Screen plugged into the
-Keyboard's Computer with mouse look off (with no Screen, the Player can still look around). The Avatar stays where it is
-until the Player leaves Focus, which eases the camera back, or the Keyboard is removed.
+Keyboard they aim at. The world keeps running, and the camera eases to the front of the lowest-slot Screen plugged into
+the Keyboard's Computer, along the normal of its face, with mouse look off (with no Screen, the Player can still look
+around). The Avatar stays where it is until the Player leaves Focus, which eases the camera back, or the Keyboard is
+removed.
 _Avoid_: typing mode, terminal mode, interacting
 
 **Vidstand**:

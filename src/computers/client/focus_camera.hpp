@@ -4,6 +4,8 @@
 
 #include <flecs.h>
 
+#include "computers/screen.hpp"
+
 namespace trillek::computers {
 
 // Client-local state on the own Avatar for the Focus camera: the camera easing to frame a Screen while the Avatar is in
@@ -37,8 +39,9 @@ struct CameraPose {
 // plugging order, so after a removed Wire the guess can differ from the Server's.
 [[nodiscard]] flecs::entity FindFocusScreen(flecs::entity keyboard);
 
-// Where a camera with vertical field of view `fovDegrees` frames the Screen entity whose world matrix is `screenWorld`:
-// in front of its face, looking straight at its middle, far enough back that the face fills most of the view.
-[[nodiscard]] CameraPose FrameScreen(const glm::mat4& screenWorld, float fovDegrees);
+// Where a camera with vertical field of view `fovDegrees` and width over height `aspect` frames the Screen entity whose
+// world matrix is `screenWorld` and whose face is `face`: in front of its face along its normal, looking straight at its
+// middle, far enough back that the face fills most of the view.
+[[nodiscard]] CameraPose FrameScreen(const glm::mat4& screenWorld, const Screen& face, float fovDegrees, float aspect);
 
 } // namespace trillek::computers

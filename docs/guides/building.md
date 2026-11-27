@@ -7,6 +7,9 @@ How Trillek's dependencies come in, and how to move them. `AGENTS.md` has the th
 The Framework comes in through CMake `FetchContent`, pinned to a Framework release tag (`GIT_TAG` in
 `CMakeLists.txt`). Set `FETCHCONTENT_SOURCE_DIR_GAME_FRAMEWORK` to a local checkout to work on both repos at once.
 
+Between tags the pin may be a commit SHA (with `GIT_SHALLOW FALSE`, since a shallow fetch can't reach one); go back to
+a tag, and `GIT_SHALLOW TRUE`, once the Framework cuts it.
+
 To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
 at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
 `build/<preset>/_deps/game_framework-*` and configure again.

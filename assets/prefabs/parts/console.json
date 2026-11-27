@@ -1,0 +1,55 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 2, 1],
+			"connection_points": ["bottom", "back"]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.444, 0.962, 0.187],
+			"offset": [0, -0.038, 0.313]
+		}
+	},
+	"children": [
+		{
+			"name": "body",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/console.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/parts/console.png"
+				}
+			}
+		},
+		{
+			"name": "screen",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/console_screen.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/vidstand/vidstand_screen.png"
+				},
+				"screen": {"face_center": [0, 0.589, 0.247], "face_normal": [0, 0.1867, -0.9824], "face_width": 0.572, "face_height": 0.287}
+			}
+		}
+	]
+}

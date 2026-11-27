@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
+#include <map>
 #include <string_view>
 #include <vector>
 
@@ -26,5 +28,22 @@ using PartTypeLookup = std::function<const PartType*(std::string_view)>;
 // sits within kMeetTolerance of one of the other's and their directions face opposite ways. The Root Part itself may go
 // only when it is the only entry. A `removed` that names no entry removes nothing.
 [[nodiscard]] bool StaysConnected(const std::vector<PartEntry>& parts, const Cell& removed, const PartTypeLookup& typeOf);
+
+// The answer to StaysConnected for every Part of one Part list, found once: the search walks every Part, so a caller that
+// asks about many Parts of a list that doesn't change builds this and asks it. `parts` and `typeOf` are only read while
+// building.
+class RemovalCheck {
+public:
+	RemovalCheck(const std::vector<PartEntry>& parts, const PartTypeLookup& typeOf);
+
+	// What StaysConnected(parts, removed, typeOf) says, from the list this was built from.
+	[[nodiscard]] bool Stays(const Cell& removed) const;
+
+private:
+	std::map<Cell, std::size_t> indexOf_;  // each entry's anchor
+	std::vector<bool> cut_;                // whether each entry is one whose removal cuts the rest off the Root Part
+	std::vector<std::size_t> unreached_;   // the entries that don't reach the Root Part as they are
+	bool hasRoot_{false};
+};
 
 } // namespace trillek::building

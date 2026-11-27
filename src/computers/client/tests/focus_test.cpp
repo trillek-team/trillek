@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <format>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include "aim/aim.hpp"
 #include "aim/client/aim_client_module.hpp"
@@ -769,4 +771,25 @@ TEST(Hint, sits_at_the_bottom_center_of_the_window) {
 	EXPECT_FLOAT_EQ(rect.x + rect.w / 2.0F, 640.0F);
 	EXPECT_GT(rect.y, 720.0F / 2.0F);
 	EXPECT_LE(rect.y + rect.h, 720.0F);
+}
+
+// A Screen frames from where its own face is and along its own normal, not the Vidstand's: a wide one hung tilted
+// down is framed from below and in front, far enough back to fit its width.
+TEST(FocusCamera, a_screen_is_framed_along_its_own_face_normal_wide_enough_to_fit) {
+	using trillek::computers::FrameScreen;
+	using trillek::computers::Screen;
+	const glm::vec3 normal = glm::normalize(glm::vec3{0.0F, -0.4F, -0.9F});
+	const Screen face{.faceCenter = {1.0F, 2.0F, 3.0F}, .faceNormal = normal, .faceWidth = 2.6F, .faceHeight = 1.0F};
+	const glm::mat4 world = glm::translate(glm::mat4{1.0F}, glm::vec3{10.0F, 0.0F, 0.0F});
+
+	const auto pose = FrameScreen(world, face, 60.0F, 16.0F / 9.0F);
+
+	// The width needs the most distance: 2.6 / (16/9) over 2 tan(30 degrees) times the 0.7 it fills.
+	const float distance = (2.6F / (16.0F / 9.0F)) / (2.0F * std::tan(glm::radians(30.0F)) * 0.7F);
+	const glm::vec3 expected = glm::vec3{11.0F, 2.0F, 3.0F} + normal * distance;
+	EXPECT_NEAR(pose.position.x, expected.x, 1e-3F);
+	EXPECT_NEAR(pose.position.y, expected.y, 1e-3F);
+	EXPECT_NEAR(pose.position.z, expected.z, 1e-3F);
+	EXPECT_NEAR(pose.pitch, std::asin(0.4F / glm::length(glm::vec3{0.0F, 0.4F, 0.9F})), 1e-3F) << "looking up at it";
+	EXPECT_NEAR(std::abs(pose.yaw), glm::pi<float>(), 1e-3F) << "back along its normal, toward +Z";
 }

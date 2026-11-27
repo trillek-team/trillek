@@ -16,7 +16,8 @@ about 1 cm.
     python tools/hub/export_blocks.py
 
 Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_floor`, `hub_floor_marked`, `hub_wall`,
-`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. It also writes the hub's decor to
+`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. It also writes `lamp.glb` there: the first `Lights` fixture of
+about 0.24 x 0.24 x 0.86 m, long along Z and flush with the top of its Cell. And it writes the hub's decor to
 `assets/models/props/` (below). Running it again gives the same files, byte for byte.
 
 - **The plate** is one whole tile of the hub, found by its object and material (`BLOCKS`), moved so its flat face is
@@ -32,13 +33,31 @@ Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_fl
 their controls, screens, computer body, supercomputer, sleeping cells, mounted table, pipes, wires and cables, doors,
 railings, airlocks, docking and the window frames. Each becomes `props/<name>.glb`,
 named for its hub object with Blender's `_Cube.NNN` suffix dropped and snake_case (`consolecontrols.glb`,
-`wires_pipes_and_cables.glb`; 21 files).
+`wires_pipes_and_cables.glb`).
 
 - **In the hub's frame**, not recentered, so placing one later needs no stored offsets.
 - **Materials carry over**: one primitive per material, with the MTL's color as `baseColorFactor` or, for the one
   textured decor material (the computer's keyboard), its texture embedded. There is no atlas, since nothing draws them.
-- **Nothing uses them yet**: no Part prefab, and nothing places them. A rerun removes a `props/` file whose object is
-  gone.
+- **Most are unused**: no Part prefab, and nothing places them. A rerun removes a `props/` file whose object is gone.
+
+**Decor Parts** are the decor objects in `PART_DECOR` that are Part types too: `wide_screen` (`screen2`), `small_screen`
+(`screen1`), `tiny_screen` (`screen4_body`), `computer_small` (`computer_body`), `console`, `console_controls`
+(`consolecontrols`) and `supercomputer`. They go to `assets/models/parts/` instead, and a rerun removes their `props/`
+file.
+
+- **In the Part's frame**: turned about +Y so the front (where the screen or controls face) is -Z, then moved so the
+  mesh sits in its footprint as `align` says on each axis, centered or flush with a side. The Part's origin is its
+  footprint's center. The printed collider offset and half extents are the mesh's box, which the prefab copies.
+- **A screen** is the object's `screen` material, written as its own mesh (`<part>_screen.glb`, or `<part>.glb` when
+  the object has nothing else) with UVs laid over its largest face, since the hub gives it none. Its face (center, normal, size) goes in the prefab's `screen`, for Focus to frame. `computer_small` and `console` have only a bezel
+  in their own `screen` material, so their Screen is the flat display next to it (`screen4_body`, `screen1`; `display`). A Part's Screen shows
+  its Computer's output through them.
+- **The body** is everything else, in one primitive: each flat color a swatch in a row of `<part>.png`, and the
+  keyboard's texture in its top left quarter. Like a block, a body has one texture.
+- **The `supercomputer`** is the hub's size, 20 x 5 x 20 Cells.
+- **Their prefabs** (`assets/prefabs/parts/`) are written by hand from the printed numbers. A Screen Part is plain, a
+  Computer Part holds a Computer, `computer_small` is a Computer and Screen wired as the Vidstand is, and
+  `console_controls` is a Keyboard.
 
 ## `plan_hub.py`
 
@@ -61,9 +80,36 @@ gives the same file. It prints how many Parts of each type, and every plate and 
 - **Ramps** go on the LVL0 room's four rims (`RIMS`), and the Root Part in the middle of its floor. Parts that don't
   connect to it are dropped.
 
+## `plan_stairs.py`
+
+    python tools/hub/plan_stairs.py
+
+Writes `stairs.json`: the wedge flights, and the `hub_wall` blocks under them, that take each of the two stairwells
+from the basement floor to the doorway at the balcony's level. The shell has the shafts and their landings but no
+steps, since the hub's own are 45 degree chamfers (see `plan_hub.py`). Each shaft is four Cells across, with a landing at
+y = -2 and y = 4 at its far end, the deck's floor at y = 1 and a doorway floor at y = 6. The shaft's floor is at
+y = -6, level with the supercomputer's floor, and `plan_stairs.py` lays it and the first landing there itself, after
+`decor.json`'s `remove_boxes` clear the shell's higher ones. Four flights, one lane of the
+shaft each, run between them (the docstring has the list), each Cell a `wedge` rising 1 m. The east shaft is the west
+one mirrored about x = 0.5. It reads the Seed and stops if a Part would land in a filled Cell, and leaves a block the
+Seed already has (the deck's floor) as it is. `build_hub.js` puts the result in the Seed.
+
+## `plan_lights.py`
+
+    python tools/hub/plan_lights.py
+
+Writes `lights.json`: a `lamp` Part for each spot of the hub that wants a light. `hub.obj` has 611 light fixtures (faces
+of its `Lights` material, joined where they share a vertex), more than a Seed should light, so the script keeps a
+fixture only when none already kept is within 2 m, the biggest first. Each kept fixture's lamp goes in the empty Cell
+nearest it that touches a Part of the shell, so it joins the Structure; a fixture with no such Cell within 1.6 Cells
+(the docking bay, past the shell) is skipped. The lamp's orientation sets its strip against the shell Part the fixture is
+nearest and along the fixture's long axis. It reads the Seed with its lamps left out, so the same hub gives the same
+file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
+
 ## `build_hub.js`
 
     node tools/hub/build_hub.js [--watch] [--minutes <n>] [--config Release|Debug]
+    node tools/hub/build_hub.js --decor
 
 Replays `hub_build.json` in a running game and writes the result to `assets/seeds/hub.json`, the shipped Seed. It needs
 a build of both Games, but not the hub's art. The same recording gives the same Seed, byte for byte.
@@ -71,6 +117,13 @@ a build of both Games, but not the hub's art. The same recording gives the same 
 It starts a Client on an empty world with gravity off for its Avatar, moves the Avatar from stand to stand, and places
 every Part with a `PlacePart` Command over the Flecs REST API, so the Server's own rules accept each one. Then it takes
 the Structure from the game's save. As fast as it goes, that is about six minutes.
+
+**`decor.json`** is what goes in the Seed besides the shell: a `hub_floor` under the supercomputer (`fill_boxes`, one type in every Cell of a box), since the model has no floor of its own, the Structure's `origin_y`, which stands its lowest Cell on the ground (the stairwells reach one below the shell's), the shell Parts it takes out (`remove`, by Cell), the Parts
+it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
+hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together. The build
+applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
+is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it to the Seed that is there, with no game, which is all a change
+to `decor.json` needs; applying it twice changes nothing.
 
 **To watch or film it**, `--watch --minutes 20` builds on a Dedicated Server over twenty minutes, with a second Client
 for you. Your Avatar has no gravity either: walk where you look, and it climbs or dives. Frame the shot, then press Enter

@@ -64,6 +64,18 @@ TEST(ConnectivityTest, a_branch_in_a_line_goes_from_its_end_but_not_from_its_mid
 	EXPECT_TRUE(Stays(line, {2, 0, 0}));
 }
 
+TEST(ConnectivityTest, one_check_answers_for_every_part_of_a_long_line) {
+	std::vector<PartEntry> line{Entry("root", {0, 0, 0})};
+	for (int x = 1; x < 3000; ++x) {
+		line.push_back(Entry("cube", {x, 0, 0}));
+	}
+	const RemovalCheck check(line, TypeOf);
+	EXPECT_TRUE(check.Stays({2999, 0, 0}));
+	EXPECT_FALSE(check.Stays({2998, 0, 0}));
+	EXPECT_FALSE(check.Stays({1, 0, 0}));
+	EXPECT_FALSE(check.Stays({0, 0, 0})) << "the Root Part goes last";
+}
+
 TEST(ConnectivityTest, a_part_in_a_loop_can_go) {
 	const std::vector<PartEntry> ring{
 		Entry("root", {0, 0, 0}), Entry("cube", {1, 0, 0}), Entry("cube", {0, 0, 1}), Entry("cube", {1, 0, 1})

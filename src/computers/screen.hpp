@@ -9,12 +9,21 @@
 #include <vector>
 
 #include <flecs.h>
+#include <glm/glm.hpp>
 
 namespace trillek::computers {
 
 // A Screen, driven by the library's Text Display Adapter (TDA): 40 x 30 characters of 8 x 8 pixels. Authored on the
-// entity that shows it, with a DeviceSlot and a WiredTo its Computer.
-struct Screen {};
+// entity that shows it, with a DeviceSlot and a WiredTo its Computer. The face is where its model shows the output, in
+// the entity's own space, which Focus frames the camera on: its middle, the direction it faces and its size in meters.
+// Level data's "screen" may give `face_center`, `face_normal` (a unit vector), `face_width` and `face_height`; what it
+// leaves out is the Vidstand's (models/vidstand/vidstand_screen.obj), tilted back a little.
+struct Screen {
+	glm::vec3 faceCenter{0.0F, 0.957F, 0.105F};
+	glm::vec3 faceNormal{0.0F, 0.1198F, 0.9928F};
+	float faceWidth{0.395F};
+	float faceHeight{0.296F};
+};
 
 inline constexpr std::uint32_t kScreenColumns = 40;
 inline constexpr std::uint32_t kScreenRows = 30;

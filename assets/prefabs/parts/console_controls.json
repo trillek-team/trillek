@@ -1,0 +1,37 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 1, 1],
+			"connection_points": ["back", "bottom"]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.452, 0.546, 0.195],
+			"offset": [0, 0, 0.305]
+		}
+	},
+	"children": [
+		{
+			"name": "keyboard",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/console_controls.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/parts/console_controls.png"
+				},
+				"keyboard": {}
+			}
+		}
+	]
+}

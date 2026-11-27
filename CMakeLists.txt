@@ -6,15 +6,17 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ── Framework (ADR 0001) ─────────────────────────────────────────────────────
-# Pinned to a Framework release tag. To take a newer Framework, bump GIT_TAG and match vcpkg.json to its manifest.
+# Pinned to a Framework release tag, or to a commit until the next tag is cut. To take a newer Framework, bump GIT_TAG and
+# match vcpkg.json to its manifest.
 # To work on both repos at once, point FETCHCONTENT_SOURCE_DIR_GAME_FRAMEWORK at a local checkout.
 include(FetchContent)
 
 FetchContent_Declare(
-    game_framework
-    GIT_REPOSITORY https://github.com/adam4813/game-framework.git
-    GIT_TAG v0.11.0
-    GIT_SHALLOW TRUE
+        game_framework
+        GIT_REPOSITORY https://github.com/adam4813/game-framework.git
+        # Instanced model draws and clustered point lights, ahead of the next tag. Back to a tag, and GIT_SHALLOW TRUE, once cut.
+        GIT_TAG 1cd94513f465c593f1f491178847637efa5aba13
+        GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(game_framework)
 
@@ -28,10 +30,10 @@ set(BUILD_DYNAMIC_VCOMPUTER OFF CACHE BOOL "" FORCE)
 set(BUILD_TOOLS_VCOMPUTER OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTS_VCOMPUTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
-    trillek_vcomputer
-    GIT_REPOSITORY https://github.com/trillek-team/trillek-vcomputer-module.git
-    GIT_TAG 1c2ea949a36252622a3d664e36ecbd294f225569
-    GIT_SUBMODULES ""
+        trillek_vcomputer
+        GIT_REPOSITORY https://github.com/trillek-team/trillek-vcomputer-module.git
+        GIT_TAG 1c2ea949a36252622a3d664e36ecbd294f225569
+        GIT_SUBMODULES ""
 )
 FetchContent_MakeAvailable(trillek_vcomputer)
 

@@ -169,7 +169,8 @@ void UpdateFraming(const flecs::entity avatar, const float deltaSeconds) {
 					fov = camera->fov;
 				}
 			});
-			const CameraPose pose = FrameScreen(screenWorld->matrix, fov);
+			constexpr float kAspect = 16.0F / 9.0F;
+			const CameraPose pose = FrameScreen(screenWorld->matrix, screen.get<Screen>(), fov, kAspect);
 			framing.position = glm::vec3(glm::inverse(avatarWorld->matrix) * glm::vec4(pose.position, 1.0F));
 			// Relative to the Avatar's facing, wrapped so the camera turns the short way round.
 			framing.yaw =

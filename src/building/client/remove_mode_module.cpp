@@ -56,7 +56,9 @@ void HighlightRemovable(const flecs::entity avatar) {
 		return;
 	}
 	if (const auto command = AimedPartRemoval(world)) {
-		const auto tint = CheckRemovePart(avatar, *command).has_value() ? kRemovableTint : kRefusedTint;
+		// The aimed Part is the same for many frames, and the connectivity search walks every Part, so it is remembered.
+		thread_local RemoveMemo memo;
+		const auto tint = CheckRemovePart(avatar, *command, &memo).has_value() ? kRemovableTint : kRefusedTint;
 		for (const flecs::entity mesh : PartMeshes(aim::AimedEntity(world))) {
 			aim::Highlight(world, mesh, tint);
 		}

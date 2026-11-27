@@ -245,7 +245,7 @@ std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer,
 	return placed;
 }
 
-std::expected<void, std::string> CheckRemovePart(const flecs::entity placer, const RemovePart& command) {
+std::expected<void, std::string> CheckRemovePart(const flecs::entity placer, const RemovePart& command, RemoveMemo* memo) {
 	const flecs::world world = WorldOf(placer.world());
 	const auto aimed = FindAimed(world, command.structure, command.anchor);
 	if (!aimed) {
@@ -258,7 +258,20 @@ std::expected<void, std::string> CheckRemovePart(const flecs::entity placer, con
 		const flecs::entity prefab = FindPartPrefab(world, type);
 		return prefab ? &prefab.get<PartType>() : nullptr;
 	};
-	if (!StaysConnected(aimed->structure.get<PartList>().parts, command.anchor, lookup)) {
+	const auto& parts = aimed->structure.get<PartList>().parts;
+	std::shared_ptr<const RemovalCheck> check;
+	if (memo == nullptr) {
+		check = std::make_shared<const RemovalCheck>(parts, lookup);
+	}
+	else if (memo->check == nullptr || memo->structure != aimed->structure.id() || memo->partCount != parts.size()) {
+		*memo = {
+			.structure = aimed->structure.id(),
+			.partCount = parts.size(),
+			.check = std::make_shared<const RemovalCheck>(parts, lookup),
+		};
+	}
+	const bool stays = (memo != nullptr ? memo->check : check)->Stays(command.anchor);
+	if (!stays) {
 		return std::unexpected(
 			command.anchor == kRootAnchor ? "the Root Part goes last" : "it would cut Parts off from the Root Part"
 		);

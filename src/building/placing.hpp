@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -10,6 +11,7 @@
 
 #include "aim/aim.hpp"
 #include "building/cell.hpp"
+#include "building/connectivity.hpp"
 #include "building/orientation.hpp"
 #include "building/structure.hpp"
 #include "netcode/netcode_module.hpp"
@@ -88,7 +90,17 @@ struct RemovePart {
 // 2. range: the Part's box is within `placer`'s Interaction Range of its eye;
 // 3. the Structure stays whole (StaysConnected): no other Part is cut off from the Root Part, and the Root Part goes
 //    only as the last Part.
-[[nodiscard]] std::expected<void, std::string> CheckRemovePart(flecs::entity placer, const RemovePart& command);
+// `memo`, when given, keeps check 3's answer for every Part of the last Structure asked about and reuses it while that
+// Structure still has as many Parts, since working it out walks every Part. Only a caller that asks every frame and can
+// bear a stale answer for a tick, like a highlight, passes one; the Server never does.
+struct RemoveMemo {
+	flecs::entity_t structure{0};
+	std::size_t partCount{0};
+	std::shared_ptr<const RemovalCheck> check;
+};
+[[nodiscard]] std::expected<void, std::string> CheckRemovePart(
+	flecs::entity placer, const RemovePart& command, RemoveMemo* memo = nullptr
+);
 
 // Whether `box` is within `placer`'s Interaction Range of its eye, or why not.
 [[nodiscard]] std::expected<void, std::string> CheckRange(flecs::entity placer, const aim::Box& box);

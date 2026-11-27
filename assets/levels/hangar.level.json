@@ -2,7 +2,7 @@
 	"singletons": {
 		"ambient_light": {
 			"color": [255, 255, 255, 255],
-			"intensity": 0.01
+			"intensity": 0.5
 		}
 	},
 	"entities": [
@@ -32,7 +32,7 @@
 			"name": "bob",
 			"components": {
 				"transform": {
-					"position": [3.0, 6.0, -2.0],
+					"position": [3.0, 7.0, -2.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"mesh": {
@@ -60,7 +60,7 @@
 			"name": "player_spawn",
 			"components": {
 				"transform": {
-					"position": [-8.0, 7.0, -3.0],
+					"position": [-8.0, 8.0, -3.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"spawn_point": {}
@@ -70,25 +70,10 @@
 			"name": "player_spawn_b",
 			"components": {
 				"transform": {
-					"position": [-8.0, 7.0, -1.0],
+					"position": [-8.0, 8.0, -1.0],
 					"rotation": [0.0, -1.5708, 0.0]
 				},
 				"spawn_point": {}
-			}
-		},
-		{
-			"name": "hangar_light",
-			"components": {
-				"transform": {
-					"position": [0.5, 12.0, 0.5]
-				},
-				"point_light": {
-					"color": [255, 115, 102, 255],
-					"intensity": 3.0,
-					"constant": 1.0,
-					"linear": 0.14,
-					"quadratic": 0.07
-				}
 			}
 		},
 		{
@@ -97,7 +82,7 @@
 				"directional_light": {
 					"direction": [1.0, -0.3, 0.0],
 					"color": [128, 128, 128, 255],
-					"intensity": 0.125,
+					"intensity": 0.4,
 					"casts_shadows": false
 				}
 			}

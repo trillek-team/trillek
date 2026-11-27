@@ -1,0 +1,20 @@
+{
+	"origin_y": 6.5,
+	"fill_boxes": [{"from": [-9, -6, -9], "to": [10, -6, 10], "type": "hub_floor"}],
+	"remove": [[-1, 8, 11]],
+	"remove_boxes": [
+		{"from": [-9, -5, -9], "to": [10, -1, 10]},
+		{"from": [-14, -5, -6], "to": [-10, 0, -3]},
+		{"from": [11, -5, -6], "to": [15, 0, -3]}
+	],
+	"parts": [
+		{"anchor": {"x": -9, "y": -5, "z": -9}, "orientation": 0, "type": "supercomputer"},
+		{"anchor": {"x": -2, "y": 6, "z": 6}, "orientation": 0, "type": "wide_screen"},
+		{"anchor": {"x": -1, "y": 8, "z": 11}, "orientation": 0, "type": "computer"},
+		{"anchor": {"x": -2, "y": 8, "z": 10}, "orientation": 0, "type": "keyboard"}
+	],
+	"wires": [
+		[[-2, 6, 6], [-1, 8, 11]],
+		[[-2, 8, 10], [-1, 8, 11]]
+	]
+}

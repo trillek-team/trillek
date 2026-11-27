@@ -24,6 +24,10 @@
 #include "building/orientation.hpp"
 #include "building/part.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
+#include "computers/computer_module.hpp"
+#include "computers/keyboard.hpp"
+#include "computers/screen.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "levels/level.hpp"
@@ -160,6 +164,12 @@ TEST_F(HubSeed, each_spawn_point_stands_clear_on_a_floor_facing_the_lvl0_room) {
 	EXPECT_EQ(points, 2);
 }
 
+TEST_F(HubSeed, the_supercomputer_stands_on_a_floor_level_with_the_stairwells) {
+	for (const Cell& cell : {Cell{-9, -6, -9}, Cell{10, -6, 10}, Cell{0, -6, 0}, Cell{-10, -6, -6}, Cell{11, -6, -6}}) {
+		EXPECT_TRUE(IsFloor(cell)) << building::PartName(cell);
+	}
+}
+
 TEST_F(HubSeed, its_lowest_part_stands_on_the_ground) {
 	const auto& pose = hub.get<building::StructurePose>();
 	float lowest = std::numeric_limits<float>::max();
@@ -168,6 +178,100 @@ TEST_F(HubSeed, its_lowest_part_stands_on_the_ground) {
 	}
 	EXPECT_NEAR(lowest, 0.0F, 1e-4F);
 	EXPECT_EQ(pose.yaw, 0.0F);
+}
+
+TEST_F(HubSeed, a_wide_screen_hangs_over_the_upper_balcony_wired_with_a_keyboard_to_a_computer_in_the_wall) {
+	const auto typeAt = [&](const Cell& anchor) { return cells.at(anchor).front().type; };
+	constexpr Cell kScreen{-2, 6, 6};
+	constexpr Cell kComputer{-1, 8, 11};
+	constexpr Cell kKeyboard{-2, 8, 10};
+	EXPECT_EQ(typeAt(kScreen), "wide_screen");
+	EXPECT_EQ(typeAt(kComputer), "computer");
+	EXPECT_EQ(typeAt(kKeyboard), "keyboard");
+	EXPECT_EQ(typeAt(kComputer + Cell{1, 0, 0}), "hub_wall") << "the wall goes on beside the Computer";
+	EXPECT_EQ(typeAt(kKeyboard + Cell{0, 0, 1}), "hub_wall") << "the Keyboard stands against the wall, not in it";
+	EXPECT_EQ(typeAt(kKeyboard + Cell{0, -1, 0}), "hub_floor") << "on the balcony's floor";
+
+	const auto& wires = hub.get<building::WireList>();
+	EXPECT_EQ(wires.wires.size(), 2U);
+	EXPECT_TRUE(building::HasWire(wires, building::MakeWire(kScreen, kComputer)));
+	EXPECT_TRUE(building::HasWire(wires, building::MakeWire(kKeyboard, kComputer)));
+}
+
+// What each hub Part type taken from the hub's decor is: its footprint and the Devices it holds.
+TEST_F(HubSeed, the_decor_part_types_have_their_footprints_and_devices) {
+	struct Expected {
+		std::string_view type;
+		Cell footprint;
+		bool screen;
+		bool keyboard;
+		bool computer;
+	};
+	const Expected expected[]{
+		{"wide_screen", {6, 2, 1}, true, false, false},
+		{"small_screen", {1, 1, 1}, true, false, false},
+		{"tiny_screen", {1, 1, 1}, true, false, false},
+		{"computer_small", {1, 1, 1}, true, false, true},
+		{"console", {1, 2, 1}, true, false, false},
+		{"console_controls", {1, 1, 1}, false, true, false},
+		{"supercomputer", {20, 5, 20}, false, false, true},
+	};
+	for (const Expected& want : expected) {
+		const flecs::entity prefab = building::FindPartPrefab(server->World(), want.type);
+		ASSERT_TRUE(prefab) << want.type;
+		EXPECT_EQ(prefab.get<PartType>().footprint, want.footprint) << want.type;
+		bool screen = false;
+		bool keyboard = false;
+		bool computer = false;
+		prefab.children([&](const flecs::entity child) {
+			screen = screen || child.has<computers::Screen>();
+			keyboard = keyboard || child.has<computers::Keyboard>();
+			computer = computer || child.has<computers::Computer>();
+		});
+		EXPECT_EQ(screen, want.screen) << want.type;
+		EXPECT_EQ(keyboard, want.keyboard) << want.type;
+		EXPECT_EQ(computer, want.computer) << want.type;
+	}
+}
+
+// The supercomputer fills the basement hall, where the shell's floor was.
+TEST_F(HubSeed, the_supercomputer_fills_the_basement_hall) {
+	constexpr Cell kAnchor{-9, -5, -9};
+	ASSERT_TRUE(cells.contains(kAnchor));
+	EXPECT_EQ(cells.at(kAnchor).front().type, "supercomputer");
+	EXPECT_EQ(cells.at(Cell{10, -1, 10}).front().type, "supercomputer") << "its far corner";
+	EXPECT_FALSE(cells.contains(Cell{11, -5, 0})) << "the east shaft's floor is left alone";
+}
+
+// The hub's lights are lamp Parts, each a point light that reaches past its own Cell and joins the shell by a face.
+TEST_F(HubSeed, the_hub_is_lit_by_lamp_parts_each_with_a_point_light) {
+	int lamps = 0;
+	for (const PartEntry& entry : Parts()) {
+		if (entry.type != "lamp") continue;
+		++lamps;
+		const flecs::entity lamp = building::FindPart(hub, entry.anchor);
+		ASSERT_TRUE(lamp) << building::PartName(entry.anchor);
+		ASSERT_TRUE(lamp.has<engine::render::PointLight>()) << building::PartName(entry.anchor);
+		EXPECT_GT(lamp.get<engine::render::PointLight>().range, 1.0F) << building::PartName(entry.anchor);
+	}
+	EXPECT_GE(lamps, 40) << "enough to light the hub's rooms";
+}
+
+// Each shaft has wedge flights between its landings, from the basement floor to the doorway at the balcony's level.
+TEST_F(HubSeed, each_stairwell_climbs_from_the_basement_floor_to_the_doorway_by_wedges) {
+	for (const int side : {1, -1}) {
+		const auto x = [side](const int west) { return side == 1 ? west : 1 - west; };
+		int wedges = 0;
+		for (const PartEntry& entry : Parts()) {
+			wedges += entry.type == "wedge" && (side == 1 ? entry.anchor.x < 0 : entry.anchor.x > 0) ? 1 : 0;
+		}
+		EXPECT_EQ(wedges, 24) << "four flights of 4, 3, 3 and 2 wedges across two lanes";
+		// The first and last wedges of the climb: on the basement floor, and meeting the doorway's floor.
+		EXPECT_EQ(cells.at(Cell{x(-10), -5, -6}).front().type, "wedge");
+		EXPECT_TRUE(IsFloor(Cell{x(-10), -6, -6})) << "the first one stands on the basement floor";
+		EXPECT_EQ(cells.at(Cell{x(-11), 6, -4}).front().type, "wedge");
+		EXPECT_TRUE(IsFloor(Cell{x(-10), 6, -4})) << "and the last one meets the doorway's floor";
+	}
 }
 
 } // namespace

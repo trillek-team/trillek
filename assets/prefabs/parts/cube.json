@@ -9,7 +9,7 @@
 		},
 		"material": {
 			"color": [230, 230, 230, 255],
-			"unlit": true
+			"unlit": false
 		},
 		"albedo": {
 			"path": "models/parts/cube.png"

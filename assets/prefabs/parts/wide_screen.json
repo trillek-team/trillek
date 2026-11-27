@@ -1,0 +1,50 @@
+{
+	"components": {
+		"part": {
+			"footprint": [6, 2, 1],
+			"connection_points": [
+				{"position": [-2.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [-1.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [-0.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [0.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [1.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [2.5, -0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [-2.5, 0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [-1.5, 0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [-0.5, 0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [0.5, 0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [1.5, 0.5, 0.5], "direction": [0, 0, 1]},
+				{"position": [2.5, 0.5, 0.5], "direction": [0, 0, 1]}
+			]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [2.999, 0.911, 0.414],
+			"offset": [0, 0, 0.086]
+		}
+	},
+	"children": [
+		{
+			"name": "screen",
+			"components": {
+				"transform": {
+					"position": [0, 0, 0]
+				},
+				"mesh": {
+					"path": "models/parts/wide_screen.glb"
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true
+				},
+				"albedo": {
+					"path": "models/vidstand/vidstand_screen.png"
+				},
+				"screen": {"face_center": [0, 0, 0.086], "face_normal": [0, -0.4136, -0.9105], "face_width": 6, "face_height": 2}
+			}
+		}
+	]
+}

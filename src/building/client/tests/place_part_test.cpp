@@ -329,5 +329,25 @@ TEST_F(PlacePartTest, a_refused_place_part_changes_nothing_anywhere) {
 	ExpectStructuresMatch(TheServer().World(), bob.World());
 }
 
+// A Part whose footprint is an even number of Cells wide has no Cell center at the middle of a face, so it needs
+// Connection Points of its own on Cell centers to snap onto anything, or its Ghost never shows.
+TEST_F(PlacePartTest, parts_with_an_even_footprint_snap_onto_a_part_by_connection_points_on_cell_centers) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	for (const char* type : {"wide_screen", "supercomputer"}) {
+		const flecs::entity prefab = FindPartPrefab(alice.World(), type);
+		ASSERT_TRUE(prefab) << type;
+		const auto& points = prefab.get<PartType>().connectionPoints;
+		int snaps = 0;
+		for (std::uint32_t point = 0; point < points.size(); ++point) {
+			const auto orientation = OrientationFacing(points[point].direction, Face::Top, 0);
+			if (orientation && SnapPlacement(alice.World(), On(alice, origin, {}, Face::Top, type, *orientation, point))) {
+				++snaps;
+			}
+		}
+		EXPECT_GT(snaps, 0) << type << " snaps onto the Root Part's top by none of its Connection Points";
+	}
+}
+
 } // namespace
 } // namespace trillek::building

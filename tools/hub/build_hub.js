@@ -2,6 +2,9 @@
  * Builds the hub in a running game, the way a Player would, and keeps the result as the shipped Seed.
  *
  *   node tools/hub/build_hub.js [--watch] [--minutes <n>] [--config Release|Debug]
+ *   node tools/hub/build_hub.js --decor
+ *
+ * --decor takes no game: it puts decor.json's Parts and Wires into the Seed that is already there.
  *
  * It starts a Client on an empty world, flies its Avatar (gravity off) from stand to stand and places every Part of
  * hub_build.json through the game's own Commands, over the Flecs REST API. Once every Part is there it ends the game
@@ -26,6 +29,9 @@ const {connect} = require("../flecs-api");
 const REPO = path.resolve(__dirname, "../..");
 const RECORDING = path.join(__dirname, "hub_build.json");
 const SEED = path.join(REPO, "assets/seeds/hub.json");
+const DECOR = path.join(__dirname, "decor.json");
+const LIGHTS = path.join(__dirname, "lights.json");
+const STAIRS = path.join(__dirname, "stairs.json");
 
 // The Integrated Server's world serves this many ports above its Client's (apps/client/main.cpp).
 const INTEGRATED_PORT_OFFSET = 2;
@@ -52,9 +58,10 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const partKey = (part) => `${part.type} ${part.anchor.x},${part.anchor.y},${part.anchor.z} ${part.orientation}`;
 
 function parseArguments(argv) {
-	const options = {config: "Release", minutes: 0, watch: false};
+	const options = {config: "Release", decor: false, minutes: 0, watch: false};
 	for (let i = 0; i < argv.length; ++i) {
 		if (argv[i] === "--watch") options.watch = true;
+		else if (argv[i] === "--decor") options.decor = true;
 		else if (argv[i] === "--minutes" && Number(argv[i + 1]) > 0) options.minutes = Number(argv[++i]);
 		else if (argv[i] === "--config" && argv[i + 1]) options.config = argv[++i];
 		else throw new Error(`Unknown or incomplete argument ${argv[i]}`);
@@ -339,9 +346,44 @@ async function buildWatched(processes, port, savePath, steps, minutes) {
 	}
 }
 
+const cellKey = (c) => `${c.x},${c.y},${c.z}`;
+
+// Puts decor.json's, stairs.json's and lights.json's Parts, and decor.json's Wires, in the Structure: the shell Parts decor.json names
+// (`remove`, by Cell, and `remove_boxes`, by corners) are taken out for them, and the Parts are put in, after the shell.
+// The Wires are the only ones the Seed has. Applying it twice changes nothing.
+function applyDecor(structure) {
+	const decor = JSON.parse(fs.readFileSync(DECOR, "utf8"));
+	const stairs = JSON.parse(fs.readFileSync(STAIRS, "utf8"));
+	// `fill_boxes` put one Part type in every Cell of a box, such as a floor.
+	const filled = (decor.fill_boxes || []).flatMap(({from, to, type, orientation}) => {
+		const cells = [];
+		for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) for (let z = from[2]; z <= to[2]; z++) {
+			cells.push({anchor: {x, y, z}, orientation: orientation || 0, type});
+		}
+		return cells;
+	});
+	const lights = JSON.parse(fs.readFileSync(LIGHTS, "utf8"));
+	const added = [...decor.parts, ...stairs.parts, ...filled, ...lights.parts];
+	const taken = new Set([...decor.remove.map(([x, y, z]) => `${x},${y},${z}`), ...added.map((p) => cellKey(p.anchor))]);
+	const inBox = (part) => (decor.remove_boxes || []).some(({from, to}) => {
+		const at = [part.anchor.x, part.anchor.y, part.anchor.z];
+		return at.every((c, i) => from[i] <= c && c <= to[i]);
+	});
+	// A lamp the plan no longer has goes too, so a changed plan doesn't leave the old ones.
+	const parts = structure.parts.parts.filter((part) => part.type !== "lamp" && !taken.has(cellKey(part.anchor)) && !inBox(part));
+	structure.parts.parts = parts.concat(added);
+	// Where the Structure stands, when the decor reaches below the shell's lowest Cell: its lowest Cell rests on the ground.
+	if (decor.origin_y !== undefined) structure.pose.origin.y = decor.origin_y;
+	const cell = ([x, y, z]) => ({x, y, z});
+	// A Wire's ends are in order, as the game stores it.
+	const before = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+	structure.wires = {wires: decor.wires.map((ends) => ends.sort(before)).map(([a, b]) => ({a: cell(a), b: cell(b)}))};
+}
+
 // The Structure alone, with one Part a line, so a change to the hub reads as one in a diff.
 function writeSeed(save) {
 	const [structure] = save.structures;
+	applyDecor(structure);
 	const parts = structure.parts.parts.map((part) => `\t\t\t\t\t${JSON.stringify(part)}`).join(",\n");
 	const seed = `{
 	"version": ${save.version},
@@ -366,6 +408,12 @@ ${parts}
 
 async function main() {
 	const options = parseArguments(process.argv.slice(2));
+	if (options.decor) {
+		// Only decor.json changed: write the Seed again from itself, with no game.
+		writeSeed(JSON.parse(fs.readFileSync(SEED, "utf8")));
+		console.log(`Wrote ${path.relative(REPO, SEED)}`);
+		return;
+	}
 	const port = Number(process.env.FLECS_REST_PORT || 27760);
 	const steps = JSON.parse(fs.readFileSync(RECORDING, "utf8"));
 	const directory = fs.mkdtempSync(path.join(os.tmpdir(), "trillek-hub-build-"));

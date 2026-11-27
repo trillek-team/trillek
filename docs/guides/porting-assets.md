@@ -39,6 +39,11 @@ the screenshots show it upright, textured, facing +Z (the Avatar body faces -Z, 
   Blender, import with no axis conversion (`forward_axis="Y"`, `up_axis="Z"`), transform the mesh data so Blender
   holds `(z, x, y)`, and export Y-up. The validator reports 0 errors, 0 warnings.
 
+- **The hub's screens and computers** (`assets/models/parts/wide_screen.glb` and the rest): cut from the hub's decor
+  by `tools/hub/export_blocks.py`, which moves each into its Part's frame (origin at its footprint's center, front
+  at -Z) and folds its colors into one atlas, since the Framework draws a mesh with one texture. A screen's mesh is its
+  own file with UVs the hub never had. `tools/hub/README.md` has the details.
+
 ## Raylib 5.5 glTF constraints
 
 These come from `rmodels.c` (vcpkg's build tree, `raylib/src/5.5-*/src/rmodels.c`), not the glTF spec, and they decide

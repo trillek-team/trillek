@@ -1,0 +1,160 @@
+"""Finds where the hub's lamps go and writes lights.json.
+
+Run it from the repo root:  python tools/hub/plan_lights.py
+
+The hub's model has 611 light fixtures (the `Lights` material). It joins each fixture's faces, then keeps one whenever
+none kept is within SPACING m, the biggest first so a strip beats a bulb. Each kept fixture becomes a `lamp` Part in the
+empty Cell next to the Seed's shell that is nearest it, so it joins the Structure. The lamp's mesh (`lamp.glb`, a
+fixture of the model's) is flush with its Cell's top and long along its Z, so the orientation puts that face against
+the shell and the strip along the fixture's. It reads the Seed with its lamps left out, so running it again gives the
+same file.
+"""
+
+import collections
+import json
+import math
+import pathlib
+import sys
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from plan_hub import oriented  # noqa: E402  the grid's 24 orientations, as the game has them
+OBJ = REPO / "assets" / "models" / "hub" / "hub.obj"
+SEED = REPO / "assets" / "seeds" / "hub.json"
+OUT = REPO / "tools" / "hub" / "lights.json"
+
+# Cell (x, y, z) is centered at (x, y, z + 0.8) in hub.obj (see plan_hub.py), and the Seed's Cells are plan_hub's less
+# its ROOT, (-3, -1, 2).
+GRID_Z = 0.8
+SEED_SHIFT = (3, 1, -2)
+# A kept fixture's nearest neighbor is at least this far, in meters.
+SPACING = 2.0
+# The farthest from its fixture a lamp's Cell may be, in Cells; farther means the fixture is outside the hub.
+REACH = 1.6
+
+# The Part types a lamp can hang on, and the footprints of the rest.
+SOLID = {"hub_floor", "hub_floor_marked", "hub_wall", "hub_ceiling", "cube", "root"}
+FOOTPRINTS = {
+    "hub_ramp": (1, 1, 2),
+    "wedge": (1, 1, 1),
+    "console": (1, 2, 1),
+    "vidstand": (1, 2, 1),
+    "wide_screen": (6, 2, 1),
+    "supercomputer": (20, 5, 20),
+}
+
+FACE_STEPS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+
+
+def read_fixtures():
+    """The `Lights` fixtures as (volume, center, long axis) triples, in the model's meters."""
+    vertices, faces, owner_name, material = [], [], None, None
+    for line in OBJ.read_text(errors="ignore").splitlines():
+        if line.startswith("v "):
+            vertices.append(tuple(float(c) for c in line.split()[1:4]))
+        elif line.startswith("usemtl "):
+            material = line.split()[1]
+        elif line.startswith("f ") and material == "Lights":
+            faces.append([int(t.split("/")[0]) - 1 for t in line.split()[1:]])
+    parent = list(range(len(faces)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    seen = {}
+    for i, face in enumerate(faces):
+        for v in face:
+            if v in seen:
+                parent[find(i)] = find(seen[v])
+            else:
+                seen[v] = i
+    groups = collections.defaultdict(list)
+    for i in range(len(faces)):
+        groups[find(i)].append(i)
+    fixtures = []
+    for group in groups.values():
+        points = [vertices[v] for i in group for v in faces[i]]
+        low = [min(p[k] for p in points) for k in range(3)]
+        high = [max(p[k] for p in points) for k in range(3)]
+        center = tuple((a + b) / 2 for a, b in zip(low, high))
+        size = [b - a for a, b in zip(low, high)]
+        fixtures.append((math.prod(max(e, 0.01) for e in size), center, size.index(max(size))))
+    return fixtures
+
+
+def in_cells(point):
+    return (point[0] + SEED_SHIFT[0], point[1] + SEED_SHIFT[1], point[2] - GRID_Z + SEED_SHIFT[2])
+
+
+def mounting(cell, at, long_axis, solid):
+    """The orientation that puts the lamp's top against the filled neighbor the fixture is nearest, and its Z along the
+    fixture's long axis when it can (when it can't, the fixture points into the shell, and any spin will do)."""
+    toward = [c - a for c, a in zip(at, cell)]
+    top = max(
+        (s for s in FACE_STEPS if (cell[0] + s[0], cell[1] + s[1], cell[2] + s[2]) in solid),
+        key=lambda s: sum(a * b for a, b in zip(s, toward)),
+    )
+    along = [(1, 0, 0), (0, 1, 0), (0, 0, 1)][long_axis]
+    options = [o for o in range(24) if oriented((0, 1, 0), o) == top]
+    fitting = [o for o in options if all(abs(a) == abs(b) for a, b in zip(oriented((0, 0, 1), o), along))]
+    return (fitting or options)[0]
+
+
+def main():
+    seed = json.loads(SEED.read_text())
+    parts = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp"]
+    anchor = lambda p: (p["anchor"]["x"], p["anchor"]["y"], p["anchor"]["z"])  # noqa: E731
+    # What a lamp can hang on: a Part of one Cell with a Connection Point on every face. A Part of more Cells (a ramp,
+    # the supercomputer) may have its anchor beside a lamp without touching it, so its Cells, as far as they can reach
+    # from the anchor in any turn, are off limits instead.
+    solid = {anchor(p) for p in parts if p["type"] in SOLID}
+    filled = solid | {
+        (x + dx, y + dy, z + dz)
+        for p in parts
+        if p["type"] not in SOLID
+        for x, y, z in [anchor(p)]
+        for fx, fy, fz in [FOOTPRINTS.get(p["type"], (1, 1, 1))]
+        # A turned Part can reach either way along an axis, so a ramp's box is the same on both sides; the rest are
+        # turned 0 in the Seed, so their Cells run up from the anchor.
+        for low in [-1 if p["type"] == "hub_ramp" else 0]
+        for dx in range(low, fx)
+        for dy in range(low, fy)
+        for dz in range(low, fz)
+    }
+    kept = []
+    for _, center, long_axis in sorted(read_fixtures(), key=lambda f: (-f[0], f[1])):
+        if all(math.dist(center, other[0]) >= SPACING for other in kept):
+            kept.append((center, long_axis))
+    cells, dropped = {}, 0
+    for center, long_axis in sorted(kept):
+        at = in_cells(center)
+        best = None
+        base = tuple(round(c) for c in at)
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                for dz in range(-2, 3):
+                    cell = (base[0] + dx, base[1] + dy, base[2] + dz)
+                    if cell in filled or cell in cells:
+                        continue
+                    if not any((cell[0] + s[0], cell[1] + s[1], cell[2] + s[2]) in solid for s in FACE_STEPS):
+                        continue
+                    distance = math.dist(cell, at)
+                    if distance <= REACH and (best is None or distance < best[0]):
+                        best = (distance, cell)
+        if best is None:
+            dropped += 1
+        else:
+            cells[best[1]] = (at, long_axis)
+    lights = []
+    for cell in sorted(cells):
+        at, long_axis = cells[cell]
+        lights.append({"anchor": dict(zip("xyz", cell)), "orientation": mounting(cell, at, long_axis, solid), "type": "lamp"})
+    lamps = lights
+    OUT.write_text(json.dumps({"parts": lights}, indent="\t") + "\n")
+    print(f"{len(kept)} fixtures kept, {dropped} outside the hub, {len(lamps)} lamps")
+
+
+main()

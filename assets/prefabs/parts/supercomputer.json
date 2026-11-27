@@ -1,0 +1,53 @@
+{
+	"components": {
+		"part": {
+			"footprint": [20, 5, 20],
+			"connection_points": [
+				{"position": [-0.5, 2.5, -0.5], "direction": [0, 1, 0]},
+				{"position": [-0.5, 2.5, 0.5], "direction": [0, 1, 0]},
+				{"position": [0.5, 2.5, -0.5], "direction": [0, 1, 0]},
+				{"position": [0.5, 2.5, 0.5], "direction": [0, 1, 0]},
+				{"position": [-0.5, -2.5, -0.5], "direction": [0, -1, 0]},
+				{"position": [-0.5, -2.5, 0.5], "direction": [0, -1, 0]},
+				{"position": [0.5, -2.5, -0.5], "direction": [0, -1, 0]},
+				{"position": [0.5, -2.5, 0.5], "direction": [0, -1, 0]},
+				{"position": [10, 0, -0.5], "direction": [1, 0, 0]},
+				{"position": [10, 0, 0.5], "direction": [1, 0, 0]},
+				{"position": [-10, 0, -0.5], "direction": [-1, 0, 0]},
+				{"position": [-10, 0, 0.5], "direction": [-1, 0, 0]},
+				{"position": [-0.5, 0, -10], "direction": [0, 0, -1]},
+				{"position": [0.5, 0, -10], "direction": [0, 0, -1]},
+				{"position": [-0.5, 0, 10], "direction": [0, 0, 1]},
+				{"position": [0.5, 0, 10], "direction": [0, 0, 1]}
+			]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "mesh",
+			"mesh_path": "models/parts/supercomputer.glb"
+		},
+		"mesh": {
+			"path": "models/parts/supercomputer.glb"
+		},
+		"material": {
+			"color": [70, 150, 140, 255],
+			"unlit": false
+		},
+		"albedo": {
+			"path": "models/parts/supercomputer.png"
+		}
+	},
+	"children": [
+		{
+			"name": "computer",
+			"components": {
+				"computer": {
+					"cpu": "tr3200",
+					"rom": "roms/type1.ffi"
+				}
+			}
+		}
+	]
+}

@@ -16,12 +16,7 @@ namespace trillek::computers {
 
 namespace {
 
-// The Screen model's face (models/vidstand/vidstand_screen.obj) in the Screen entity's own space: its middle, the
-// direction it faces (tilted back a little) and its height.
-constexpr glm::vec3 kFaceCenter{0.0F, 0.957F, 0.105F};
-constexpr glm::vec3 kFaceNormal{0.0F, 0.1198F, 0.9928F};
-constexpr float kFaceHeight = 0.296F;
-// How much of the view's height the face fills.
+// How much of the view the face fills, along whichever of its height and width fills it more.
 constexpr float kFaceFill = 0.7F;
 
 struct SlottedScreen {
@@ -118,11 +113,12 @@ flecs::entity FindFocusScreen(const flecs::entity keyboard) {
 	return lowest == screens.end() ? flecs::entity{} : lowest->screen;
 }
 
-CameraPose FrameScreen(const glm::mat4& screenWorld, const float fovDegrees) {
-	const glm::vec3 center = glm::vec3(screenWorld * glm::vec4(kFaceCenter, 1.0F));
-	const glm::vec3 normal = glm::normalize(glm::vec3(screenWorld * glm::vec4(kFaceNormal, 0.0F)));
+CameraPose FrameScreen(const glm::mat4& screenWorld, const Screen& face, const float fovDegrees, const float aspect) {
+	const glm::vec3 center = glm::vec3(screenWorld * glm::vec4(face.faceCenter, 1.0F));
+	const glm::vec3 normal = glm::normalize(glm::vec3(screenWorld * glm::vec4(face.faceNormal, 0.0F)));
 	const float halfFov = glm::radians(fovDegrees) / 2.0F;
-	const float distance = kFaceHeight / (2.0F * std::tan(halfFov) * kFaceFill);
+	const float height = std::max(face.faceHeight, face.faceWidth / aspect);
+	const float distance = height / (2.0F * std::tan(halfFov) * kFaceFill);
 	const glm::vec3 look = -normal;
 	return {
 		.position = center + normal * distance,

@@ -9,7 +9,7 @@
 		},
 		"material": {
 			"color": [255, 255, 255, 255],
-			"unlit": true
+			"unlit": false
 		},
 		"albedo": {
 			"path": "models/parts/hub_floor.png"
