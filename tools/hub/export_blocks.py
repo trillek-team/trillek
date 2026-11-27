@@ -43,6 +43,9 @@ SHELL = {
 }
 # raylib reads 16-bit indices, so a primitive stays well under 65536 vertices.
 MAX_PRIMITIVE_TRIANGLES = 20000
+# How far a block's hidden dark face under its plate is sunk below where the plate's bevel meets the box: far enough
+# that the depth buffer keeps it behind the plate from across the build platforms.
+SUNK_DEPTH = 0.2
 
 ATLAS_SIZE = 512
 # The plate fills the atlas's top left, wrapped PLATE_MARGIN texels past its edges so filtering never reaches the dark.
@@ -238,23 +241,29 @@ def dark_polygon(corners, inside):
     return [([corners[0], corners[i], corners[i + 1]], [DARK_UV] * 3) for i in range(1, len(corners) - 1)]
 
 
-def dark_box(low, high):
+def dark_box(low, high, sunk_face=None):
+    """A box in the dark color. The face toward `sunk_face` (an outward direction along an axis), if given, is sunk
+    SUNK_DEPTH into the box, the sides still reaching the box's edge."""
     inside = scaled(add(low, high), 0.5)
     triangles = []
     for axis in range(3):
         u, v = (axis + 1) % 3, (axis + 2) % 3
         for end in (low, high):
+            side = 1 if end is high else -1
+            at = end[axis] - (side * SUNK_DEPTH if sunk_face and sunk_face[axis] == side else 0.0)
             corners = []
             for at_u, at_v in ((low, low), (high, low), (high, high), (low, high)):
                 corner = [0.0, 0.0, 0.0]
-                corner[axis], corner[u], corner[v] = end[axis], at_u[u], at_v[v]
+                corner[axis], corner[u], corner[v] = at, at_u[u], at_v[v]
                 corners.append(tuple(corner))
             triangles += dark_polygon(corners, inside)
     return triangles
 
 
 def cube_mesh(block, plate, thickness):
-    """A 1 m cube: the plate flush with its `out` face on a dark panel, and the other five faces dark."""
+    """A 1 m cube: the plate flush with its `out` face, its bevel down to a dark box, and the other five faces dark.
+    The box's face under the plate is sunk: only `thickness` behind the plate's, it z-fights with it from far off, a
+    whole block at a time. It stays, sunk, since it is what shows dark through the seams between plates."""
 
     def place(corner):
         x, y, depth = corner
@@ -262,7 +271,7 @@ def cube_mesh(block, plate, thickness):
 
     low = tuple(-0.5 + (thickness if axis < 0 else 0) for axis in block.out)
     high = tuple(0.5 - (thickness if axis > 0 else 0) for axis in block.out)
-    return placed_plate(plate, place) + dark_box(low, high)
+    return placed_plate(plate, place) + dark_box(low, high, block.out)
 
 
 def ramp_mesh(plate, thickness):
@@ -280,16 +289,18 @@ def ramp_mesh(plate, thickness):
         # The bevel at the low end dips out of the Cell.
         triangles += above_floor(placed_plate(plate, place))
     low_end = min(corner[2] for corners, _ in triangles for corner in corners)
-    # The dark wedge, its slope `thickness` under the plates' faces.
+    # The dark wedge, its slope `thickness` under the plates' faces. Its slope face is sunk SUNK_DEPTH further, as a
+    # block's is, and cut back to the wedge's bottom and back.
     drop = thickness * math.sqrt(5)
     profile = [(drop - 1, -0.5), (1.0, -0.5), (1.0, 0.5 - drop / 2)]
     left = [(-0.5, y, z) for z, y in profile]
     right = [(0.5, y, z) for z, y in profile]
     inside = (0.0, -0.3, 0.5)
     triangles += dark_polygon(left, inside) + dark_polygon(right, inside)
-    for i in (1, 2):
-        j = (i + 1) % 3
-        triangles += dark_polygon([left[i], left[j], right[j], right[i]], inside)
+    triangles += dark_polygon([left[1], left[2], right[2], right[1]], inside)
+    sunk = [(drop - 1 + math.sqrt(5) * SUNK_DEPTH, -0.5), (1.0, 0.5 - drop / 2 - math.sqrt(5) / 2 * SUNK_DEPTH)]
+    triangles += dark_polygon([(-0.5, sunk[0][1], sunk[0][0]), (-0.5, sunk[1][1], sunk[1][0]),
+                               (0.5, sunk[1][1], sunk[1][0]), (0.5, sunk[0][1], sunk[0][0])], inside)
     # The bottom reaches out under the cut bevel.
     bottom = [(-0.5, -0.5, low_end), (-0.5, -0.5, 1.0), (0.5, -0.5, 1.0), (0.5, -0.5, low_end)]
     return triangles + dark_polygon(bottom, inside)

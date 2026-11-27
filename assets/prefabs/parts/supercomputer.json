@@ -33,7 +33,8 @@
 		},
 		"material": {
 			"color": [70, 150, 140, 255],
-			"unlit": false
+			"unlit": false,
+			"double_sided": true
 		},
 		"albedo": {
 			"path": "models/parts/supercomputer.png"
