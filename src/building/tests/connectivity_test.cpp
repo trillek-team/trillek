@@ -111,5 +111,15 @@ TEST(ConnectivityTest, a_part_of_an_unknown_type_has_no_connection_points) {
 	EXPECT_FALSE(Stays(parts, {0, 0, -1}));
 }
 
+TEST(ConnectivityTest, two_parts_are_joined_only_where_their_connection_points_meet) {
+	const PartType cube = Cube();
+	const PartType wedge = Wedge();
+	EXPECT_TRUE(PartsJoined(Entry("cube", {0, 0, 0}), cube, Entry("cube", {1, 0, 0}), cube));
+	EXPECT_TRUE(PartsJoined(Entry("cube", {0, 0, 0}), cube, Entry("wedge", {0, 1, 0}), wedge)) << "by its bottom";
+	EXPECT_FALSE(PartsJoined(Entry("cube", {0, 0, 0}), cube, Entry("wedge", {0, 0, 1}), wedge)) << "its slope";
+	EXPECT_FALSE(PartsJoined(Entry("cube", {0, 0, 0}), cube, Entry("cube", {2, 0, 0}), cube)) << "a gap";
+	EXPECT_FALSE(PartsJoined(Entry("cube", {0, 0, 0}), cube, Entry("cube", {1, 1, 0}), cube)) << "only an edge";
+}
+
 } // namespace
 } // namespace trillek::building

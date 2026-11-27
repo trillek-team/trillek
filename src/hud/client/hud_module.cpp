@@ -246,7 +246,7 @@ void UpdateHudText(const flecs::world& world) {
 
 	SetText(world.lookup("HangarSceneRoot::HudRoot::ModeLabel"), HudModeName(mode));
 	SetText(world.lookup("HangarSceneRoot::HudRoot::WireState"), HudWireState(mode == HudMode::Wire, wire.first.has_value()));
-	SetText(world.lookup("HangarSceneRoot::HudRoot::Hints"), HudHints(mode, build.selected == 0));
+	SetText(world.lookup("HangarSceneRoot::HudRoot::Hints"), HudHints(mode, build.selected == 0, build.hold.active));
 	SetText(world.lookup("HangarSceneRoot::HudRoot::CursorTag"), HudCursorTag(locked, cursor.altHeld));
 }
 
@@ -342,11 +342,16 @@ std::string HudWireState(const bool wireMode, const bool firstPicked) {
 	return firstPicked ? "first end picked: aim at the second Part" : "aim at a Part to start a Wire";
 }
 
-std::string HudHints(const HudMode mode, const bool rootPart) {
+std::string HudHints(const HudMode mode, const bool rootPart, const bool held) {
 	switch (mode) {
 	case HudMode::Build:
-		return std::string{"left click place  |  R spin  |  wheel or 1-"} + std::to_string(building::kPartTypeKeyCount) +
-			" pick  |  Tab page  |  " + (rootPart ? "= / - height" : "T attach");
+		if (held) {
+			return std::string{"left click place  |  arrows, PgUp / PgDn nudge  |  R spin  |  "} +
+				(rootPart ? "= / - height" : "T attach  |  F flip") + "  |  H or Escape release";
+		}
+		return std::string{"left click place  |  H hold  |  R spin  |  wheel or 1-"} +
+			std::to_string(building::kPartTypeKeyCount) + " pick  |  Tab page  |  " +
+			(rootPart ? "= / - height" : "T attach  |  F flip");
 	case HudMode::Wire: return "left click pick an end  |  Escape cancel";
 	case HudMode::Remove: return "left click remove the aimed Part";
 	case HudMode::Walk: break;

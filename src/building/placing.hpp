@@ -45,10 +45,14 @@ struct PlaceRoot {
 // That the ground under it faces up is the Client's to check, from the Aim; the Server never recomputes the ray.
 [[nodiscard]] std::expected<void, std::string> CheckPlaceRoot(flecs::entity placer, const PlaceRoot& command);
 
+// The most Cells a Nudge moves a Part along each of its Structure's axes, either way.
+inline constexpr std::int32_t kMaxNudge = 10;
+
 // The Action Command that grows a Structure by one Part: the aimed Part, by its Structure's Network Id and its anchor
 // Cell, and its aimed face, along the Structure's grid; then what to place there: a Part type's name (as in
 // kPartTypes), its orientation (0 to 23) and which of the type's Connection Points, by index in its Part type, attaches
-// to the aimed face. Where the new Part goes follows from these (see CheckPlacePart). Registered as "place_part".
+// to the aimed face; and the Nudge, `offset`, in Cells along the grid, moving the Part from where it attaches. Where
+// the new Part goes follows from these (see CheckPlacePart). Registered as "place_part".
 struct PlacePart {
 	netcode::NetworkId structure;
 	Cell anchor;
@@ -56,13 +60,18 @@ struct PlacePart {
 	std::string type;
 	std::uint32_t orientation{0};
 	std::uint32_t connectionPoint{0};
+	Cell offset;
 
 	[[nodiscard]] bool operator==(const PlacePart&) const = default;
 };
 
+// Whether every axis of the Nudge `offset` is within kMaxNudge.
+[[nodiscard]] bool WithinNudgeLimit(const Cell& offset);
+
 // Where the Part `command` asks for would go, with no placer: checks 1, 3 and 4 of CheckPlacePart (the Structure and
-// aimed Part exist, the type and Connection Point are valid, the Connection Points meet), or none when one fails. For
-// posing another Player's Ghost, which has no range or free-Cell check.
+// aimed Part exist, the type and Connection Point are valid, the Connection Points meet, the Nudge is within its
+// limit), or none when one fails. For posing a Ghost, which has no range, free-Cell or join check, so a nudged Ghost
+// shows wherever it is moved, even over a gap.
 [[nodiscard]] std::optional<PartEntry> SnapPlacement(const flecs::world& world, const PlacePart& command);
 
 // Whether the Avatar `placer` may place the Part `command` asks for and, if so, the Part list entry it adds, or why
@@ -72,9 +81,11 @@ struct PlacePart {
 // 3. the type names a Part prefab, and the orientation and Connection Point are ones it has;
 // 4. the aimed face has a Connection Point, and the chosen one, turned by the orientation, faces it head on. The new
 //    Part is posed so the two meet and its footprint lands on whole Cells: snapping is fully determined, with no
-//    search for a free Cell;
+//    search for a free Cell. Then the Nudge moves it, and must be within kMaxNudge;
 // 5. the new Part's Cells are free in this Structure;
-// 6. its box overlaps no other Structure's Part and no Avatar's capsule, `placer`'s own included. There's no check
+// 6. when nudged: its box is within `placer`'s Interaction Range, and a Connection Point of it meets one of a Part of
+//    this Structure, so it still joins the Structure, if not where it was aimed;
+// 7. its box overlaps no other Structure's Part and no Avatar's capsule, `placer`'s own included. There's no check
 //    against the level: the Framework has no overlap query.
 [[nodiscard]] std::expected<PartEntry, std::string> CheckPlacePart(flecs::entity placer, const PlacePart& command);
 

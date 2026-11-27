@@ -236,6 +236,17 @@ _Avoid_: preview, hologram, placement marker, blueprint
 How far above the aimed ground a Player places a Root Part, so a Structure can start off the floor.
 _Avoid_: elevation, lift, hover height
 
+**Hold**:
+A placement in Build mode that a Player has fixed where it is (H), so it stops following the Aim until they place it
+or release it. A Hold keeps where, not what: the Player can still turn the Part or pick another.
+_Avoid_: lock, freeze, pin
+
+**Nudge**:
+One step that moves a held placement along its Structure's grid (or a Root Part along its own axes), in a direction
+taken from the Player's view. A Part's Nudge is carried in its PlacePart Command as a Cell offset, at most 10 Cells
+along each axis.
+_Avoid_: shift, offset (as the general term), jog
+
 ## Computers and Devices
 
 **Computer**:

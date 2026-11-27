@@ -9,7 +9,9 @@ path. Terms are in [`GLOSSARY.md`](../../GLOSSARY.md), under Building.
 ### Structures
 
 - A Structure grows out of exactly one Root Part, which fixes its 1 m cube grid. A Root Part goes on upward-facing
-  level ground (within about 30° of up) at any position, upright, at the view's yaw snapped to 15°. `=` and `-` raise
+  level ground (within about 30° of up) at any position, upright, at the view's yaw snapped to 15°. It can also be
+  aimed at any face of another Structure's Part, then held and nudged clear of it, since it is refused while it
+  overlaps one (resting on top only touches, so that is allowed). `=` and `-` raise
   and lower it by 0.25 m (the Height Offset), never below the ground.
 - Every Part fills whole Cells, in any of the 24 axis-aligned orientations, and joins only where Connection Points
   meet facing each other. A face with no Connection Point can't be built on: a wedge's slope, a Door's way through.
@@ -33,9 +35,25 @@ removes a Part. Every edit acts on the Aim, within Interaction Range (10 m from 
   along the view, pitch included, so looking up and walking forward climbs, Space rises and Ctrl sinks straight up
   and down, and with no keys held it hovers. Leaving Build mode drops it back under gravity. The mode goes with the
   Input Command, so the Server moves the Avatar the same way and Prediction stays in step.
+- **Holding and nudging**: in Build mode, H holds the placement where the Ghost is, so it stays put while the Player
+  looks or flies away. While held, the arrow keys and Page Up / Page Down Nudge it: up and down move it away from and
+  toward the Player, left and right to their sides, along whichever of the Structure's axes is nearest the view, and
+  Page Up / Page Down straight up and down. A Part moves one Cell a Nudge, at most 10 Cells along each axis from where
+  it attaches. A Root Part moves 0.25 m along its own axes, within 10 m of where it was held, and Page Up / Page Down
+  step its Height Offset. R, T, = and - and picking another Part of the same kind still work while held.
+- **Flipping**: F turns which way a Part (not a Root Part) attaches, keeping it where it is: down, forward, right, up,
+  back, left in turn, as the Player looks along the grid. Pressed with nothing held, it holds the Ghost first. It
+  attaches to the Part right beside it that way when it can, so a Ghost in a floor/wall corner flips between standing
+  on the floor and hanging on the wall; with nothing beside it that way, it stays on the held Part and is nudged to
+  stay put, so a Part held on a cube's side and nudged onto its top flips to stand on it. A way nothing can attach to
+  is skipped. Nudging can
+  pass over gaps and through filled Cells, and the Ghost shows wherever it is. The rules apply only when the Player
+  places: a nudged Part must be in reach, on free Cells, and meet a Connection Point of some Part of the Structure,
+  though not necessarily the one it was aimed at. A click that places releases the Hold, and so do Escape, H, leaving
+  Build mode, switching between the Root Part and any other Part, and the aimed Part going.
 - **Remove mode**: left click removes the aimed Part. It is tinted to show whether removing it is allowed.
 - **Wire mode**: see [Computers](computers.md#wiring).
-- Escape leaves the mode. Use (E) works in every mode.
+- Escape leaves the mode, or first releases a Hold. Use (E) works in every mode.
 
 Edits are Action Commands the Server validates with the same function the Client uses for its pre-check, so a refusal
 is caught before sending. Placing isn't predicted: offline and while Hosting the Part appears on the same Tick, and on

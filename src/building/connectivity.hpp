@@ -29,6 +29,10 @@ using PartTypeLookup = std::function<const PartType*(std::string_view)>;
 // only when it is the only entry. A `removed` that names no entry removes nothing.
 [[nodiscard]] bool StaysConnected(const std::vector<PartEntry>& parts, const Cell& removed, const PartTypeLookup& typeOf);
 
+// Whether the Parts `a`, of type `aType`, and `b`, of type `bType`, in one grid are joined: a Connection Point of one
+// meets one of the other's, as StaysConnected judges it.
+[[nodiscard]] bool PartsJoined(const PartEntry& a, const PartType& aType, const PartEntry& b, const PartType& bType);
+
 // The answer to StaysConnected for every Part of one Part list, found once: the search walks every Part, so a caller that
 // asks about many Parts of a list that doesn't change builds this and asks it. `parts` and `typeOf` are only read while
 // building.

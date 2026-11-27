@@ -11,6 +11,7 @@
 
 #include <flecs.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
 
 #include "building/client/build_mode_module.hpp"
@@ -21,6 +22,7 @@
 #include "building/placing.hpp"
 #include "building/structure.hpp"
 #include "engine/engine.hpp"
+#include "movement/movement_module.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/client/server_connection.hpp"
 #include "netcode/client/tests/netcode_harness.hpp"
@@ -327,6 +329,192 @@ TEST_F(PlacePartTest, a_refused_place_part_changes_nothing_anywhere) {
 	EXPECT_EQ(PartsOf(StructureAt(TheServer().World(), RootCellCenter(kNeighbor))).size(), 1U);
 	ExpectStructuresMatch(TheServer().World(), alice.World());
 	ExpectStructuresMatch(TheServer().World(), bob.World());
+}
+
+TEST_F(PlacePartTest, a_nudged_part_is_placed_only_where_it_still_joins_the_structure) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	ASSERT_TRUE(SendPlacePart(own, On(alice, origin, {}, Face::Right, "cube", Facing(kLeft, Face::Right), kCubeLeft)));
+	Step(10);
+
+	// A cube on the Root Part's top, nudged along the grid.
+	const auto nudged = [&](const Cell offset) {
+		PlacePart command = On(alice, origin, {}, Face::Top, "cube", 0, kCubeBottom);
+		command.offset = offset;
+		return command;
+	};
+	// Over a gap, or past the limit, it is refused, though a Ghost still shows over the gap.
+	const PlacePart overGap = nudged({0, 2, 0});
+	EXPECT_FALSE(CheckPlacePart(own, overGap).has_value());
+	const auto ghostAt = SnapPlacement(alice.World(), overGap);
+	ASSERT_TRUE(ghostAt.has_value());
+	EXPECT_EQ(ghostAt->anchor, (Cell{0, 3, 0}));
+	EXPECT_FALSE(CheckPlacePart(own, nudged({2, 0, 0})).has_value()) << "beside nothing";
+	EXPECT_FALSE(CheckPlacePart(own, nudged({0, -1, 0})).has_value()) << "into the Root Part";
+	EXPECT_FALSE(CheckPlacePart(own, nudged({kMaxNudge + 1, 0, 0})).has_value());
+	EXPECT_FALSE(SnapPlacement(alice.World(), nudged({0, 0, -kMaxNudge - 1})).has_value());
+	SendUnchecked(alice, overGap);
+
+	// Over the right cube, it joins that cube's top, not the Root Part it was aimed at.
+	const auto placed = CheckPlacePart(own, nudged({1, 0, 0}));
+	ASSERT_TRUE(placed.has_value()) << placed.error();
+	EXPECT_EQ(placed->anchor, (Cell{1, 1, 0}));
+	ASSERT_TRUE(SendPlacePart(own, nudged({1, 0, 0})));
+	Step(60);
+
+	EXPECT_EQ(
+		PartsOf(StructureAt(TheServer().World(), origin)),
+		(Parts{{"cube", {1, 0, 0}, Facing(kLeft, Face::Right)}, {"cube", {1, 1, 0}, 0}, {"root", {0, 0, 0}, 0}})
+	);
+	ExpectStructuresMatch(TheServer().World(), alice.World());
+	ExpectStructuresMatch(TheServer().World(), bob.World());
+}
+
+TEST_F(PlacePartTest, a_held_part_stays_where_it_was_held_and_nudges_along_the_grid_as_the_player_looks) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const flecs::world& world = alice.World();
+	const auto cube = static_cast<std::uint32_t>(std::ranges::find(kPartTypes, "cube") - kPartTypes.begin());
+	SelectPart(world, cube);
+	auto& mode = world.get_mut<BuildMode>();
+	mode.attach = kCubeBottom;
+	mode.spin = 0;
+	mode.hold = {
+		.active = true,
+		.ofRoot = false,
+		.part = On(alice, origin, {}, Face::Top, "", 0, 0),
+		.ground = {},
+		.rootNudge = glm::vec3{0.0F},
+	};
+
+	// Looking along -Z, the grid's own way, Right is +X; turned a quarter to look along -X, Forward is -X.
+	own.get_mut<movement::ViewAngles>().yaw = 0.0F;
+	NudgeHold(own, Nudge::Right);
+	NudgeHold(own, Nudge::Up);
+	own.get_mut<movement::ViewAngles>().yaw = glm::half_pi<float>();
+	NudgeHold(own, Nudge::Back);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.offset, (Cell{2, 1, 0}));
+	for (int i = 0; i < kMaxNudge + 3; ++i) {
+		NudgeHold(own, Nudge::Back);
+	}
+	EXPECT_EQ(world.get<BuildMode>().hold.part.offset, (Cell{kMaxNudge, 1, 0})) << "never past the limit";
+
+	// The placement is the held one, whatever is aimed at, with the selected type and attach.
+	const auto held = PartPlacement(world, world.get<BuildMode>());
+	ASSERT_TRUE(held.has_value());
+	EXPECT_EQ(held->type, "cube");
+	EXPECT_EQ(held->connectionPoint, kCubeBottom);
+	EXPECT_EQ(held->offset, (Cell{kMaxNudge, 1, 0}));
+
+	// Another kind of selection gives no Part placement from it; leaving Build mode releases it.
+	EXPECT_FALSE(RootPlacement(world, world.get<BuildMode>(), 0.0F).has_value());
+	SetBuildMode(world, false);
+	EXPECT_FALSE(world.get<BuildMode>().hold.active);
+}
+
+TEST_F(PlacePartTest, a_part_held_on_a_side_and_nudged_onto_a_top_is_flipped_to_stand_on_it) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const flecs::world& world = alice.World();
+	ASSERT_TRUE(SendPlacePart(own, On(alice, origin, {}, Face::Right, "cube", Facing(kLeft, Face::Right), kCubeLeft)));
+	Step(10);
+
+	// A cube held on the Root Part's right face by its left, then nudged up over the right cube's top.
+	const auto cube = static_cast<std::uint32_t>(std::ranges::find(kPartTypes, "cube") - kPartTypes.begin());
+	SelectPart(world, cube);
+	auto& mode = world.get_mut<BuildMode>();
+	mode.attach = kCubeLeft;
+	mode.spin = 0;
+	mode.hold = {
+		.active = true,
+		.ofRoot = false,
+		.part = On(alice, origin, {}, Face::Right, "", 0, 0),
+		.ground = {},
+		.rootNudge = glm::vec3{0.0F},
+	};
+	own.get_mut<movement::ViewAngles>().yaw = 0.0F;
+	NudgeHold(own, Nudge::Up);
+	ASSERT_EQ(SnapPlacement(world, *PartPlacement(world, world.get<BuildMode>()))->anchor, (Cell{1, 1, 0}));
+
+	// Attaching leftward is last in the order, so F turns it to attach downward, onto the top of the right cube under
+	// it, outright, with no Nudge.
+	FlipHold(own);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.anchor, (Cell{1, 0, 0}));
+	EXPECT_EQ(world.get<BuildMode>().hold.part.face, Face::Top);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.offset, (Cell{0, 0, 0}));
+	const auto flipped = PartPlacement(world, world.get<BuildMode>());
+	ASSERT_TRUE(flipped.has_value());
+	EXPECT_EQ(flipped->orientation, Facing(kLeft, Face::Top));
+	const auto placed = CheckPlacePart(own, *flipped);
+	ASSERT_TRUE(placed.has_value()) << placed.error();
+	EXPECT_EQ(placed->anchor, (Cell{1, 1, 0}));
+
+	// Then forward (-Z), where nothing is beside it, so it attaches to the right cube's back and is nudged to stay put.
+	FlipHold(own);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.face, Face::Back);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.offset, (Cell{0, 1, -1}));
+	EXPECT_EQ(SnapPlacement(world, *PartPlacement(world, world.get<BuildMode>()))->anchor, (Cell{1, 1, 0}));
+}
+
+// A vidstand is two Cells tall, so its center falls between Cells once it lies along the grid: flipping it must turn
+// it about its foot, not drift it a half Cell further away with each press.
+TEST_F(PlacePartTest, flipping_a_tall_part_turns_it_about_its_foot_and_a_full_turn_brings_it_back) {
+	auto [alice, bob] = JoinBesideARoot();
+	const glm::vec3 origin = RootCellCenter(kRoot);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	const flecs::world& world = alice.World();
+	const auto vidstand = static_cast<std::uint32_t>(std::ranges::find(kPartTypes, "vidstand") - kPartTypes.begin());
+	SelectPart(world, vidstand);
+	auto& mode = world.get_mut<BuildMode>();
+	mode.attach = 0;
+	mode.spin = 0;
+	mode.hold = {
+		.active = true,
+		.ofRoot = false,
+		.part = On(alice, origin, {}, Face::Top, "", 0, 0),
+		.ground = {},
+		.rootNudge = glm::vec3{0.0F},
+	};
+	own.get_mut<movement::ViewAngles>().yaw = 0.0F;
+	const flecs::entity prefab = FindPartPrefab(world, "vidstand");
+	ASSERT_TRUE(prefab);
+	const auto placedNow = [&] { return SnapPlacement(world, *PartPlacement(world, world.get<BuildMode>())); };
+	const auto start = placedNow();
+	ASSERT_TRUE(start.has_value());
+	ASSERT_EQ(start->anchor, (Cell{0, 1, 0}));
+
+	constexpr Cell kFoot{0, 1, 0};
+	std::vector<Face> faces;
+	for (int press = 0; press < 6; ++press) {
+		FlipHold(own);
+		const auto placed = placedNow();
+		ASSERT_TRUE(placed.has_value()) << "press " << press;
+		bool onFoot = false;
+		ForEachCell(placed->anchor, OrientedFootprint(prefab.get<PartType>().footprint, placed->orientation), [&](const Cell& cell) {
+			onFoot = onFoot || cell == kFoot;
+		});
+		EXPECT_TRUE(onFoot) << "press " << press << " moved it off its foot to " << PartName(placed->anchor);
+		faces.push_back(world.get<BuildMode>().hold.part.face);
+	}
+	// It went round every way, and is back where it started.
+	EXPECT_EQ(faces.back(), Face::Top);
+	EXPECT_EQ(placedNow(), start);
+	EXPECT_EQ(world.get<BuildMode>().hold.part.offset, (Cell{0, 0, 0}));
+}
+
+TEST(NudgeStepTest, forward_is_the_frames_level_axis_nearest_the_view_and_up_is_always_up) {
+	EXPECT_EQ(NudgeStep(Nudge::Forward, 0.0F, 0.0F), (Cell{0, 0, -1}));
+	EXPECT_EQ(NudgeStep(Nudge::Right, 0.0F, 0.0F), (Cell{1, 0, 0}));
+	EXPECT_EQ(NudgeStep(Nudge::Back, 0.0F, 0.2F), (Cell{0, 0, 1})) << "a little turned is still along Z";
+	EXPECT_EQ(NudgeStep(Nudge::Forward, 0.0F, glm::half_pi<float>()), (Cell{-1, 0, 0}));
+	EXPECT_EQ(NudgeStep(Nudge::Right, 0.0F, glm::half_pi<float>()), (Cell{0, 0, -1}));
+	EXPECT_EQ(NudgeStep(Nudge::Left, 0.0F, glm::pi<float>()), (Cell{1, 0, 0}));
+	EXPECT_EQ(NudgeStep(Nudge::Forward, glm::half_pi<float>(), glm::half_pi<float>()), (Cell{0, 0, -1})) << "in the frame";
+	EXPECT_EQ(NudgeStep(Nudge::Up, 1.0F, 2.0F), (Cell{0, 1, 0}));
+	EXPECT_EQ(NudgeStep(Nudge::Down, 1.0F, 2.0F), (Cell{0, -1, 0}));
 }
 
 // A Part whose footprint is an even number of Cells wide has no Cell center at the middle of a face, so it needs

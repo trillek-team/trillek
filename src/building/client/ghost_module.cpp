@@ -151,12 +151,12 @@ std::optional<Ghost> WantedGhost(const flecs::entity avatar) {
 		return std::nullopt;
 	}
 	if (kPartTypes[mode.selected] == kRootPartType) {
-		if (const auto root = AimedRootPlacement(world, mode, avatar.get<movement::ViewAngles>().yaw)) {
+		if (const auto root = RootPlacement(world, mode, avatar.get<movement::ViewAngles>().yaw)) {
 			return Ghost{.kind = GhostKind::Root, .part = {}, .root = *root};
 		}
 		return std::nullopt;
 	}
-	if (const auto part = AimedPartPlacement(world, mode)) {
+	if (const auto part = PartPlacement(world, mode)) {
 		return Ghost{.kind = GhostKind::Part, .part = *part, .root = {}};
 	}
 	return std::nullopt;

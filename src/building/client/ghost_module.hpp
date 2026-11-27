@@ -34,8 +34,8 @@ inline constexpr engine::core::Rgba kGhostRemote{.r = 200, .g = 200, .b = 220, .
 inline constexpr float kGhostScale = 0.95F;
 
 // Client Module for Ghosts. Its UpdateOwnGhost system (PostLoad, after UpdateBuildMode) works out the own Player's
-// Ghost: in Build mode, outside Focus, the placement AimedRootPlacement or AimedPartPlacement gives, none when the Aim
-// gives neither. It draws it at once, green or red by the placement's pre-check, and sends a SetGhost Command whenever
+// Ghost: in Build mode, outside Focus, the placement RootPlacement or PartPlacement gives, held and nudged or by the Aim,
+// none when they give neither. It draws it at once, green or red by the placement's pre-check, and sends a SetGhost Command whenever
 // it differs from the last one sent. Its DrawRemoteGhosts system draws every other Avatar's Ghost component in the
 // neutral tint and takes it down when the component goes. A Ghost whose Structure or aimed Part this Client doesn't
 // hold yet isn't drawn. A Ghost is Client-only entities with the Part prefab's meshes, never an instance of the prefab,

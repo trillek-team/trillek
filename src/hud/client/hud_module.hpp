@@ -36,8 +36,9 @@ enum class HudMode : std::uint8_t { Walk, Build, Wire, Remove };
 [[nodiscard]] std::string HudModeName(HudMode mode);
 // Empty outside Wire mode.
 [[nodiscard]] std::string HudWireState(bool wireMode, bool firstPicked);
-// `rootPart`: the Root Part is selected, which has height where the others have attach.
-[[nodiscard]] std::string HudHints(HudMode mode, bool rootPart);
+// `rootPart`: the Root Part is selected, which has height where the others have attach. `held`: a Hold is active, so
+// the keys to Nudge and release it show in place of the key to hold.
+[[nodiscard]] std::string HudHints(HudMode mode, bool rootPart, bool held);
 // Empty while the cursor is locked.
 [[nodiscard]] std::string HudCursorTag(bool locked, bool altHeld);
 

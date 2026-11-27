@@ -729,21 +729,35 @@ TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
 }
 
 TEST(HudText, the_hints_list_what_a_mode_does_not_how_to_enter_or_leave_it) {
-	EXPECT_NE(HudHints(HudMode::Remove, true).find("left click"), std::string::npos);
-	EXPECT_NE(HudHints(HudMode::Build, true).find("Tab page"), std::string::npos);
-	EXPECT_NE(HudHints(HudMode::Build, false).find("Tab page"), std::string::npos);
-	const std::string walk = HudHints(HudMode::Walk, true);
+	EXPECT_NE(HudHints(HudMode::Remove, true, false).find("left click"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, true, false).find("Tab page"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, false, false).find("Tab page"), std::string::npos);
+	const std::string walk = HudHints(HudMode::Walk, true, false);
 	for (const char* part : {"Alt", "right click"}) {
 		EXPECT_NE(walk.find(part), std::string::npos) << part;
 	}
 	for (const HudMode mode : {HudMode::Walk, HudMode::Build, HudMode::Wire, HudMode::Remove}) {
 		for (const bool root : {true, false}) {
-			const std::string hints = HudHints(mode, root);
-			for (const char* entering : {"leave", "B build", "V wire", "Remove mode"}) {
-				EXPECT_EQ(hints.find(entering), std::string::npos) << hints << " mentions " << entering;
+			for (const bool held : {true, false}) {
+				const std::string hints = HudHints(mode, root, held);
+				for (const char* entering : {"leave", "B build", "V wire", "Remove mode"}) {
+					EXPECT_EQ(hints.find(entering), std::string::npos) << hints << " mentions " << entering;
+				}
 			}
 		}
 	}
+}
+
+TEST(HudText, build_hints_offer_a_hold_and_while_held_the_nudge_and_release) {
+	EXPECT_NE(HudHints(HudMode::Build, false, false).find("H hold"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, false, false).find("F flip"), std::string::npos);
+	EXPECT_EQ(HudHints(HudMode::Build, true, false).find("F flip"), std::string::npos) << "a Root Part doesn't flip";
+	const std::string held = HudHints(HudMode::Build, false, true);
+	for (const char* part : {"nudge", "release", "T attach", "F flip"}) {
+		EXPECT_NE(held.find(part), std::string::npos) << part;
+	}
+	EXPECT_EQ(held.find("H hold"), std::string::npos);
+	EXPECT_NE(HudHints(HudMode::Build, true, true).find("= / - height"), std::string::npos);
 }
 
 } // namespace

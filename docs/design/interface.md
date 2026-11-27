@@ -17,7 +17,7 @@ Player-facing screen uses the Framework's game UI. ImGui is the debug layer only
 
 ### The Pause menu
 
-- Escape is layered: it cancels a picked Wire end first, then leaves Build, Remove or Wire mode, and only when none
+- Escape is layered: it cancels a picked Wire end or releases a Hold first, then leaves Build, Remove or Wire mode, and only when none
   applies opens the Pause menu. Escape again resumes.
 - Offline and Hosting, the menu offers Resume, Start screen and Quit. Connected, it offers Resume, Disconnect and
   Quit. Leaving or quitting saves the Integrated Server first. While Hosting, a line under the buttons warns that leaving
@@ -57,8 +57,11 @@ Shown whenever a Session runs, anchored to the screen's edges so it holds its pl
 | 1–7, wheel, Tab | Pick a Part on the hotbar, step through all Parts, turn the page |
 | R / T | Spin the Part about the aimed face / pick the attaching Connection Point |
 | `=` / `-` | Raise / lower a Root Part (Height Offset) |
+| H | Hold the placement in Build mode, or release a Hold |
+| Arrows, Page Up / Page Down | Nudge a held placement along the grid, from the Player's view |
+| F | Flip which way the Part attaches, holding it if it isn't held: down, forward, right, up, back, left |
 | Alt (hold) | Free the cursor to click the HUD |
-| Escape | Cancel, leave the mode, leave Focus, or open the Pause menu, in that order |
+| Escape | Cancel (a Wire end or a Hold), leave the mode, leave Focus, or open the Pause menu, in that order |
 
 ## Open
 

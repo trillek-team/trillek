@@ -75,6 +75,19 @@ bool StaysConnected(const std::vector<PartEntry>& parts, const Cell& removed, co
 	return RemovalCheck(parts, typeOf).Stays(removed);
 }
 
+bool PartsJoined(const PartEntry& a, const PartType& aType, const PartEntry& b, const PartType& bType) {
+	const auto place = [](const PartEntry& entry, const PartType& type, Shape& shape) {
+		shape = {
+			.footprint = OrientedFootprint(type.footprint, entry.orientation),
+			.points = OrientedConnectionPoints(type, entry.orientation),
+		};
+		return Placed{.entry = &entry, .shape = &shape, .center = PartCenter(entry.anchor, shape.footprint)};
+	};
+	Shape aShape;
+	Shape bShape;
+	return Joined(place(a, aType, aShape), place(b, bType, bShape));
+}
+
 RemovalCheck::RemovalCheck(const std::vector<PartEntry>& parts, const PartTypeLookup& typeOf) {
 	Shapes shapes(typeOf);
 	std::vector<Placed> placed;

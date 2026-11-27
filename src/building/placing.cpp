@@ -1,6 +1,8 @@
 #include "building/placing.hpp"
 
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <limits>
 #include <optional>
@@ -155,6 +157,12 @@ std::expected<PartEntry, std::string> Snap(const Aimed& aimed, const PartType& t
 			FaceName(command.face)
 		));
 	}
+	if (!WithinNudgeLimit(command.offset)) {
+		return std::unexpected(std::format(
+			"a Nudge of ({}, {}, {}) is past {} Cells", command.offset.x, command.offset.y, command.offset.z, kMaxNudge
+		));
+	}
+	placed.anchor = placed.anchor + command.offset;
 	return placed;
 }
 
@@ -169,6 +177,32 @@ std::expected<void, std::string> CheckCellsFree(const flecs::entity structure, c
 	});
 	if (filled) {
 		return std::unexpected(std::format("{} already fills Cell {}", structure.name().c_str(), PartName(*filled)));
+	}
+	return {};
+}
+
+// Part of check 6: a Connection Point of `placed`, of type `type`, meets one of a Part of `structure` beside it.
+std::expected<void, std::string> CheckJoins(const flecs::entity structure, const PartEntry& placed, const PartType& type) {
+	constexpr std::array<Cell, 6> kSteps{{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}};
+	const flecs::world world = structure.world();
+	const auto* cells = structure.try_get<CellMap>();
+	bool joins = false;
+	ForEachCell(placed.anchor, OrientedFootprint(type.footprint, placed.orientation), [&](const Cell& cell) {
+		for (const Cell& step : kSteps) {
+			if (joins || cells == nullptr) {
+				return;
+			}
+			const auto beside = cells->parts.find(cell + step);
+			if (beside == cells->parts.end()) {
+				continue;
+			}
+			const auto entry = EntryOf(world.entity(beside->second));
+			const flecs::entity prefab = entry ? FindPartPrefab(world, entry->type) : flecs::entity{};
+			joins = prefab && PartsJoined(placed, type, *entry, prefab.get<PartType>());
+		}
+	});
+	if (!joins) {
+		return std::unexpected(std::format("it joins no Part of {} where it is nudged", structure.name().c_str()));
 	}
 	return {};
 }
@@ -201,6 +235,10 @@ std::expected<void, std::string> CheckRange(const flecs::entity placer, const ai
 		return std::unexpected("it is out of the placer's Interaction Range");
 	}
 	return {};
+}
+
+bool WithinNudgeLimit(const Cell& offset) {
+	return std::abs(offset.x) <= kMaxNudge && std::abs(offset.y) <= kMaxNudge && std::abs(offset.z) <= kMaxNudge;
 }
 
 glm::vec3 RootCellCenter(const PlaceRoot& command) { return command.position + glm::vec3{0.0F, 0.5F, 0.0F}; }
@@ -257,7 +295,16 @@ std::expected<PartEntry, std::string> CheckPlacePart(const flecs::entity placer,
 	if (auto free = CheckCellsFree(aimed->structure, placed->anchor, footprint); !free) {
 		return std::unexpected(std::move(free.error()));
 	}
-	// 6. No other Structure's Part and no Avatar.
+	// 6. Nudged, it is in reach and still joins the Structure.
+	if (command.offset != Cell{}) {
+		if (auto inRange = CheckRange(placer, PartBox(aimed->pose, placed->anchor, footprint)); !inRange) {
+			return std::unexpected(std::move(inRange.error()));
+		}
+		if (auto joins = CheckJoins(aimed->structure, *placed, prefab.get<PartType>()); !joins) {
+			return std::unexpected(std::move(joins.error()));
+		}
+	}
+	// 7. No other Structure's Part and no Avatar.
 	if (auto overlap = FindOverlap(world, PartBox(aimed->pose, placed->anchor, footprint), aimed->structure)) {
 		return std::unexpected(std::move(*overlap));
 	}
@@ -326,7 +373,8 @@ void RegisterPlacing(flecs::world& world) {
 		.member("face", &PlacePart::face)
 		.member("type", &PlacePart::type)
 		.member("orientation", &PlacePart::orientation)
-		.member("connectionPoint", &PlacePart::connectionPoint);
+		.member("connectionPoint", &PlacePart::connectionPoint)
+		.member("offset", &PlacePart::offset);
 	world.component<RemovePart>().member("structure", &RemovePart::structure).member("anchor", &RemovePart::anchor);
 	netcode::RegisterCommand<PlaceRoot>(world, "place_root", netcode::CommandKind::Action);
 	netcode::RegisterCommand<PlacePart>(world, "place_part", netcode::CommandKind::Action);

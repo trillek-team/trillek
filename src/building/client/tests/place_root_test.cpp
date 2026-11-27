@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include "aim/client/aim_client_module.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/client/tests/structures_match.hpp"
 #include "building/part.hpp"
@@ -128,6 +129,45 @@ TEST_F(PlaceRootTest, a_root_part_is_refused_where_it_would_overlap_another_stru
 	PlaceRoot stacked = kBesideAlice;
 	stacked.position.y += 1.0F;
 	EXPECT_TRUE(SendPlaceRoot(alice.Connection().OwnAvatar(), stacked));
+	Step(10);
+
+	EXPECT_EQ(CountStructures(TheServer().World()), 2);
+	ExpectStructuresMatch(TheServer().World(), alice.World());
+}
+
+TEST_F(PlaceRootTest, a_root_part_aimed_at_another_structures_side_is_held_and_nudged_clear_of_it_then_placed) {
+	HarnessClient& alice = AddClient({.join = {.username = "alice"}});
+	StepUntilAnswered(alice);
+	Step(30);
+	const flecs::entity own = alice.Connection().OwnAvatar();
+	ASSERT_TRUE(SendPlaceRoot(own, kBesideAlice));
+	Step(10);
+	const flecs::world& world = alice.World();
+	flecs::entity structure;
+	world.each(world.id<Structure>(), [&](const flecs::entity found) {
+		if (!found.has(flecs::Prefab)) {
+			structure = found;
+		}
+	});
+	const flecs::entity part = structure ? FindPart(structure, {}) : flecs::entity{};
+	ASSERT_TRUE(part);
+
+	// Aimed at the middle of its left face, the Root Part would stand half inside it.
+	SetBuildMode(world, true);
+	world.get_mut<BuildMode>().heightOffset = 0.0F;
+	world.set<aim::Aim>({.entity = part.id(), .point = {-7.0F, 0.5F, -3.0F}, .normal = {-1.0F, 0.0F, 0.0F}});
+	const auto aimed = AimedRootPlacement(world, world.get<BuildMode>(), 0.0F);
+	ASSERT_TRUE(aimed.has_value());
+	EXPECT_FALSE(CheckPlaceRoot(own, *aimed).has_value());
+
+	// Held and nudged up a meter, it clears the old Structure.
+	ASSERT_TRUE(HoldPlacement(own));
+	for (int i = 0; i < 4; ++i) {
+		NudgeHold(own, Nudge::Up);
+	}
+	const auto held = RootPlacement(world, world.get<BuildMode>(), 0.0F);
+	ASSERT_TRUE(held.has_value());
+	EXPECT_TRUE(SendPlaceRoot(own, *held));
 	Step(10);
 
 	EXPECT_EQ(CountStructures(TheServer().World()), 2);
