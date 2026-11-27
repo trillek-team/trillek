@@ -10,7 +10,8 @@ Player-facing screen uses the Framework's game UI. ImGui is the debug layer only
 
 - The Client opens on the Start screen: a username field, an address field with port 27800 filled in, and Play
   offline, Host, Join and Quit. The fields keep their text for the run and are written nowhere.
-- A Join that fails returns here with the reason under the buttons.
+- While a Join waits for its Server, which can take about 10 s to fail, "Connecting to <address>..." covers the
+  screen with a Cancel button that returns here. A Join that fails returns here with the reason under the buttons.
 - The command-line flags (`--host`, `--connect`, `--username`, `--max-players`) skip it, so scripts and
   `tools/launch-session.ps1` work unchanged. The Dedicated Server has no Start screen.
 
@@ -19,8 +20,8 @@ Player-facing screen uses the Framework's game UI. ImGui is the debug layer only
 - Escape is layered: it cancels a picked Wire end first, then leaves Build, Remove or Wire mode, and only when none
   applies opens the Pause menu. Escape again resumes.
 - Offline and Hosting, the menu offers Resume, Start screen and Quit. Connected, it offers Resume, Disconnect and
-  Quit. Leaving or quitting saves the Integrated Server first. While Hosting, the menu warns that guests will be
-  disconnected.
+  Quit. Leaving or quitting saves the Integrated Server first. While Hosting, a line under the buttons warns that leaving
+  (Start screen or Quit) disconnects every guest.
 - What pausing pauses is in [Multiplayer](multiplayer.md#pausing).
 
 ### The HUD
@@ -62,7 +63,4 @@ Shown whenever a Session runs, anchored to the screen's edges so it holds its pl
 ## Open
 
 - [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): key rebinding.
-- [Show "Connecting…" while a Join waits](../../.scratch/backlog/issues/48-connecting-feedback-on-join.md)
-- [Warn about guests on Hosting's Start screen button](../../.scratch/backlog/issues/49-guest-warning-on-hostings-start-screen-button.md)
-- [Recheck: the HUD is reachable from the Start screen](../../.scratch/backlog/issues/51-hud-reachable-from-the-start-screen.md)
 - [ImGui console and debug windows](../../.scratch/backlog/issues/13-imgui-console-and-debug-windows.md)

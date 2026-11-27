@@ -129,10 +129,10 @@ void Open(const flecs::world& world, const PlayMode mode) {
 	if (hosting) {
 		Place(
 			engine::ui::CreateLabel(
-				world, {.x = 0.0F, .y = 0.0F, .w = kRowWidth, .h = kHintHeight}, "Guests will be disconnected", 16.0F
+				world, {.x = 0.0F, .y = 0.0F, .w = kRowWidth, .h = kHintHeight}, "Leaving disconnects every guest", 16.0F
 			),
 			menu,
-			"PauseMenuQuitHint",
+			"PauseMenuGuestHint",
 			buttonsBottom + kHintGap
 		);
 	}

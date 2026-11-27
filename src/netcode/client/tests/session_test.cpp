@@ -14,6 +14,9 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include "building/client/build_mode_module.hpp"
+#include "building/placing.hpp"
+#include "building/structure.hpp"
 #include "computers/client/focus_module.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
@@ -99,6 +102,23 @@ protected:
 	void Hold(const std::string& keys) { World().set<engine::input::KeyOverride>({keys}); }
 
 	static glm::vec3 PositionOf(const flecs::entity entity) { return entity.get<Transform>().position; }
+
+	// How many Structures in `world` have their Root Part where `command` puts one.
+	static int RootsAt(const flecs::world& world, const building::PlaceRoot& command) {
+		constexpr float kSameCell = 1e-3F;
+		const glm::vec3 wanted = building::RootCellCenter(command);
+		int count = 0;
+		world.each(world.id<building::Structure>(), [&](const flecs::entity structure) {
+			if (structure.has(flecs::Prefab)) {
+				return;
+			}
+			const flecs::entity part = building::FindPart(structure, {});
+			if (part && glm::length(part.get<engine::spatial::WorldTransform>().position - wanted) < kSameCell) {
+				++count;
+			}
+		});
+		return count;
+	}
 
 	static void ExpectSamePlace(const glm::vec3 actual, const glm::vec3 expected) {
 		EXPECT_NEAR(actual.x, expected.x, kSamePlace);
@@ -236,6 +256,30 @@ TEST_F(Sessions, an_offline_session_is_saved_as_it_ends_and_the_next_one_loads_i
 	Session second = Start(PlayMode::Offline);
 	JoinAndSettle(second);
 	ExpectSamePlace(PositionOf(second.Connection().OwnAvatar()), walkedTo);
+	EndSession(World(), std::move(second));
+	std::filesystem::remove_all(savePath->parent_path());
+}
+
+TEST_F(Sessions, a_part_placed_in_one_session_is_there_in_the_next) {
+	savePath = std::filesystem::temp_directory_path() / "trillek_session_part_test" / "save.json";
+	std::filesystem::remove_all(savePath->parent_path());
+	std::filesystem::create_directories(savePath->parent_path());
+
+	Session first = Start(PlayMode::Offline);
+	JoinAndSettle(first);
+	const glm::vec3 spawn = PositionOf(first.Connection().OwnAvatar());
+	// Beside the Avatar, on the floor it stands on, as the Root Part tests place one beside a Spawn Point.
+	const building::PlaceRoot root{.position = spawn + glm::vec3{1.5F, 0.0F, 0.0F}, .yaw = 0.0F};
+	const int before = RootsAt(ServerOf(first).World(), root);
+	ASSERT_TRUE(building::SendPlaceRoot(first.Connection().OwnAvatar(), root));
+	StepSession(first, 30);
+	ASSERT_EQ(RootsAt(ServerOf(first).World(), root), before + 1) << "the Server never placed the Root Part";
+	EndSession(World(), std::move(first));
+
+	Session second = Start(PlayMode::Offline);
+	JoinAndSettle(second);
+	EXPECT_EQ(RootsAt(ServerOf(second).World(), root), before + 1) << "the Part wasn't saved, or wasn't loaded";
+	EXPECT_EQ(RootsAt(World(), root), before + 1) << "the Part was loaded but never replicated";
 	EndSession(World(), std::move(second));
 	std::filesystem::remove_all(savePath->parent_path());
 }

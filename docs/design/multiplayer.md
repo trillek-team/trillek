@@ -58,7 +58,6 @@ stands still while the world, and everyone else's game, carries on
 - [Two-machine playtest](../../.scratch/backlog/issues/35-two-machine-playtest.md): the only proof over a real
   network so far is on one machine.
 - [Shut down a Dedicated Server over REST](../../.scratch/backlog/issues/41-shut-down-a-dedicated-server-over-rest.md)
-- [Check a new Part survives into the next Session](../../.scratch/backlog/issues/50-check-a-new-part-survives-into-the-next-session.md)
 - [Solar-system-scale coordinates](../../.scratch/backlog/issues/38-solar-system-scale-coordinates.md) and
   [ships as a frame of reference](../../.scratch/backlog/issues/37-ships-as-a-frame-of-reference.md): the position
   format leaves room for both.

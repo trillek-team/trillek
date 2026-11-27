@@ -32,10 +32,14 @@ constexpr float kFrameSeconds = 1.0F / 60.0F;
 constexpr std::uint16_t kTestHostPort = 27893;
 constexpr int kLeftButton = 0;
 
-// A network with nothing at the address: every connect fails at once.
+// A network with nothing at the address: every connect fails at once, or, `silent`, is made but never answered.
 class Unreachable final : public netcode::Transport {
 public:
+	explicit Unreachable(const bool silent) : silent(silent) {}
 	std::expected<netcode::ConnectionId, std::string> Connect(std::string_view) override {
+		if (silent) {
+			return netcode::ConnectionId{1};
+		}
 		return std::unexpected("no route to host");
 	}
 	void Send(netcode::ConnectionId, netcode::Lane, std::span<const std::byte>) override {}
@@ -45,11 +49,12 @@ public:
 
 private:
 	static constexpr std::size_t kLargestMessage = netcode::kInMemoryLargestUnreliableMessage;
+	bool silent;
 	std::vector<netcode::TransportEvent> Poll() override { return {}; }
 };
 
 // A Client opened with no flags, on the Start screen, as its main runs it. Join reaches the harness's Server, or
-// nothing once `unreachable` is set; Host opens on kTestHostPort.
+// nothing once `unreachable` is set, or something that never answers once `silent` is; Host opens on kTestHostPort.
 class StartScreen : public netcode::NetcodeHarness {
 protected:
 	StartScreen() : runner(World(), MakeSetup(), {.hostPort = kTestHostPort}) {
@@ -67,8 +72,8 @@ protected:
 			.assetDirectory = TRILLEK_ASSET_DIR,
 			.transports = {
 				.remote = [this]() -> std::expected<std::unique_ptr<netcode::Transport>, std::string> {
-					if (unreachable) {
-						return std::make_unique<Unreachable>();
+					if (unreachable || silent) {
+						return std::make_unique<Unreachable>(silent);
 					}
 					auto pair = netcode::MakeInMemoryPair();
 					TheServer().AddTransport(std::move(pair.listening));
@@ -137,6 +142,7 @@ protected:
 	// Declared first so it outlives the runner, which ends its Session in it.
 	std::unique_ptr<engine::EngineContext> context = netcode::MakeClientWorld();
 	bool unreachable = false;
+	bool silent = false;
 	SessionRunner runner;
 };
 
@@ -205,6 +211,30 @@ TEST_F(StartScreen, join_joins_the_server_as_the_username_typed) {
 	EXPECT_EQ(runner.Current()->Connection().State(), netcode::JoinState::Joined);
 	EXPECT_EQ(World().get<netcode::Welcome>().username, "alice");
 	EXPECT_TRUE(InHangar());
+	EXPECT_FALSE(World().lookup("ConnectingOverlay")) << "Welcome takes the Connecting overlay down";
+}
+
+TEST_F(StartScreen, a_join_waiting_for_its_server_says_so_and_can_be_cancelled) {
+	silent = true;
+	Click("JoinButton");
+	Frame();
+
+	ASSERT_TRUE(World().lookup("ConnectingOverlay"));
+	EXPECT_EQ(World().lookup("ConnectingOverlayText").get<engine::ui::Label>().text, "Connecting to localhost:27800...");
+
+	const flecs::entity cancel = World().lookup("ConnectingCancelButton");
+	ASSERT_TRUE(cancel);
+	const auto rect = cancel.get<engine::ui::UIRect>().rect;
+	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Platform().buttonsDown[kLeftButton] = true;
+	Frame();
+	Platform().buttonsDown[kLeftButton] = false;
+	Frame(2);
+
+	EXPECT_TRUE(OnStartScreen());
+	EXPECT_FALSE(World().lookup("ConnectingOverlay"));
+	EXPECT_FALSE(World().lookup("ConnectingCancelButton"));
+	EXPECT_EQ(Reason(), "");
 }
 
 TEST_F(StartScreen, an_empty_username_takes_a_name_from_the_server) {

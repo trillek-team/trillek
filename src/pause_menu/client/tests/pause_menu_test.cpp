@@ -230,17 +230,17 @@ TEST_F(PauseMenuTest, offline_the_menu_has_resume_start_screen_and_quit) {
 	Tap(client, KeyCode::Escape);
 
 	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
-	EXPECT_FALSE(MenuElement(client, "PauseMenuQuitHint"));
+	EXPECT_FALSE(MenuElement(client, "PauseMenuGuestHint"));
 }
 
-TEST_F(PauseMenuTest, hosting_the_menu_has_resume_start_screen_and_quit_which_warns_the_guests) {
+TEST_F(PauseMenuTest, hosting_the_menu_has_resume_start_screen_and_quit_and_warns_both_disconnect_the_guests) {
 	HarnessClient& client = Join(PlayMode::Hosting);
 	Tap(client, KeyCode::Escape);
 
 	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
-	const flecs::entity hint = MenuElement(client, "PauseMenuQuitHint");
+	const flecs::entity hint = MenuElement(client, "PauseMenuGuestHint");
 	ASSERT_TRUE(hint);
-	EXPECT_EQ(hint.get<engine::ui::Label>().text, "Guests will be disconnected");
+	EXPECT_EQ(hint.get<engine::ui::Label>().text, "Leaving disconnects every guest");
 }
 
 TEST_F(PauseMenuTest, connected_the_menu_has_resume_disconnect_and_quit) {
@@ -248,7 +248,7 @@ TEST_F(PauseMenuTest, connected_the_menu_has_resume_disconnect_and_quit) {
 	Tap(client, KeyCode::Escape);
 
 	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Disconnect", "Quit"}));
-	EXPECT_FALSE(MenuElement(client, "PauseMenuQuitHint"));
+	EXPECT_FALSE(MenuElement(client, "PauseMenuGuestHint"));
 }
 
 TEST_F(PauseMenuTest, the_buttons_sit_one_above_the_next_inside_the_canvas) {

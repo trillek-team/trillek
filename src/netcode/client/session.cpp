@@ -91,7 +91,7 @@ StartSession(flecs::world& world, const SessionSetup& setup, const ClientFlags& 
 	transport = ConditionOnSteadyClock(std::move(transport), setup.conditioner, setup.conditionerSeed);
 
 	engine::scene::ActivateScene<hangar::HangarSceneTag>(world);
-	world.set<SessionPlayMode>({flags.mode});
+	world.set<SessionPlayMode>({.mode = flags.mode, .address = flags.address});
 	Session session(flags.mode, std::move(server));
 	session.connection = std::make_unique<ServerConnection>(
 		world,

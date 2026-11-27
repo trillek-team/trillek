@@ -16,6 +16,10 @@ struct StartScreenRequested {};
 // Client Module: the Disconnected overlay. Once the world has ConnectionLost (netcode_client_module.hpp), it covers
 // the screen with "Disconnected: <reason>" over two buttons, frees the cursor, and removes itself once ConnectionLost
 // is gone. Start screen adds StartScreenRequested; Quit adds QuitRequested. There is no reconnect.
+//
+// It also holds the Connecting overlay: while a Connecting Session waits for its Welcome, "Connecting to <address>..."
+// covers the screen over a Cancel button, which adds StartScreenRequested. It goes once Welcome or ConnectionLost
+// arrives, or the Session ends.
 class DisconnectedOverlayModule {
 public:
 	explicit DisconnectedOverlayModule(flecs::world& world);

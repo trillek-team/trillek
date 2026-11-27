@@ -17,7 +17,8 @@ struct PauseMenu {
 //
 // The menu is a Framework Modal centered on the canvas, so the Framework's click capture keeps its clicks from
 // Build, Wire and Remove mode and the HUD behind it. It holds Resume, Start screen and Quit Offline and Hosting, and
-// Resume, Disconnect and Quit Connecting; Hosting, a line under Quit says the guests will be disconnected.
+// Resume, Disconnect and Quit Connecting; Hosting, a line under the buttons says leaving (Start screen or Quit)
+// disconnects every guest.
 // - Opening frees the cursor. Offline it adds scene::Paused, which stops the Client's fixed step, and the connection
 //   sends Pause so the Integrated Server stops with it. Hosting and Connecting it adds only movement::MenuOpen: the
 //   world keeps ticking and the Input gate zeroes the Player's input (ADR 0010).

@@ -69,9 +69,10 @@ struct ConnectionLost {
 
 // Client-local singleton, set while a Session runs: how the Client plays it. StartSession sets it before the
 // connection is made and EndSession removes it. Only an Offline Session sends Pause and Resume, and the Pause menu's
-// contents follow it.
+// contents follow it. Connecting, `address` is the Server being joined, which the Connecting overlay shows.
 struct SessionPlayMode {
 	PlayMode mode{PlayMode::Offline};
+	std::string address;
 };
 
 // Client-local singleton: Commands waiting to go to the Server. ServerConnection::Flush sends them once per Frame
