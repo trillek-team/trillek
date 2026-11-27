@@ -14,9 +14,8 @@ include(FetchContent)
 FetchContent_Declare(
         game_framework
         GIT_REPOSITORY https://github.com/adam4813/game-framework.git
-        # Instanced model draws and clustered point lights, ahead of the next tag. Back to a tag, and GIT_SHALLOW TRUE, once cut.
-        GIT_TAG 1cd94513f465c593f1f491178847637efa5aba13
-        GIT_SHALLOW FALSE
+        GIT_TAG v0.12.1
+        GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(game_framework)
 
