@@ -546,13 +546,17 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.each([](flecs::iter& it, const size_t i) { UpdateBuildMode(it.entity(i)); })
 		.add<engine::ecs::FrameSample>();
 
-	// After UpdateBuildMode and the Remove and Wire mode systems, any of which may have just left Build mode.
-	world.system<movement::MoveIntent>("FlyInBuildMode")
+	// After UpdateBuildMode and the Remove and Wire mode systems, any of which may have just changed the mode.
+	world.system<movement::MoveIntent>("FlyInBuildingModes")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()
 		.read<BuildMode>()
+		.read<RemoveMode>()
+		.read<WireMode>()
 		.each([](const flecs::entity avatar, movement::MoveIntent& intent) {
-			intent.fly = avatar.world().get<BuildMode>().active;
+			const flecs::world world = avatar.world();
+			intent.fly =
+				world.get<BuildMode>().active || world.get<RemoveMode>().active || world.get<WireMode>().active;
 		})
 		.add<engine::ecs::FrameSample>();
 }

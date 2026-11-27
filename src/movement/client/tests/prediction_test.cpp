@@ -13,6 +13,8 @@
 #include <gtest/gtest.h>
 
 #include "building/client/build_mode_module.hpp"
+#include "building/client/remove_mode_module.hpp"
+#include "building/client/wire_mode_module.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/prediction.hpp"
 #include "movement/input_command.hpp"
@@ -162,6 +164,41 @@ TEST_F(Prediction, a_flying_climb_in_build_mode_needs_no_reconciliation) {
 	Step(90);
 	EXPECT_NEAR(PositionOf(Served(client)).y, startY, 0.05F) << "out of Build mode it falls back to the floor";
 	ExpectSamePlace(PositionOf(own), PositionOf(Served(client)));
+}
+
+// Remove and Wire mode have the Avatar Flying too, and leaving either drops it back down.
+TEST_F(Prediction, the_avatar_flies_in_remove_and_wire_mode_too) {
+	HarnessClient& client = JoinAndSettle();
+	const flecs::entity own = client.Connection().OwnAvatar();
+	const std::uint64_t before = Mispredictions(client);
+	const float startY = PositionOf(Served(client)).y;
+	const flecs::world& world = client.World();
+
+	for (const bool wire : {false, true}) {
+		const char* mode = wire ? "Wire" : "Remove";
+		if (wire) {
+			building::SetWireMode(world, true);
+		}
+		else {
+			world.get_mut<building::RemoveMode>().active = true;
+		}
+		Hold(client, "Space");
+		Step(30);
+		Hold(client, "");
+		Step(10);
+		EXPECT_GT(PositionOf(Served(client)).y - startY, 2.0F) << mode << " mode: Space rose";
+		EXPECT_EQ(Mispredictions(client), before) << mode;
+
+		if (wire) {
+			building::SetWireMode(world, false);
+		}
+		else {
+			world.get_mut<building::RemoveMode>().active = false;
+		}
+		Step(90);
+		EXPECT_NEAR(PositionOf(Served(client)).y, startY, 0.05F) << "out of " << mode << " mode it falls to the floor";
+		ExpectSamePlace(PositionOf(own), PositionOf(Served(client)));
+	}
 }
 
 TEST_F(Prediction, under_loss_and_jitter_the_own_avatar_ends_where_the_servers_does) {

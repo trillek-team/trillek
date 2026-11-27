@@ -201,13 +201,14 @@ _Avoid_: attach node, socket, snap point, mount
 
 **Build mode**:
 The state a Player switches into to place Parts. Outside it and Remove mode, nothing a Player does adds a Part to a
-Structure or takes one away; opening or closing a Door changes only that Part. The Avatar is Flying while in it.
+Structure or takes one away; opening or closing a Door changes only that Part. The Avatar is Flying while in it, as in
+Remove and Wire mode.
 _Avoid_: edit mode, construction mode, build tool
 
 **Flying**:
 An Avatar moving without gravity: forward goes where its Player looks, pitch included, strafing stays level, Space and
-Ctrl rise and sink straight up and down, and with no movement it hovers. It still collides. For now an Avatar is Flying exactly while its Player is in Build mode, and
-falls once they leave it.
+Ctrl rise and sink straight up and down, and with no movement it hovers. It still collides. For now an Avatar is Flying
+exactly while its Player is in Build, Remove or Wire mode, and falls once they leave it.
 _Avoid_: noclip, free cam, spectator
 
 **Remove mode**:

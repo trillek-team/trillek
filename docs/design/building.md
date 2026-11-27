@@ -33,8 +33,9 @@ removes a Part. Every edit acts on the Aim, within Interaction Range (10 m from 
   of its Connection Points facing the aimed face: R spins it 90° about that face, and T picks which Connection Point
   attaches. The orientation is kept between placements. One click places one Part. The Avatar is Flying: W and S move
   along the view, pitch included, so looking up and walking forward climbs, Space rises and Ctrl sinks straight up
-  and down, and with no keys held it hovers. Leaving Build mode drops it back under gravity. The mode goes with the
-  Input Command, so the Server moves the Avatar the same way and Prediction stays in step.
+  and down, and with no keys held it hovers. It flies the same way in Remove and Wire mode, and leaving the last of
+  the three drops it back under gravity. Whether it flies goes with the Input Command, so the Server moves the Avatar
+  the same way and Prediction stays in step.
 - **Holding and nudging**: in Build mode, H holds the placement where the Ghost is, so it stays put while the Player
   looks or flies away. While held, the arrow keys and Page Up / Page Down Nudge it: up and down move it away from and
   toward the Player, left and right to their sides, along whichever of the Structure's axes is nearest the view, and
