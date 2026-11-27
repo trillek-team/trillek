@@ -1,0 +1,58 @@
+{
+	"components": {
+		"part": {
+			"footprint": [4, 3, 1],
+			"connection_points": [
+				{"position": [-1.5, -1.5, 0], "direction": [0, -1, 0]},
+				{"position": [-0.5, -1.5, 0], "direction": [0, -1, 0]},
+				{"position": [0.5, -1.5, 0], "direction": [0, -1, 0]},
+				{"position": [1.5, -1.5, 0], "direction": [0, -1, 0]},
+				{"position": [-1.5, 1.5, 0], "direction": [0, 1, 0]},
+				{"position": [-0.5, 1.5, 0], "direction": [0, 1, 0]},
+				{"position": [0.5, 1.5, 0], "direction": [0, 1, 0]},
+				{"position": [1.5, 1.5, 0], "direction": [0, 1, 0]},
+				{"position": [-2, -1, 0], "direction": [-1, 0, 0]},
+				{"position": [-2, 0, 0], "direction": [-1, 0, 0]},
+				{"position": [-2, 1, 0], "direction": [-1, 0, 0]},
+				{"position": [2, -1, 0], "direction": [1, 0, 0]},
+				{"position": [2, 0, 0], "direction": [1, 0, 0]},
+				{"position": [2, 1, 0], "direction": [1, 0, 0]}
+			],
+			"state": "door"
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [2.0, 1.5, 0.5]
+		},
+		"door": {
+			"open_collider": [
+				{"position": [-1.875, 0, 0], "box_half_extents": [0.125, 1.5, 0.5]},
+				{"position": [1.875, 0, 0], "box_half_extents": [0.125, 1.5, 0.5]},
+				{"position": [0, 1.21, 0], "box_half_extents": [1.75, 0.29, 0.5]}
+			]
+		}
+	},
+	"children": [
+		{
+			"name": "frame",
+			"components": {
+				"transform": {},
+				"mesh": {"path": "models/parts/door_4x3.glb"},
+				"material": {"color": [255, 255, 255, 255], "unlit": false},
+				"albedo": {"path": "models/parts/door_4x3.png"}
+			}
+		},
+		{
+			"name": "panel",
+			"components": {
+				"transform": {"position": [0, -0.15, 0], "scale": [3.6, 2.7, 0.2]},
+				"mesh": {"path": "models/parts/cube.obj"},
+				"material": {"color": [200, 170, 60, 255], "unlit": false},
+				"albedo": {"path": "models/parts/cube.png"}
+			}
+		}
+	]
+}

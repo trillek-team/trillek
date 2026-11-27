@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "building/orientation.hpp"
+#include "building/part_state.hpp"
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
 #include "netcode/encoding.hpp"
@@ -79,6 +80,7 @@ void LoadPartType(const flecs::entity e, const json& j) {
 			);
 		}
 	}
+	type.state = j.value("state", std::string{});
 	e.set<PartType>(std::move(type));
 }
 
@@ -99,6 +101,7 @@ void RegisterPartTypes(flecs::world& world) {
 	world.component<PartType>()
 		.member("footprint", &PartType::footprint)
 		.member("connectionPoints", &PartType::connectionPoints)
+		.member("state", &PartType::state)
 		.add(flecs::OnInstantiate, flecs::Inherit);
 	// A no-op in a world without the Framework's LevelModule.
 	engine::level::RegisterComponentLoader(world, "part", LoadPartType);
@@ -113,6 +116,12 @@ std::expected<void, std::string> DefinePartPrefabs(flecs::world& world) {
 		}
 		else if (!defined->has<PartType>()) {
 			errors += std::format("{}Part type '{}' has no \"part\" component", errors.empty() ? "" : "; ", type);
+		}
+		else if (const std::string& kind = defined->get<PartType>().state;
+				 !kind.empty() && FindPartStateKind(world, kind) == nullptr) {
+			errors += std::format(
+				"{}Part type '{}' names state kind '{}', which isn't registered", errors.empty() ? "" : "; ", type, kind
+			);
 		}
 	}
 	if (!errors.empty()) {

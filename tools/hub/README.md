@@ -59,6 +59,21 @@ file.
   Computer Part holds a Computer, `computer_small` is a Computer and Screen wired as the Vidstand is, and
   `console_controls` is a Keyboard.
 
+## `export_doors.py`
+
+    python tools/hub/export_doors.py
+
+Writes the hub's door frames to `assets/models/parts/`: `door_2x3`, `door_4x3` and `door_6x4`, each a `.glb` and a `.png`.
+It reads `Doors_Cube.042` and reuses `export_blocks.py`'s Part export, so the units, axes, swatch atlas and
+byte-for-byte reruns are the same.
+
+- **One frame per size**: the first frame of the object that is 2 x 3, 4 x 3 or 6 x 4 m and 0.5 m deep. The thin ones
+  (0.25 m) and the sleeping room's reuse their size's mesh. A frame is hollow; the fused leaf pieces inside its box go
+  in the same mesh, and stay (they show through an open Door).
+- **In the Part's frame**: turned so the width runs along x and the depth along z, and centered on its footprint, which
+  is the Door's own, 1 Cell deep. The prefabs' colliders and panels are written by hand from the footprint, not from the
+  mesh. Each prints the hub box it came from.
+
 ## `plan_hub.py`
 
     python tools/hub/plan_hub.py
@@ -101,7 +116,7 @@ Seed already has (the deck's floor) as it is. `build_hub.js` puts the result in 
 Writes `lights.json`: a `lamp` Part for each spot of the hub that wants a light. `hub.obj` has 611 light fixtures (faces
 of its `Lights` material, joined where they share a vertex), more than a Seed should light, so the script keeps a
 fixture only when none already kept is within 2 m, the biggest first. Each kept fixture's lamp goes in the empty Cell
-nearest it that touches a Part of the shell, so it joins the Structure; a fixture with no such Cell within 1.6 Cells
+nearest it that touches a Part of the shell and is outside every Door's Cells (`decor.json`'s), so it joins the Structure; a fixture with no such Cell within 1.6 Cells
 (the docking bay, past the shell) is skipped. The lamp's orientation sets its strip against the shell Part the fixture is
 nearest and along the fixture's long axis. It reads the Seed with its lamps left out, so the same hub gives the same
 file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
@@ -120,7 +135,7 @@ the Structure from the game's save. As fast as it goes, that is about six minute
 
 **`decor.json`** is what goes in the Seed besides the shell: a `hub_floor` under the supercomputer (`fill_boxes`, one type in every Cell of a box), since the model has no floor of its own, the Structure's `origin_y`, which stands its lowest Cell on the ground (the stairwells reach one below the shell's), the shell Parts it takes out (`remove`, by Cell), the Parts
 it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
-hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together. The build
+hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together, and the hub's 14 Doors (`door_2x3`, `door_4x3`, `door_6x4`, each in its wall's hole, oriented 0 or 1 so its way through crosses the wall), with `hub_wall` in the x = 7 hole above and below its Door, as `fill_boxes`. The build
 applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
 is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it to the Seed that is there, with no game, which is all a change
 to `decor.json` needs; applying it twice changes nothing.

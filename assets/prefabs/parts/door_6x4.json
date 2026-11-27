@@ -1,0 +1,64 @@
+{
+	"components": {
+		"part": {
+			"footprint": [6, 4, 1],
+			"connection_points": [
+				{"position": [-2.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [-1.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [-0.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [0.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [1.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [2.5, -2, 0], "direction": [0, -1, 0]},
+				{"position": [-2.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [-1.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [-0.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [0.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [1.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [2.5, 2, 0], "direction": [0, 1, 0]},
+				{"position": [-3, -1.5, 0], "direction": [-1, 0, 0]},
+				{"position": [-3, -0.5, 0], "direction": [-1, 0, 0]},
+				{"position": [-3, 0.5, 0], "direction": [-1, 0, 0]},
+				{"position": [-3, 1.5, 0], "direction": [-1, 0, 0]},
+				{"position": [3, -1.5, 0], "direction": [1, 0, 0]},
+				{"position": [3, -0.5, 0], "direction": [1, 0, 0]},
+				{"position": [3, 0.5, 0], "direction": [1, 0, 0]},
+				{"position": [3, 1.5, 0], "direction": [1, 0, 0]}
+			],
+			"state": "door"
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [3.0, 2.0, 0.5]
+		},
+		"door": {
+			"open_collider": [
+				{"position": [-2.81, 0, 0], "box_half_extents": [0.19, 2.0, 0.5]},
+				{"position": [2.81, 0, 0], "box_half_extents": [0.19, 2.0, 0.5]},
+				{"position": [0, 1.615, 0], "box_half_extents": [2.62, 0.385, 0.5]}
+			]
+		}
+	},
+	"children": [
+		{
+			"name": "frame",
+			"components": {
+				"transform": {},
+				"mesh": {"path": "models/parts/door_6x4.glb"},
+				"material": {"color": [255, 255, 255, 255], "unlit": false},
+				"albedo": {"path": "models/parts/door_6x4.png"}
+			}
+		},
+		{
+			"name": "panel",
+			"components": {
+				"transform": {"position": [0, -0.15, 0], "scale": [5.6, 3.7, 0.2]},
+				"mesh": {"path": "models/parts/cube.obj"},
+				"material": {"color": [200, 170, 60, 255], "unlit": false},
+				"albedo": {"path": "models/parts/cube.png"}
+			}
+		}
+	]
+}

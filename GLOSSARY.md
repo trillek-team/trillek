@@ -126,6 +126,11 @@ or another Player's Avatar, which blocks it like a wall. Using, placing and remo
 within Interaction Range. A Player never aims at their own Avatar.
 _Avoid_: target, focus (Focus is the typing state), crosshair (the crosshair only shows the Aim), hover
 
+**Use**:
+What a Player does to the Part they aim at by pressing E: enter Focus on a Keyboard, or open or close a Door. It works
+in any mode, and only within Interaction Range.
+_Avoid_: interact, activate, toggle
+
 **Interaction Range**:
 How far a Player can aim and still use, place or remove: the straight-line distance from the Avatar's eye to what it
 aims at. Each Avatar has one, tuned in level data.
@@ -158,6 +163,16 @@ any face, like a cube, so its orientation turns the strip, but it has no collide
 fixtures (`tools/hub/plan_lights.py`).
 _Avoid_: light (the Framework's component), bulb, fixture (the model's)
 
+**Door**:
+A Part that is open or closed, which any Player can Use to change it. Closed, it blocks Avatars; open, it lets them
+through. Its Part type gives its shape and how it moves between the two.
+_Avoid_: hatch, gate, airlock (an airlock is more than a Door)
+
+**Part state**:
+What a Part remembers beyond its type, anchor and orientation, such as whether a Door is open. Only Part types that
+name a state kind have it, and every Part of such a type always has some. See ADR 0012.
+_Avoid_: part data, properties, attributes
+
 **Root Part**:
 The one Part a Structure grows out of, which fixes the Structure's cube grid. A Part belongs to a Structure only while
 it connects back to the Root Part through other Parts. Placing a Root Part is the only way to start a Structure, and
@@ -174,7 +189,8 @@ Connection Points meet facing each other.
 _Avoid_: attach node, socket, snap point, mount
 
 **Build mode**:
-The state a Player switches into to place Parts. Outside it and Remove mode, nothing a Player does changes a Structure.
+The state a Player switches into to place Parts. Outside it and Remove mode, nothing a Player does adds a Part to a
+Structure or takes one away; opening or closing a Door changes only that Part.
 _Avoid_: edit mode, construction mode, build tool
 
 **Remove mode**:

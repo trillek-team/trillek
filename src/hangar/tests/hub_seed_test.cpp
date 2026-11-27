@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,8 +23,10 @@
 #include "aim/aim.hpp"
 #include "building/clearance.hpp"
 #include "building/connectivity.hpp"
+#include "building/door.hpp"
 #include "building/orientation.hpp"
 #include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
@@ -255,6 +259,71 @@ TEST_F(HubSeed, the_hub_is_lit_by_lamp_parts_each_with_a_point_light) {
 		EXPECT_GT(lamp.get<engine::render::PointLight>().range, 1.0F) << building::PartName(entry.anchor);
 	}
 	EXPECT_GE(lamps, 40) << "enough to light the hub's rooms";
+}
+
+// Each of the hub's 14 openings holds a closed Door of its size, in its wall's hole, and no lamp is in a Door's Cells.
+TEST_F(HubSeed, each_of_the_14_openings_holds_a_closed_door_with_no_lamp_in_it) {
+	struct Opening {
+		Cell anchor;
+		std::string_view type;
+		std::uint32_t orientation;
+	};
+	const Opening openings[]{
+		// The far-west room's two side doors, and its end.
+		{{-19, 2, -3}, "door_2x3", 0},
+		{{-19, 2, 4}, "door_2x3", 0},
+		{{-22, 2, -1}, "door_4x3", 1},
+		// The hall's west and east walls: a lower and an upper 2x3, and the 4x3 between the corridors.
+		{{-10, 2, -6}, "door_2x3", 1},
+		{{-10, 7, -4}, "door_2x3", 1},
+		{{-10, 2, -1}, "door_4x3", 1},
+		{{11, 2, -6}, "door_2x3", 1},
+		{{11, 7, -4}, "door_2x3", 1},
+		{{11, 2, -1}, "door_4x3", 1},
+		// The hall's north and south walls, and the one at x = 7.
+		{{-2, 2, -10}, "door_6x4", 0},
+		{{-2, 2, 11}, "door_6x4", 0},
+		{{7, 2, -22}, "door_6x4", 1},
+		// The sleeping room's two.
+		{{16, 2, 3}, "door_2x3", 0},
+		{{18, 2, 0}, "door_2x3", 1},
+	};
+	std::set<Cell> doorCells;
+	for (const auto& [anchor, type, orientation] : openings) {
+		const auto found = cells.find(anchor);
+		ASSERT_NE(found, cells.end()) << building::PartName(anchor);
+		const PartEntry& door = found->second.front();
+		EXPECT_EQ(door.type, type) << building::PartName(anchor);
+		EXPECT_EQ(door.anchor, anchor) << building::PartName(anchor);
+		EXPECT_EQ(door.orientation, orientation) << building::PartName(anchor);
+		const auto state = building::FindPartState(hub, anchor);
+		ASSERT_TRUE(state) << building::PartName(anchor);
+		EXPECT_EQ(state->payload, building::DoorPayload(false)) << building::PartName(anchor) << " is closed";
+		const PartType* partType = TypeOf(type);
+		ASSERT_NE(partType, nullptr);
+		building::ForEachCell(
+			anchor,
+			building::OrientedFootprint(partType->footprint, orientation),
+			[&](const Cell& cell) { doorCells.insert(cell); }
+		);
+	}
+	int doors = 0;
+	for (const PartEntry& entry : Parts()) {
+		doors += entry.type.starts_with("door_") ? 1 : 0;
+	}
+	EXPECT_EQ(doors, 14) << "no Door but the openings'";
+	for (const PartEntry& entry : Parts()) {
+		if (entry.type == "lamp") {
+			EXPECT_FALSE(doorCells.contains(entry.anchor)) << building::PartName(entry.anchor) << " is in a Door";
+		}
+	}
+	// The hole above and below the x = 7 Door is filled, so the wall is whole.
+	for (int z = -22; z <= -17; ++z) {
+		for (const int y : {1, 6}) {
+			ASSERT_TRUE(cells.contains(Cell{7, y, z})) << building::PartName(Cell{7, y, z});
+			EXPECT_EQ(cells.at(Cell{7, y, z}).front().type, "hub_wall") << building::PartName(Cell{7, y, z});
+		}
+	}
 }
 
 // Each shaft has wedge flights between its landings, from the basement floor to the doorway at the balcony's level.

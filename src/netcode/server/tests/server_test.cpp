@@ -12,8 +12,11 @@
 #include <vector>
 
 #include <flecs.h>
+#include <nlohmann/json.hpp>
 
+#include "building/door.hpp"
 #include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/server/building_server_module.hpp"
 #include "building/structure.hpp"
 #include "computers/computer_module.hpp"
@@ -155,6 +158,103 @@ TEST_F(ServerSeed, no_seed_path_and_no_save_starts_empty) {
 
 	EXPECT_FALSE(server.LoadError());
 	EXPECT_TRUE(StructureOriginsX(server.World()).empty());
+}
+
+namespace {
+
+// The Door's state in the only Structure of `world`, or none.
+std::optional<std::string> DoorPayloadIn(flecs::world& world) {
+	std::optional<std::string> payload;
+	world.query_builder<const trillek::building::PartStates>().build().each(
+		[&](const trillek::building::PartStates& states) {
+			if (!states.entries.empty()) {
+				payload = states.entries.front().payload;
+			}
+		}
+	);
+	return payload;
+}
+
+} // namespace
+
+// A Structure of a Root Part and a Door on its top, started on `world` with `states`.
+static void StartADoorStructure(flecs::world& world, trillek::building::PartStates states) {
+	trillek::building::PartList parts;
+	parts.parts.push_back({.type = std::string(trillek::building::kRootPartType), .anchor = {0, 0, 0}});
+	parts.parts.push_back({.type = "door_2x3", .anchor = {0, 1, 0}});
+	trillek::building::StartStructure(world, {.origin = {1.0F, 5.0F, 0.0F}}, std::move(parts), {}, std::nullopt, std::move(states));
+}
+
+TEST_F(ServerSeed, a_door_opened_then_saved_and_restarted_is_open) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		StartADoorStructure(
+			maker.World(),
+			{.entries = {{.anchor = {0, 1, 0}, .payload = trillek::building::DoorPayload(true)}}}
+		);
+		maker.Save();
+	}
+	EXPECT_NE(ReadFile(save).find(R"("state": {)"), std::string::npos) << "the state isn't a nested object in the save";
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(DoorPayloadIn(server.World()), trillek::building::DoorPayload(true));
+}
+
+TEST_F(ServerSeed, a_save_with_no_part_states_loads_every_door_closed) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		StartADoorStructure(maker.World(), {});
+		maker.Save();
+	}
+	auto document = nlohmann::json::parse(ReadFile(save));
+	for (auto& structure : document["structures"]) {
+		structure.erase("part_states");
+	}
+	WriteText(save, document.dump());
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(DoorPayloadIn(server.World()), trillek::building::DoorPayload(false));
+}
+
+TEST_F(ServerSeed, a_door_state_its_kind_cant_parse_stops_the_load_and_nothing_is_written) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		StartADoorStructure(maker.World(), {});
+		maker.Save();
+	}
+	auto document = nlohmann::json::parse(ReadFile(save));
+	document["structures"][0]["part_states"][0]["state"] = nlohmann::json{{"ajar", 3}};
+	const std::string text = document.dump();
+	WriteText(save, text);
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+	EXPECT_TRUE(server.LoadError());
+	server.Save();
+
+	EXPECT_EQ(ReadFile(save), text);
+}
+
+TEST_F(ServerSeed, two_part_states_with_the_same_anchor_stop_the_load_and_nothing_is_written) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		StartADoorStructure(maker.World(), {});
+		maker.Save();
+	}
+	auto document = nlohmann::json::parse(ReadFile(save));
+	auto& states = document["structures"][0]["part_states"];
+	states.push_back(states[0]);
+	const std::string text = document.dump();
+	WriteText(save, text);
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+	EXPECT_TRUE(server.LoadError());
+	server.Save();
+
+	EXPECT_EQ(ReadFile(save), text);
 }
 
 TEST(ServerHangar, a_server_stepped_for_a_second_has_no_terminal_running) {

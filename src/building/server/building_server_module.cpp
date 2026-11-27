@@ -1,10 +1,13 @@
 #include "building/server/building_server_module.hpp"
 
 #include <algorithm>
+#include <cassert>
 
 #include "building/building_module.hpp"
+#include "building/door.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/placing.hpp"
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
@@ -25,7 +28,8 @@ flecs::entity StartStructure(
 	const StructurePose& pose,
 	PartList parts,
 	WireList wires,
-	const std::optional<std::uint32_t> key
+	const std::optional<std::uint32_t> key,
+	PartStates states
 ) {
 	const flecs::entity prefab = world.lookup(std::string(kStructurePrefab).c_str());
 	auto* replication = world.get<netcode::ReplicationRef>().replication;
@@ -40,6 +44,14 @@ flecs::entity StartStructure(
 	structure.set<SaveKey>({assigned});
 	replication->Spawn(structure, kStructurePrefab);
 	structure.set<StructurePose>(pose);
+	// Every stateful Part has exactly one entry from the first Tick: a Part the given states miss gets its kind's default.
+	for (const PartEntry& part : parts.parts) {
+		const PartStateKind* kind = StateKindOf(world, part.type);
+		if (kind != nullptr && FindStateEntry(states.entries, part.anchor) == nullptr) {
+			states.entries.push_back({.anchor = part.anchor, .payload = kind->defaultPayload});
+		}
+	}
+	structure.set<PartStates>(std::move(states));
 	structure.set<WireList>(std::move(wires));
 	structure.set<PartList>(std::move(parts));
 	return structure;
@@ -47,8 +59,15 @@ flecs::entity StartStructure(
 
 namespace {
 
+// A Part whose type has state gets its kind's default entry in the same edit that places it.
 void GrowStructure(const flecs::world& world, const PlacePart& command, PartEntry placed) {
 	const flecs::entity structure = FindStructure(world, command.structure);
+	// DefinePartPrefabs refused a Part type naming an unregistered kind, so a type with state has its kind.
+	if (const PartStateKind* kind = StateKindOf(world, placed.type)) {
+		PartStates states = structure.get<PartStates>();
+		states.entries.push_back({.anchor = placed.anchor, .payload = kind->defaultPayload});
+		structure.set<PartStates>(std::move(states));
+	}
 	PartList list = structure.get<PartList>();
 	list.parts.push_back(std::move(placed));
 	structure.set<PartList>(std::move(list));
@@ -87,6 +106,11 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 	ForgetDevicesIn(world, FindPart(structure, command.anchor));
 	std::erase_if(list.parts, [&](const PartEntry& entry) { return entry.anchor == command.anchor; });
 	structure.set<PartList>(std::move(list));
+	// Its state goes with it.
+	PartStates states = structure.get<PartStates>();
+	if (std::erase_if(states.entries, [&](const PartStateEntry& entry) { return entry.anchor == command.anchor; }) > 0) {
+		structure.set<PartStates>(std::move(states));
+	}
 	// Its Wires go with it, and the reconcile unplugs what they plugged.
 	WireList wires = structure.get<WireList>();
 	const auto dropped =
@@ -94,6 +118,21 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 	if (dropped > 0) {
 		structure.set<WireList>(std::move(wires));
 	}
+}
+
+// Sets the entry of the Door `command` names, which CheckSetDoor accepted, to the state it asks for. The state it
+// already has changes nothing, so nothing is sent.
+void SetDoorState(const flecs::world& world, const SetDoor& command) {
+	const flecs::entity structure = FindStructure(world, command.structure);
+	PartStates states = structure.get<PartStates>();
+	PartStateEntry* entry = FindStateEntry(states.entries, command.anchor);
+	// Every stateful Part has exactly one entry, and CheckSetDoor accepted a Door.
+	assert(entry != nullptr && "a Door has a state entry");
+	if (ParseDoor(entry->payload) == command.open) {
+		return;
+	}
+	entry->payload = DoorPayload(command.open);
+	structure.set<PartStates>(std::move(states));
 }
 
 } // namespace
@@ -158,6 +197,22 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			return;
 		}
 		ShrinkStructure(stage, command);
+	});
+
+	// No Prediction: the using Client follows the replicated entry like every other Client.
+	netcode::HandleCommand<SetDoor>(world, [](const flecs::entity avatar, const SetDoor& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckSetDoor(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} setting {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		SetDoorState(stage, command);
 	});
 
 	// A Part's Device children exist only after the Part list change that makes them is applied, so they are bound here

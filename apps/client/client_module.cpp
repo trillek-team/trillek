@@ -4,6 +4,7 @@
 
 #include "avatar/client/avatar_body.hpp"
 #include "building/client/build_mode_module.hpp"
+#include "building/client/door_slide_module.hpp"
 #include "building/client/ghost_module.hpp"
 #include "computers/client/screen_texture_module.hpp"
 #include "engine/engine.hpp"
@@ -28,6 +29,7 @@ ClientModule::ClientModule(flecs::world& world) {
 	world.import<computers::ScreenTextureModule>();
 	world.import<building::BuildModeModule>();
 	world.import<building::GhostModule>();
+	world.import<building::DoorSlideModule>();
 	world.import<hud::HudModule>();
 	world.import<netcode::NetcodeClientModule>();
 	world.import<netcode::DisconnectedOverlayModule>();

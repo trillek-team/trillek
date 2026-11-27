@@ -4,7 +4,8 @@ Run it from the repo root:  python tools/hub/plan_lights.py
 
 The hub's model has 611 light fixtures (the `Lights` material). It joins each fixture's faces, then keeps one whenever
 none kept is within SPACING m, the biggest first so a strip beats a bulb. Each kept fixture becomes a `lamp` Part in the
-empty Cell next to the Seed's shell that is nearest it, so it joins the Structure. The lamp's mesh (`lamp.glb`, a
+empty Cell next to the Seed's shell that is nearest it, so it joins the Structure, and never in a Door's Cell
+(`decor.json`'s Doors). The lamp's mesh (`lamp.glb`, a
 fixture of the model's) is flush with its Cell's top and long along its Z, so the orientation puts that face against
 the shell and the strip along the fixture's. It reads the Seed with its lamps left out, so running it again gives the
 same file.
@@ -21,6 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from plan_hub import oriented  # noqa: E402  the grid's 24 orientations, as the game has them
 OBJ = REPO / "assets" / "models" / "hub" / "hub.obj"
 SEED = REPO / "assets" / "seeds" / "hub.json"
+DECOR = REPO / "tools" / "hub" / "decor.json"
 OUT = REPO / "tools" / "hub" / "lights.json"
 
 # Cell (x, y, z) is centered at (x, y, z + 0.8) in hub.obj (see plan_hub.py), and the Seed's Cells are plan_hub's less
@@ -42,6 +44,9 @@ FOOTPRINTS = {
     "wide_screen": (6, 2, 1),
     "supercomputer": (20, 5, 20),
 }
+# A Door's footprint, before its orientation turns it. A Door is a Cell deep, and its Cells are where a lamp would be
+# in its way, so they are kept clear of lamps.
+DOORS = {"door_2x3": (2, 3, 1), "door_4x3": (4, 3, 1), "door_6x4": (6, 4, 1)}
 
 FACE_STEPS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
 
@@ -85,6 +90,19 @@ def read_fixtures():
     return fixtures
 
 
+def door_cells():
+    """Every Cell a Door of decor.json's fills."""
+    cells = set()
+    for part in json.loads(DECOR.read_text())["parts"]:
+        if part["type"] not in DOORS:
+            continue
+        x, y, z = (part["anchor"][axis] for axis in "xyz")
+        # The anchor is the low corner of the turned footprint.
+        width, height, depth = (abs(e) for e in oriented(DOORS[part["type"]], part["orientation"]))
+        cells |= {(x + i, y + j, z + k) for i in range(width) for j in range(height) for k in range(depth)}
+    return cells
+
+
 def in_cells(point):
     return (point[0] + SEED_SHIFT[0], point[1] + SEED_SHIFT[1], point[2] - GRID_Z + SEED_SHIFT[2])
 
@@ -124,6 +142,7 @@ def main():
         for dy in range(low, fy)
         for dz in range(low, fz)
     }
+    filled |= door_cells()
     kept = []
     for _, center, long_axis in sorted(read_fixtures(), key=lambda f: (-f[0], f[1])):
         if all(math.dist(center, other[0]) >= SPACING for other in kept):

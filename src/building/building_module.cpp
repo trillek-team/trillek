@@ -2,8 +2,10 @@
 
 #include "aim/aim.hpp"
 #include "avatar/avatar_module.hpp"
+#include "building/door.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
@@ -26,6 +28,8 @@ BuildingModule::BuildingModule(flecs::world& world) {
 	world.module<BuildingModule>();
 
 	RegisterPartTypes(world);
+	RegisterPartStates(world);
+	RegisterDoors(world);
 	RegisterStructures(world);
 	RegisterPlacing(world);
 	RegisterWiring(world);

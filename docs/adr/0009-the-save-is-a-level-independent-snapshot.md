@@ -1,7 +1,8 @@
 # The save is a level-independent snapshot that a bad file never overwrites
 
 The Server saves a snapshot of the build, not a log of how it was built: each Structure's pose, Part list and Wire list
-(the three Stream components, encoded as replication encodes them) and the Player Records, in one versioned Trillek JSON
+(three Stream components, encoded as replication encodes them), its Part states (each payload as nested JSON; a
+Structure without them loads with every default) and the Player Records, in one versioned Trillek JSON
 document written through the encoding seam (`src/saving/server/save_file.hpp`). It names no level and no Network Ids.
 Structures keep their world poses whatever level loads, so the placeholder hangar can change without breaking a save,
 and a load assigns fresh Network Ids. A Structure is known across runs by a Server-local `SaveKey`, which the save keeps.

@@ -13,6 +13,7 @@
 
 #include "building/orientation.hpp"
 #include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/wiring.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
@@ -203,6 +204,7 @@ void BuildStructure(const flecs::entity structure) {
 		world.defer_suspend();
 	}
 	Build(structure, *pose, *list);
+	ApplyPartStates(structure);
 	if (deferred) {
 		world.defer_resume();
 	}
@@ -274,7 +276,7 @@ void RegisterStructures(flecs::world& world) {
 	// A no-op in a world without the Framework's LevelModule. The `structure` prefab carries an empty CellMap, so
 	// BuildStructure, which runs in an observer while the Structure's table is locked, only writes it in place.
 	engine::level::RegisterComponentLoader(world, "structure", [](const flecs::entity e, const nlohmann::json&) {
-		e.add<Structure>().set<CellMap>({}).set<WireList>({});
+		e.add<Structure>().set<CellMap>({}).set<WireList>({}).set<PartStates>({});
 	});
 
 	world.observer<const StructurePose, const PartList>("BuildStructure")

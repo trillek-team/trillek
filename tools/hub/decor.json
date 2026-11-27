@@ -1,6 +1,10 @@
 {
 	"origin_y": 6.5,
-	"fill_boxes": [{"from": [-9, -6, -9], "to": [10, -6, 10], "type": "hub_floor"}],
+	"fill_boxes": [
+		{"from": [-9, -6, -9], "to": [10, -6, 10], "type": "hub_floor"},
+		{"from": [7, 1, -22], "to": [7, 1, -17], "type": "hub_wall", "orientation": 1},
+		{"from": [7, 6, -22], "to": [7, 6, -17], "type": "hub_wall", "orientation": 1}
+	],
 	"remove": [[-1, 8, 11]],
 	"remove_boxes": [
 		{"from": [-9, -5, -9], "to": [10, -1, 10]},
@@ -11,7 +15,21 @@
 		{"anchor": {"x": -9, "y": -5, "z": -9}, "orientation": 0, "type": "supercomputer"},
 		{"anchor": {"x": -2, "y": 6, "z": 6}, "orientation": 0, "type": "wide_screen"},
 		{"anchor": {"x": -1, "y": 8, "z": 11}, "orientation": 0, "type": "computer"},
-		{"anchor": {"x": -2, "y": 8, "z": 10}, "orientation": 0, "type": "keyboard"}
+		{"anchor": {"x": -2, "y": 8, "z": 10}, "orientation": 0, "type": "keyboard"},
+		{"anchor": {"x": -19, "y": 2, "z": -3}, "orientation": 0, "type": "door_2x3"},
+		{"anchor": {"x": -19, "y": 2, "z": 4}, "orientation": 0, "type": "door_2x3"},
+		{"anchor": {"x": -22, "y": 2, "z": -1}, "orientation": 1, "type": "door_4x3"},
+		{"anchor": {"x": -10, "y": 2, "z": -6}, "orientation": 1, "type": "door_2x3"},
+		{"anchor": {"x": -10, "y": 7, "z": -4}, "orientation": 1, "type": "door_2x3"},
+		{"anchor": {"x": -10, "y": 2, "z": -1}, "orientation": 1, "type": "door_4x3"},
+		{"anchor": {"x": 11, "y": 2, "z": -6}, "orientation": 1, "type": "door_2x3"},
+		{"anchor": {"x": 11, "y": 7, "z": -4}, "orientation": 1, "type": "door_2x3"},
+		{"anchor": {"x": 11, "y": 2, "z": -1}, "orientation": 1, "type": "door_4x3"},
+		{"anchor": {"x": -2, "y": 2, "z": -10}, "orientation": 0, "type": "door_6x4"},
+		{"anchor": {"x": -2, "y": 2, "z": 11}, "orientation": 0, "type": "door_6x4"},
+		{"anchor": {"x": 7, "y": 2, "z": -22}, "orientation": 1, "type": "door_6x4"},
+		{"anchor": {"x": 16, "y": 2, "z": 3}, "orientation": 0, "type": "door_2x3"},
+		{"anchor": {"x": 18, "y": 2, "z": 0}, "orientation": 1, "type": "door_2x3"}
 	],
 	"wires": [
 		[[-2, 6, 6], [-1, 8, 11]],

@@ -1,12 +1,17 @@
 #include "computers/client/focus_module.hpp"
 
+#include <optional>
 #include <string>
+#include <variant>
 
 #include <nlohmann/json.hpp>
 
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
 #include "building/client/build_mode_module.hpp"
+#include "building/door.hpp"
+#include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/structure.hpp"
 #include "computers/client/focus_camera.hpp"
 #include "computers/client/key_translation.hpp"
@@ -30,7 +35,7 @@ using OwnAvatarQuery = flecs::query<>;
 // Gap between the hint label and the bottom of the window, in pixels.
 constexpr float kHintBottomMargin = 48.0F;
 
-// The tint on what the Aim is on when E would enter Focus on its Keyboard.
+// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, or set its Door).
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
@@ -59,14 +64,32 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 // by the Tick they carry, so two in one Tick (E and Esc in two Frames before it runs) would read as one.
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
-// The Keyboard E would put `avatar` in Focus on now, or a null entity: the aimed one, while the Avatar is out of
-// Focus, a Focus Command may go and the Input gate is open (no Pause menu, no pause). E, the hint and the tint all ask
-// this, so what the Player is shown always matches what E does.
-flecs::entity UsableKeyboard(const flecs::world& world, const flecs::entity avatar) {
-	if (avatar.has<Focus>(flecs::Wildcard) || !FocusCommandFree(world) || movement::GameplayInputClosed(world)) {
-		return {};
+// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door.
+using Use = std::variant<std::monostate, flecs::entity, building::SetDoor>;
+
+// For a lambda per alternative of a Use, which is how E and the hint read one.
+template<typename... Ts>
+struct Overloaded : Ts... {
+	using Ts::operator()...;
+};
+
+// What E would do for `avatar` now, while it is out of Focus and the Input gate is open (no Pause menu, no pause): on
+// the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Keyboard, enter Focus on it
+// once a Focus Command may go. E, the hint and the tint all ask this, so what the Player is shown always matches what
+// E does.
+Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
+	if (avatar.has<Focus>(flecs::Wildcard) || movement::GameplayInputClosed(world)) {
+		return std::monostate{};
 	}
-	return AimedKeyboard(world);
+	if (const auto door = building::DoorUseFor(aim::AimedEntity(world), avatar)) {
+		return *door;
+	}
+	if (FocusCommandFree(world)) {
+		if (const flecs::entity keyboard = AimedKeyboard(world)) {
+			return keyboard;
+		}
+	}
+	return std::monostate{};
 }
 
 void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
@@ -77,9 +100,16 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 	auto& input = world.get_mut<InputState>();
 	if (!avatar.has<Focus>(flecs::Wildcard)) {
 		if (input.WasKeyPressed(KeyCode::E)) {
-			if (const flecs::entity keyboard = UsableKeyboard(world, avatar)) {
-				PredictEnterFocus(avatar, keyboard);
-			}
+			std::visit(
+				Overloaded{
+					[](std::monostate) {},
+					[&](const flecs::entity keyboard) { PredictEnterFocus(avatar, keyboard); },
+					[&](const building::SetDoor& door) {
+						netcode::QueueActionCommand(world, CommandTick(world), door);
+					},
+				},
+				AimedUse(world, avatar)
+			);
 		}
 		return;
 	}
@@ -130,10 +160,14 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 	if (avatar.has<Focus>(flecs::Wildcard)) {
 		return "Esc: leave";
 	}
-	if (UsableKeyboard(world, avatar)) {
-		return "E: use";
-	}
-	return {};
+	return std::visit(
+		Overloaded{
+			[](std::monostate) -> std::string { return {}; },
+			[](flecs::entity) -> std::string { return "E: use"; },
+			[](const building::SetDoor& door) -> std::string { return door.open ? "E: open" : "E: close"; },
+		},
+		AimedUse(world, avatar)
+	);
 }
 
 void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platform& platform) {
@@ -275,15 +309,15 @@ FocusModule::FocusModule(flecs::world& world) {
 		.each([](flecs::iter& it, const size_t i) { UpdateFraming(it.entity(i), it.delta_time()); })
 		.add<engine::ecs::FrameSample>();
 
-	// What the Aim is on is tinted while E would enter Focus on its Keyboard, before ApplyHighlights (PreStore).
-	world.system("HighlightUsableKeyboard")
+	// What the Aim is on is tinted while E would act on it (enter Focus on its Keyboard, or set its Door), before ApplyHighlights (PreStore).
+	world.system("HighlightUsablePart")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()
 		.read<Focus>(flecs::Wildcard)
 		.write<aim::Highlights>()
 		.each([](flecs::iter& it, const size_t i) {
 			const flecs::world world = it.world();
-			if (UsableKeyboard(world, it.entity(i))) {
+			if (!std::holds_alternative<std::monostate>(AimedUse(world, it.entity(i)))) {
 				for (const flecs::entity mesh : building::PartMeshes(aim::AimedEntity(world))) {
 					aim::Highlight(world, mesh, kUsableTint);
 				}

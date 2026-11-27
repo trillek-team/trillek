@@ -14,9 +14,9 @@
 #include "building/cell.hpp"
 #include "netcode/netcode_module.hpp"
 
-// A Structure as both worlds hold it: one entity whose Transform is its grid, carrying its pose and Part list, which
-// replicate by Stream Replication, and a child entity with a static body for each Part, which each world builds from
-// the Part list (BuildStructure). Nothing per Part is replicated.
+// A Structure as both worlds hold it: one entity whose Transform is its grid, carrying its pose, Part list and Part
+// states (part_state.hpp), which replicate by Stream Replication, and a child entity with a static body for each Part,
+// which each world builds from the Part list (BuildStructure). Nothing on a Part child is replicated.
 namespace trillek::building {
 
 // Tag on a Structure. The `structure` prefab carries it (its definition's "structure": {}).
@@ -47,13 +47,14 @@ struct PartList {
 	std::vector<PartEntry> parts;
 };
 
-// A Part child as BuildStructure last built it: its entity, what it was built as, and its footprint turned by its
-// orientation.
+// A Part child as BuildStructure last built it: its entity, what it was built as, its footprint turned by its
+// orientation, and the Part state payload last applied to it (ApplyPartStates), empty until one is.
 struct BuiltPart {
 	flecs::entity_t entity{0};
 	std::string type;
 	std::uint32_t orientation{0};
 	Cell footprint{1, 1, 1};
+	std::string state;
 };
 
 // Which Part fills each Cell of a Structure, derived from its Part list by BuildStructure, and each Part child it
@@ -74,8 +75,10 @@ inline constexpr std::string_view kStructurePrefab = "structure";
 // Makes `structure`'s Transform, Part children and CellMap match its StructurePose and PartList: a missing Part child
 // is spawned from its Part prefab with `is_a`, named by PartName, and placed by its anchor Cell, which gives it its
 // prefab's static body there; a Part child no longer in the list is destroyed. A Part type with no prefab is logged
-// and left out. Both worlds run it whenever either component is set, as the Part list arrives on a Client, so a
-// binding sent after it finds the Part's children. A no-op until the Structure has both.
+// and left out. A kept Part (same type, anchor and orientation) is never respawned, and its Part state is applied in
+// place (ApplyPartStates), as is a newly spawned stateful Part's. Both worlds run it whenever either component is set,
+// as the Part list arrives on a Client, so a binding sent after it finds the Part's children. A no-op until the
+// Structure has both.
 void BuildStructure(flecs::entity structure);
 
 // The Part child of `structure` anchored at `anchor`, or a null entity.

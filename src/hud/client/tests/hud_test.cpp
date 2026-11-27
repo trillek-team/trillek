@@ -370,7 +370,7 @@ TEST_F(Hud, page_one_shows_the_first_seven_part_types_each_after_its_key) {
 	ASSERT_EQ(labels.size(), 7U);
 	EXPECT_EQ(labels.front(), "1 root");
 	EXPECT_EQ(labels.back(), "7 vidstand");
-	EXPECT_EQ(IndicatorText(client), "1/3");
+	EXPECT_EQ(IndicatorText(client), "1/4");
 }
 
 TEST_F(Hud, tab_turns_the_page_wrapping_and_the_hotbar_shows_it) {
@@ -380,15 +380,19 @@ TEST_F(Hud, tab_turns_the_page_wrapping_and_the_hotbar_shows_it) {
 
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 hub_floor", "2 hub_floor_marked", "3 hub_wall", "4 hub_ceiling", "5 hub_ramp", "6 wide_screen", "7 small_screen"}));
-	EXPECT_EQ(IndicatorText(client), "2/3");
+	EXPECT_EQ(IndicatorText(client), "2/4");
 
 	Tap(client, KeyCode::Tab);
-	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 tiny_screen", "2 computer_small", "3 console", "4 console_controls", "5 supercomputer", "6 lamp", ""}));
-	EXPECT_EQ(IndicatorText(client), "3/3");
+	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 tiny_screen", "2 computer_small", "3 console", "4 console_controls", "5 supercomputer", "6 lamp", "7 door_2x3"}));
+	EXPECT_EQ(IndicatorText(client), "3/4");
+
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 door_4x3", "2 door_6x4", "", "", "", "", ""})) << "the last page's empty slots are hidden";
+	EXPECT_EQ(IndicatorText(client), "4/4");
 
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(HotbarLabels(client), pageOne) << "wraps to page 1, unchanged";
-	EXPECT_EQ(IndicatorText(client), "1/3");
+	EXPECT_EQ(IndicatorText(client), "1/4");
 }
 
 TEST_F(Hud, tab_keeps_the_slot_or_takes_the_last_filled_one) {
@@ -402,20 +406,24 @@ TEST_F(Hud, tab_keeps_the_slot_or_takes_the_last_filled_one) {
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(Build(client).selected, 16U) << "slot 3 of page 3";
 	Tap(client, KeyCode::Tab);
-	EXPECT_EQ(Build(client).selected, 2U) << "and back";
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 3 is empty on page 4: its last filled slot";
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, 1U) << "and back, on that slot";
 
 	Tap(client, KeyCode::Key7);
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(Build(client).selected, 13U) << "slot 7 of page 2";
 	Tap(client, KeyCode::Tab);
-	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 7 is empty on page 3: its last filled slot";
+	EXPECT_EQ(Build(client).selected, 20U) << "slot 7 of page 3";
+	Tap(client, KeyCode::Tab);
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 7 is empty on page 4: its last filled slot";
 }
 
 TEST_F(Hud, tab_does_nothing_outside_build_mode) {
 	HarnessClient& client = Join();
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(Build(client).selected, 0U);
-	EXPECT_EQ(IndicatorText(client), "1/3");
+	EXPECT_EQ(IndicatorText(client), "1/4");
 }
 
 TEST_F(Hud, the_number_keys_pick_within_the_page_and_an_empty_slot_does_nothing) {
@@ -438,7 +446,13 @@ TEST_F(Hud, the_number_keys_pick_within_the_page_and_an_empty_slot_does_nothing)
 	Tap(client, KeyCode::Key6);
 	EXPECT_EQ(Build(client).selected, 19U) << "lamp";
 	Tap(client, KeyCode::Key7);
-	EXPECT_EQ(Build(client).selected, 19U) << "slot 7 is empty";
+	EXPECT_EQ(Build(client).selected, 20U) << "door_2x3";
+
+	Tap(client, KeyCode::Tab);
+	Tap(client, KeyCode::Key2);
+	EXPECT_EQ(Build(client).selected, 22U) << "door_6x4";
+	Tap(client, KeyCode::Key3);
+	EXPECT_EQ(Build(client).selected, 22U) << "slot 3 is empty";
 
 	Tap(client, KeyCode::Tab);
 	Tap(client, KeyCode::Key2);
@@ -454,7 +468,7 @@ TEST_F(Hud, clicking_a_hub_button_selects_it_and_the_indicator_turns_the_page_wi
 
 	const flecs::entity indicator = Named(client, "HangarSceneRoot::HudRoot::PageIndicator");
 	ClickOn(client, indicator);
-	EXPECT_EQ(IndicatorText(client), "2/3");
+	EXPECT_EQ(IndicatorText(client), "2/4");
 	EXPECT_EQ(Build(client).selected, 7U);
 
 	ClickOn(client, PartButtonFor(client, 10));
@@ -463,7 +477,8 @@ TEST_F(Hud, clicking_a_hub_button_selects_it_and_the_indicator_turns_the_page_wi
 
 	ClickOn(client, indicator);
 	ClickOn(client, indicator);
-	EXPECT_EQ(IndicatorText(client), "1/3");
+	ClickOn(client, indicator);
+	EXPECT_EQ(IndicatorText(client), "1/4");
 	Step(10);
 	EXPECT_EQ(ServerStructures(), before) << "a click on the indicator never places a Part";
 }
@@ -488,7 +503,7 @@ TEST_F(Hud, the_wheel_steps_across_the_pages_and_the_hotbar_follows) {
 	wheel(-1.0F);
 	EXPECT_EQ(Build(client).selected, 7U);
 	EXPECT_EQ(HotbarLabels(client).front(), "1 hub_floor") << "stepping past page 1 turns the page";
-	EXPECT_EQ(IndicatorText(client), "2/3");
+	EXPECT_EQ(IndicatorText(client), "2/4");
 
 	wheel(1.0F);
 	EXPECT_EQ(Build(client).selected, 6U);
@@ -497,8 +512,8 @@ TEST_F(Hud, the_wheel_steps_across_the_pages_and_the_hotbar_follows) {
 	for (int i = 0; i < 7; ++i) {
 		wheel(1.0F);
 	}
-	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "up from the first wraps to the last, on page 3";
-	EXPECT_EQ(IndicatorText(client), "3/3");
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "up from the first wraps to the last, on page 4";
+	EXPECT_EQ(IndicatorText(client), "4/4");
 }
 
 TEST_F(Hud, the_hud_is_torn_down_on_the_start_screen_and_built_again_in_a_session) {

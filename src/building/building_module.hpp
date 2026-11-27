@@ -11,8 +11,9 @@ namespace trillek::building {
 
 inline constexpr std::string_view kStructurePrefabPath = "prefabs/structure.json";
 
-// Flecs module for both worlds: registers the Structure and Part type components, their level loaders, the observer
-// that builds a Structure's Parts, and the building Commands. Imports AvatarModule, whose Avatars placing must not
+// Flecs module for both worlds: registers the Structure, Part type and Part state components, their level loaders, the
+// state kinds (the Door's), the observers that build a Structure's Parts and apply their state, and the building
+// Commands. Imports AvatarModule, whose Avatars placing must not
 // overlap, and AimModule, whose Interaction Range limits it.
 class BuildingModule {
 public:

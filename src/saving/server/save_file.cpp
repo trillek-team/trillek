@@ -9,6 +9,8 @@
 #include <nlohmann/json.hpp>
 
 #include "building/server/building_server_module.hpp"
+#include "building/part.hpp"
+#include "building/part_state.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
 #include "computers/server/computer_record.hpp"
@@ -22,6 +24,8 @@ namespace {
 
 using building::Cell;
 using building::PartList;
+using building::PartStateEntry;
+using building::PartStates;
 using building::SaveKey;
 using building::SaveKeyCounter;
 using building::Structure;
@@ -35,6 +39,7 @@ struct LoadedStructure {
 	StructurePose pose;
 	PartList parts;
 	WireList wires;
+	PartStates states;
 	nlohmann::json computers;
 };
 
@@ -211,6 +216,55 @@ void PendComputers(const flecs::world& world, const flecs::entity structure, con
 	}
 }
 
+// The `part_states` member of a Structure: each entry's anchor and its payload, written as a nested JSON object. A
+// payload that isn't JSON (which only a bug could put there) is written as a string, and fails the load.
+nlohmann::json EncodePartStates(const flecs::world& world, const PartStates& states) {
+	nlohmann::json encoded = nlohmann::json::array();
+	for (const PartStateEntry& entry : states.entries) {
+		auto state = nlohmann::json::parse(entry.payload, nullptr, false);
+		encoded.push_back(
+			{{"anchor", EncodeJson(world, entry.anchor)}, {"state", state.is_discarded() ? nlohmann::json(entry.payload) : state}}
+		);
+	}
+	return encoded;
+}
+
+// Reads the `part_states` member of `json`, absent for a save from before Part state, into `structure.states`. An entry
+// whose anchor has no stateful Part, or whose payload its kind can't parse, is an error.
+std::expected<void, std::string>
+DecodePartStates(const flecs::world& world, const nlohmann::json& json, LoadedStructure& structure) {
+	const auto listed = json.find("part_states");
+	if (listed == json.end()) {
+		return {};
+	}
+	if (!listed->is_array()) {
+		return std::unexpected("'part_states' isn't an array");
+	}
+	for (const auto& entry : *listed) {
+		if (!entry.is_object() || !entry.contains("state")) {
+			return std::unexpected("a part_states entry has no 'state'");
+		}
+		Cell anchor;
+		if (auto decoded = DecodeJson(world, entry, "anchor", anchor); !decoded) {
+			return std::unexpected(std::format("a part_states entry's {}", decoded.error()));
+		}
+		const auto part = std::ranges::find(structure.parts.parts, anchor, &building::PartEntry::anchor);
+		const auto* kind = part != structure.parts.parts.end() ? building::StateKindOf(world, part->type) : nullptr;
+		if (kind == nullptr) {
+			return std::unexpected(std::format("part_states names {}, which has no Part with state", building::PartName(anchor)));
+		}
+		if (building::FindStateEntry(structure.states.entries, anchor) != nullptr) {
+			return std::unexpected(std::format("part_states names {} twice", building::PartName(anchor)));
+		}
+		std::string payload = entry["state"].dump();
+		if (!kind->parse(payload)) {
+			return std::unexpected(std::format("the state of {} can't be read: {}", building::PartName(anchor), payload));
+		}
+		structure.states.entries.push_back({.anchor = anchor, .payload = std::move(payload)});
+	}
+	return {};
+}
+
 std::expected<LoadedStructure, std::string> DecodeStructure(const flecs::world& world, const nlohmann::json& json) {
 	if (!json.is_object() || !json.contains("key") || !json["key"].is_number_unsigned()) {
 		return std::unexpected("a Structure has no numeric 'key'");
@@ -223,7 +277,10 @@ std::expected<LoadedStructure, std::string> DecodeStructure(const flecs::world& 
 		if (auto result = DecodeJson(world, json, "parts", structure.parts); !result) {
 			return result;
 		}
-		return DecodeJson(world, json, "wires", structure.wires);
+		if (auto result = DecodeJson(world, json, "wires", structure.wires); !result) {
+			return result;
+		}
+		return DecodePartStates(world, json, structure);
 	}();
 	if (!decoded) {
 		return std::unexpected(std::format("Structure {}: {}", structure.key, decoded.error()));
@@ -288,7 +345,8 @@ LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesy
 			loaded.pose,
 			std::move(loaded.parts),
 			std::move(loaded.wires),
-			loaded.key
+			loaded.key,
+			std::move(loaded.states)
 		);
 		if (structure) {
 			PendComputers(world, structure, loaded);
@@ -304,19 +362,21 @@ WriteSave(const flecs::world& world, const netcode::PlayerRecords& records, cons
 	document["next_structure_key"] = world.get<SaveKeyCounter>().next;
 	nlohmann::json structures = nlohmann::json::array();
 	std::vector<FileWrite> computerFiles;
-	world.query_builder<const SaveKey, const StructurePose, const PartList, const WireList>()
+	world.query_builder<const SaveKey, const StructurePose, const PartList, const WireList, const PartStates>()
 		.with<Structure>()
 		.build()
 		.each([&](const flecs::entity structure,
 				  const SaveKey& key,
 				  const StructurePose& pose,
 				  const PartList& parts,
-				  const WireList& wires) {
+				  const WireList& wires,
+				  const PartStates& states) {
 			structures.push_back(
 				{{"key", key.key},
 				 {"pose", EncodeJson(world, pose)},
 				 {"parts", EncodeJson(world, parts)},
 				 {"wires", EncodeJson(world, wires)},
+				 {"part_states", EncodePartStates(world, states)},
 				 {"computers", RecordComputers(world, structure, key.key, parts, path, computerFiles)}}
 			);
 		});
