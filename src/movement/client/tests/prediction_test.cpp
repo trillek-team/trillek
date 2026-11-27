@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include "building/client/build_mode_module.hpp"
 #include "engine/engine.hpp"
 #include "movement/client/prediction.hpp"
 #include "movement/input_command.hpp"
@@ -122,6 +123,45 @@ TEST_F(Prediction, with_no_loss_a_walk_needs_no_reconciliation) {
 
 	EXPECT_EQ(Mispredictions(client), before);
 	ExpectSamePlace(PositionOf(client.Connection().OwnAvatar()), PositionOf(Served(client)));
+}
+
+// Build mode has the Avatar Flying on both sides: the Server's climbs where the Client looks, and the Client's
+// prediction of it agrees, through leaving Build mode and falling back down.
+TEST_F(Prediction, a_flying_climb_in_build_mode_needs_no_reconciliation) {
+	HarnessClient& client = JoinAndSettle();
+	const flecs::entity own = client.Connection().OwnAvatar();
+	const std::uint64_t before = Mispredictions(client);
+	const float startY = PositionOf(Served(client)).y;
+
+	building::SetBuildMode(client.World(), true);
+	own.set<ViewAngles>({.yaw = 0.4F, .pitch = 0.6F});
+	Hold(client, "W");
+	Step(30);
+	Hold(client, "");
+	Step(10);
+	EXPECT_GT(PositionOf(Served(client)).y - startY, 2.0F) << "the Server's Avatar climbed along the view";
+	EXPECT_EQ(Mispredictions(client), before);
+	ExpectSamePlace(PositionOf(own), PositionOf(Served(client)));
+
+	// Space rises and Ctrl sinks, straight up and down at the strafe speed (5 m/s).
+	const float hoverY = PositionOf(Served(client)).y;
+	Hold(client, "Space");
+	Step(30);
+	Hold(client, "");
+	Step(10);
+	EXPECT_NEAR(PositionOf(Served(client)).y - hoverY, 2.5F, 0.1F) << "Space rose for half a second";
+	Hold(client, "LeftCtrl");
+	Step(12);
+	Hold(client, "");
+	Step(10);
+	EXPECT_NEAR(PositionOf(Served(client)).y - hoverY, 1.5F, 0.1F) << "Ctrl sank for a fifth of a second";
+	EXPECT_EQ(Mispredictions(client), before);
+	ExpectSamePlace(PositionOf(own), PositionOf(Served(client)));
+
+	building::SetBuildMode(client.World(), false);
+	Step(90);
+	EXPECT_NEAR(PositionOf(Served(client)).y, startY, 0.05F) << "out of Build mode it falls back to the floor";
+	ExpectSamePlace(PositionOf(own), PositionOf(Served(client)));
 }
 
 TEST_F(Prediction, under_loss_and_jitter_the_own_avatar_ends_where_the_servers_does) {

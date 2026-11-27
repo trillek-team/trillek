@@ -201,8 +201,14 @@ _Avoid_: attach node, socket, snap point, mount
 
 **Build mode**:
 The state a Player switches into to place Parts. Outside it and Remove mode, nothing a Player does adds a Part to a
-Structure or takes one away; opening or closing a Door changes only that Part.
+Structure or takes one away; opening or closing a Door changes only that Part. The Avatar is Flying while in it.
 _Avoid_: edit mode, construction mode, build tool
+
+**Flying**:
+An Avatar moving without gravity: forward goes where its Player looks, pitch included, strafing stays level, Space and
+Ctrl rise and sink straight up and down, and with no movement it hovers. It still collides. For now an Avatar is Flying exactly while its Player is in Build mode, and
+falls once they leave it.
+_Avoid_: noclip, free cam, spectator
 
 **Remove mode**:
 The state a Player switches into (Del) to remove Parts: a left click removes the aimed Part, which is tinted red. It, Build mode and Wire mode exclude one another.
@@ -347,8 +353,8 @@ _Avoid_: request, RPC, message (the general wire term), user command
 
 **Input Command**:
 The Command a Client sends for each of its Ticks: a snapshot of what its Player is doing with the Avatar's controls
-(movement and where they look). A newer one supersedes a lost one, so they are sent unreliably, and the Client numbers
-each with its own Tick.
+(movement, whether it is Flying, and where they look). A newer one supersedes a lost one, so they are sent unreliably,
+and the Client numbers each with its own Tick.
 _Avoid_: usercmd, move, input (alone: that is the Framework's raw device state)
 
 **Action Command**:

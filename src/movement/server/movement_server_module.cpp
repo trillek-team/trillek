@@ -17,6 +17,8 @@ MovementServerModule::MovementServerModule(flecs::world& world) {
 		// In place: the Avatar has both from its prefab, and ApplyMoveIntent reads them later in this Tick.
 		if (auto* intent = avatar.try_get_mut<MoveIntent>()) {
 			intent->axes = glm::clamp(command.axes, glm::vec2{-1.0F}, glm::vec2{1.0F});
+			intent->fly = command.fly;
+			intent->rise = glm::clamp(command.rise, -1.0F, 1.0F);
 		}
 		if (auto* angles = avatar.try_get_mut<ViewAngles>()) {
 			*angles = ClampViewAngles({.yaw = command.yaw, .pitch = command.pitch});

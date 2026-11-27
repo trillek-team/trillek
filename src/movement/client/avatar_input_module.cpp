@@ -79,6 +79,8 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 			const auto& input = world.get<InputState>();
 			const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
 			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};
+			// Space climbs and Ctrl sinks, which only Flying acts on.
+			const float rise = Axis(input, KeyCode::Space, KeyCode::LeftCtrl);
 
 			while (it.next()) {
 				auto intents = it.field<MoveIntent>(0);
@@ -92,6 +94,7 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 					const bool framed = framing != nullptr && framing->engaged;
 
 					intents[i].axes = inFocus ? glm::vec2{0.0F} : axes;
+					intents[i].rise = inFocus ? 0.0F : rise;
 					if (locked && !framed) {
 						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
 						if (inFocus) {
@@ -120,7 +123,9 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 		.each([](const flecs::entity avatar, const MoveIntent& intent, const ViewAngles& angles) {
 			const flecs::world world = avatar.world();
 			const std::uint64_t tick = world.get<engine::fixed_step::FixedStepState>().tick;
-			const InputCommand command{.axes = intent.axes, .yaw = angles.yaw, .pitch = angles.pitch};
+			const InputCommand command{
+				.axes = intent.axes, .yaw = angles.yaw, .pitch = angles.pitch, .fly = intent.fly, .rise = intent.rise
+			};
 			netcode::QueueInputCommand(world, tick, command);
 			RecordPredictedCommand(avatar, tick, command);
 		})

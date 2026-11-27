@@ -6,9 +6,13 @@
 namespace trillek::movement {
 
 // What an Avatar's Player wants to do with its feet, as last sampled, each axis in -1..1: x strafes (+ right), y walks
-// (+ forward). Float axes so a gamepad fits later. With ViewAngles it is what an Input Command carries.
+// (+ forward). Float axes so a gamepad fits later. `fly` asks for Flying: no gravity, and forward goes where the
+// Player looks, pitch included. `rise`, also -1..1, climbs (+) or sinks straight up or down while Flying, and is
+// ignored walking. With ViewAngles it is what an Input Command carries.
 struct MoveIntent {
 	glm::vec2 axes{0.0F};
+	bool fly{false};
+	float rise{0.0F};
 };
 
 // Where an Avatar's Player is looking, in radians: yaw about world up, pitch about the resulting right. Keep it within
@@ -37,14 +41,22 @@ struct AvatarVelocity {
 // ApplyMoveIntent system both call it, so either can be the one that last touched the angles.
 [[nodiscard]] ViewAngles ClampViewAngles(ViewAngles angles);
 
-// The CharacterMove velocity `intent` asks for facing `yaw`, walking at `speeds`: yaw 0 plus forward is -Z, matching
-// Transform.rotation.y. ApplyMoveIntent and Prediction's replay both use it, so a replayed Tick moves as a Tick does.
-[[nodiscard]] glm::vec3 MoveVelocity(const MoveIntent& intent, float yaw, const MoveSpeeds& speeds);
+// The CharacterMove velocity `intent` asks for looking along `angles`, moving at `speeds`: yaw 0 plus forward is -Z,
+// matching Transform.rotation.y. Walking, forward stays level and pitch is ignored. Flying, forward tilts up or down
+// with pitch at the same speed, strafing stays level, and `rise` adds a climb or sink along world up at the strafe
+// speed. ApplyMoveIntent and Prediction's replay both use it, so a replayed Tick moves as a Tick does.
+[[nodiscard]] glm::vec3 MoveVelocity(const MoveIntent& intent, ViewAngles angles, const MoveSpeeds& speeds);
+
+// Starts or ends Flying for `avatar` through its Gravity: zero while `fly`, which the Framework's character turns into
+// free movement along every axis, and the world's (PhysicsWorldConfig) otherwise, so it falls again. The Avatar's
+// Gravity belongs to Flying: one authored on it would be overwritten. ApplyMoveIntent and Prediction's replay both
+// call it.
+void SetFlying(flecs::entity avatar, bool fly);
 
 // Flecs module for both worlds whose ApplyMoveIntent system turns MoveIntent + ViewAngles + MoveSpeeds into the
-// Framework's CharacterMove velocity and the entity's facing (Transform.rotation.y). It runs on the Tick (FixedStep),
-// in PreUpdate, so each Tick applies the intent current when it starts before PhysicsStep (OnUpdate) moves the
-// character.
+// Framework's CharacterMove velocity, its Flying (SetFlying) and the entity's facing (Transform.rotation.y). It runs on
+// the Tick (FixedStep), in PreUpdate, so each Tick applies the intent current when it starts before PhysicsStep
+// (OnUpdate) moves the character.
 // Both worlds run it: the Client on what it samples for its own Avatar, the Server on what each Input Command says.
 // It registers the Input Command (input_command.hpp) in the Command registry.
 // Imports the Framework modules whose components it reads and writes (core, spatial, physics) and NetcodeModule, whose

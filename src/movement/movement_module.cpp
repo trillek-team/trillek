@@ -71,16 +71,32 @@ ViewAngles BlendViewAngles(const ViewAngles& from, const ViewAngles& to, const f
 
 } // namespace
 
-glm::vec3 MoveVelocity(const MoveIntent& intent, const float yaw, const MoveSpeeds& speeds) {
+glm::vec3 MoveVelocity(const MoveIntent& intent, const ViewAngles angles, const MoveSpeeds& speeds) {
 	glm::vec2 axes = intent.axes;
 	if (glm::length(axes) > 1.0F) {
 		axes = glm::normalize(axes);
 	}
 	const float lx = axes.x * speeds.strafe;
 	const float lz = -axes.y * (axes.y >= 0.0F ? speeds.forward : speeds.backward);
-	const float c = std::cos(yaw);
-	const float s = std::sin(yaw);
-	return {lx * c + lz * s, 0.0F, -lx * s + lz * c};
+	const float c = std::cos(angles.yaw);
+	const float s = std::sin(angles.yaw);
+	// Flying, the forward part tilts with pitch: positive pitch looks up.
+	const float level = intent.fly ? std::cos(angles.pitch) : 1.0F;
+	const float rise =
+		intent.fly ? -lz * std::sin(angles.pitch) + glm::clamp(intent.rise, -1.0F, 1.0F) * speeds.strafe : 0.0F;
+	return {lx * c + lz * level * s, rise, -lx * s + lz * level * c};
+}
+
+void SetFlying(const flecs::entity avatar, const bool fly) {
+	// Always set, never removed: a deferred set on a component the entity already has is written in place at once,
+	// while adding or removing one waits for a merge the physics step doesn't ask for, a Tick late, and a Tick that a
+	// replay, which isn't deferred, would not lose.
+	const glm::vec3 acceleration =
+		fly ? glm::vec3{0.0F} : avatar.world().get<engine::physics::PhysicsWorldConfig>().gravity;
+	const auto* gravity = avatar.try_get<engine::physics::Gravity>();
+	if (gravity == nullptr || gravity->acceleration != acceleration) {
+		avatar.set<engine::physics::Gravity>({.acceleration = acceleration});
+	}
 }
 
 ViewAngles ClampViewAngles(const ViewAngles angles) {
@@ -100,7 +116,10 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.import<netcode::NetcodeModule>();
 	world.module<MovementModule>();
 
-	world.component<MoveIntent>().member("axes", &MoveIntent::axes);
+	world.component<MoveIntent>()
+		.member("axes", &MoveIntent::axes)
+		.member("fly", &MoveIntent::fly)
+		.member("rise", &MoveIntent::rise);
 	world.component<ViewAngles>().member("yaw", &ViewAngles::yaw).member("pitch", &ViewAngles::pitch);
 	world.component<AvatarVelocity>().member("velocity", &AvatarVelocity::velocity);
 	world.component<MoveSpeeds>()
@@ -125,7 +144,9 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.component<InputCommand>()
 		.member("axes", &InputCommand::axes)
 		.member("yaw", &InputCommand::yaw)
-		.member("pitch", &InputCommand::pitch);
+		.member("pitch", &InputCommand::pitch)
+		.member("fly", &InputCommand::fly)
+		.member("rise", &InputCommand::rise);
 	netcode::RegisterCommand<InputCommand>(world, "input", netcode::CommandKind::Input);
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
@@ -134,13 +155,15 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.system<const MoveIntent, ViewAngles, const MoveSpeeds, engine::spatial::Transform>("ApplyMoveIntent")
 		.kind(flecs::PreUpdate)
 		.write<engine::physics::CharacterMove>()
+		.write<engine::physics::Gravity>()
 		.each([](const flecs::entity e,
 				 const MoveIntent& intent,
 				 ViewAngles& angles,
 				 const MoveSpeeds& speeds,
 				 engine::spatial::Transform& transform) {
 			angles = ClampViewAngles(angles);
-			e.set<engine::physics::CharacterMove>({MoveVelocity(intent, angles.yaw, speeds)});
+			SetFlying(e, intent.fly);
+			e.set<engine::physics::CharacterMove>({MoveVelocity(intent, angles, speeds)});
 			transform.rotation.y = angles.yaw;
 		})
 		.add<engine::ecs::FixedStep>();

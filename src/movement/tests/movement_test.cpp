@@ -10,6 +10,7 @@
 #include "movement/movement_module.hpp"
 
 using engine::physics::CharacterMove;
+using engine::physics::Gravity;
 using engine::spatial::Transform;
 using trillek::movement::MoveIntent;
 using trillek::movement::MoveSpeeds;
@@ -25,11 +26,11 @@ struct MovementWorld {
 	flecs::world world;
 	flecs::entity avatar;
 
-	MovementWorld(const glm::vec2 axes, const ViewAngles angles) {
+	MovementWorld(const glm::vec2 axes, const ViewAngles angles, const bool fly = false, const float rise = 0.0F) {
 		world.import<engine::fixed_step::FixedStepModule>();
 		world.import<trillek::movement::MovementModule>();
 		avatar = world.entity()
-						 .set<MoveIntent>({axes})
+						 .set<MoveIntent>({.axes = axes, .fly = fly, .rise = rise})
 						 .set<ViewAngles>(angles)
 						 .set<MoveSpeeds>({})
 						 .set<Transform>({});
@@ -75,6 +76,55 @@ TEST(ApplyMoveIntent, writes_yaw_to_the_transform_and_leaves_its_other_axes_alon
 	engine::fixed_step::RunFrame(world, kTickDt);
 
 	ExpectVec3Near(avatar.get<Transform>().rotation, {0.3F, 0.7F, 0.2F});
+}
+
+TEST(ApplyMoveIntent, walking_keeps_forward_level_whatever_the_pitch) {
+	const MovementWorld w({0.0F, 1.0F}, {.pitch = 0.6F});
+	ExpectVec3Near(w.Velocity(), {0.0F, 0.0F, -7.5F});
+}
+
+// Positive pitch looks up, so flying forward looking up climbs, at the same speed as walking.
+TEST(ApplyMoveIntent, flying_forward_climbs_along_the_view) {
+	const MovementWorld w({0.0F, 1.0F}, {.pitch = glm::quarter_pi<float>()}, true);
+	ExpectVec3Near(w.Velocity(), {0.0F, 7.5F * 0.70710678F, -7.5F * 0.70710678F});
+}
+
+TEST(ApplyMoveIntent, flying_backward_looking_down_climbs_backward) {
+	const MovementWorld w({0.0F, -1.0F}, {.pitch = -glm::quarter_pi<float>()}, true);
+	ExpectVec3Near(w.Velocity(), {0.0F, 7.5F * 0.70710678F, 7.5F * 0.70710678F});
+}
+
+TEST(ApplyMoveIntent, flying_strafes_level) {
+	const MovementWorld w({1.0F, 0.0F}, {.pitch = 0.6F}, true);
+	ExpectVec3Near(w.Velocity(), {5.0F, 0.0F, 0.0F});
+}
+
+// Rising goes straight up whatever the view, at the strafe speed, and adds to walking forward along the view.
+TEST(ApplyMoveIntent, flying_rise_climbs_straight_up_at_strafe_speed) {
+	const MovementWorld w({}, {.yaw = 0.8F, .pitch = -0.5F}, true, 1.0F);
+	ExpectVec3Near(w.Velocity(), {0.0F, 5.0F, 0.0F});
+}
+
+TEST(ApplyMoveIntent, flying_sink_adds_to_forward_along_the_view) {
+	const MovementWorld w({0.0F, 1.0F}, {.pitch = glm::quarter_pi<float>()}, true, -1.0F);
+	ExpectVec3Near(w.Velocity(), {0.0F, 7.5F * 0.70710678F - 5.0F, -7.5F * 0.70710678F});
+}
+
+TEST(ApplyMoveIntent, walking_ignores_rise) {
+	const MovementWorld w({}, {}, false, 1.0F);
+	ExpectVec3Near(w.Velocity(), glm::vec3{0.0F});
+}
+
+TEST(ApplyMoveIntent, flying_zeroes_the_avatars_gravity_and_walking_again_gives_it_the_worlds) {
+	MovementWorld w({}, {}, true);
+	ExpectVec3Near(w.avatar.get<Gravity>().acceleration, glm::vec3{0.0F});
+
+	w.avatar.set<MoveIntent>({});
+	engine::fixed_step::RunFrame(w.world, kTickDt);
+
+	ExpectVec3Near(
+		w.avatar.get<Gravity>().acceleration, w.world.get<engine::physics::PhysicsWorldConfig>().gravity
+	);
 }
 
 TEST(ClampViewAngles, clamps_pitch_short_of_vertical_and_wraps_yaw) {
@@ -141,4 +191,31 @@ TEST(ApplyMoveIntent, a_frame_worth_two_ticks_walks_as_far_as_two_single_ticks) 
 
 	EXPECT_NEAR(caughtUp.Z() - caughtUpStart, -0.25F, 0.01F);
 	EXPECT_NEAR(caughtUp.Z() - caughtUpStart, stepped.Z() - steppedStart, kTolerance);
+}
+
+// Flying off the floor looking up, hovering with no input, then falling back once Flying ends.
+TEST(ApplyMoveIntent, flying_lifts_off_the_floor_hovers_and_lands_when_it_ends) {
+	WalkerWorld w;
+	const auto y = [&] { return w.walker.get<Transform>().position.y; };
+
+	w.walker.set<ViewAngles>({.pitch = glm::half_pi<float>()});
+	w.walker.set<MoveIntent>({.axes = {0.0F, 1.0F}, .fly = true});
+	for (int frame = 0; frame < 30; ++frame) {
+		engine::fixed_step::RunFrame(w.world, kTickDt);
+	}
+	// 0.5 s at 7.5 m/s, nearly straight up (pitch is clamped short of vertical), from the first Tick.
+	EXPECT_NEAR(y(), 3.75F, 0.01F);
+
+	w.walker.set<MoveIntent>({.fly = true});
+	const float hovering = y();
+	for (int frame = 0; frame < 30; ++frame) {
+		engine::fixed_step::RunFrame(w.world, kTickDt);
+	}
+	EXPECT_NEAR(y(), hovering, 0.01F);
+
+	w.walker.set<MoveIntent>({});
+	for (int frame = 0; frame < 120; ++frame) {
+		engine::fixed_step::RunFrame(w.world, kTickDt);
+	}
+	EXPECT_NEAR(y(), 0.0F, 0.05F);
 }

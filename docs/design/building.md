@@ -29,7 +29,10 @@ removes a Part. Every edit acts on the Aim, within Interaction Range (10 m from 
 - **Build mode**: left click places the selected Part. Its Ghost shows where it will go, green when it would be
   accepted and red when refused, and every other Player sees it in a neutral tint. The selected Part attaches by one
   of its Connection Points facing the aimed face: R spins it 90° about that face, and T picks which Connection Point
-  attaches. The orientation is kept between placements. One click places one Part.
+  attaches. The orientation is kept between placements. One click places one Part. The Avatar is Flying: W and S move
+  along the view, pitch included, so looking up and walking forward climbs, Space rises and Ctrl sinks straight up
+  and down, and with no keys held it hovers. Leaving Build mode drops it back under gravity. The mode goes with the
+  Input Command, so the Server moves the Avatar the same way and Prediction stays in step.
 - **Remove mode**: left click removes the aimed Part. It is tinted to show whether removing it is allowed.
 - **Wire mode**: see [Computers](computers.md#wiring).
 - Escape leaves the mode. Use (E) works in every mode.

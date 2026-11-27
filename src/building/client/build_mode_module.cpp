@@ -268,6 +268,16 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 		.write<netcode::OutgoingCommands>()
 		.each([](flecs::iter& it, const size_t i) { UpdateBuildMode(it.entity(i)); })
 		.add<engine::ecs::FrameSample>();
+
+	// After UpdateBuildMode and the Remove and Wire mode systems, any of which may have just left Build mode.
+	world.system<movement::MoveIntent>("FlyInBuildMode")
+		.kind(flecs::PostLoad)
+		.with<movement::OwnAvatar>()
+		.read<BuildMode>()
+		.each([](const flecs::entity avatar, movement::MoveIntent& intent) {
+			intent.fly = avatar.world().get<BuildMode>().active;
+		})
+		.add<engine::ecs::FrameSample>();
 }
 
 } // namespace trillek::building
