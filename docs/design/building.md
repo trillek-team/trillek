@@ -40,7 +40,7 @@ a Dedicated Server after one round trip, with the Ghost staying up until it arri
 
 ### Part types
 
-There are 23, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
+There are 26, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
 
 | Group | Types |
 |---|---|
@@ -50,6 +50,7 @@ There are 23, picked from the hotbar ([Interface](interface.md#the-hud)) in this
 | Hub screens and computers | `wide_screen` (6×2), `small_screen`, `tiny_screen`, `computer_small` (with its own Screen), `console`, `console_controls`, `supercomputer` (20×5×20) |
 | Lighting | `lamp`: a point light, no collider, so an Avatar walks through it |
 | Doors | `door_2x3`, `door_4x3`, `door_6x4` |
+| Railings | `railing_1`, `railing_5` (1 and 5 m), `railing_corner`: 1 m high along the middle of their Cells, a Lamp can sit on top |
 
 A Part type is one prefab file under `assets/prefabs/parts/` with a `part` component (footprint, Connection Points,
 optional state kind), so adding one is a JSON file and a mesh.

@@ -32,6 +32,7 @@ const SEED = path.join(REPO, "assets/seeds/hub.json");
 const DECOR = path.join(__dirname, "decor.json");
 const LIGHTS = path.join(__dirname, "lights.json");
 const STAIRS = path.join(__dirname, "stairs.json");
+const PLATFORMS = path.join(__dirname, "platforms.json");
 
 // The Integrated Server's world serves this many ports above its Client's (apps/client/main.cpp).
 const INTEGRATED_PORT_OFFSET = 2;
@@ -348,7 +349,7 @@ async function buildWatched(processes, port, savePath, steps, minutes) {
 
 const cellKey = (c) => `${c.x},${c.y},${c.z}`;
 
-// Puts decor.json's, stairs.json's and lights.json's Parts, and decor.json's Wires, in the Structure: the shell Parts decor.json names
+// Puts decor.json's, stairs.json's, platforms.json's and lights.json's Parts, and decor.json's Wires, in the Structure: the shell Parts decor.json names
 // (`remove`, by Cell, and `remove_boxes`, by corners) are taken out for them, and the Parts are put in, after the shell.
 // The Wires are the only ones the Seed has. Applying it twice changes nothing.
 function applyDecor(structure) {
@@ -363,7 +364,8 @@ function applyDecor(structure) {
 		return cells;
 	});
 	const lights = JSON.parse(fs.readFileSync(LIGHTS, "utf8"));
-	const added = [...decor.parts, ...stairs.parts, ...filled, ...lights.parts];
+	const platforms = JSON.parse(fs.readFileSync(PLATFORMS, "utf8"));
+	const added = [...decor.parts, ...stairs.parts, ...filled, ...platforms.parts, ...lights.parts];
 	const taken = new Set([...decor.remove.map(([x, y, z]) => `${x},${y},${z}`), ...added.map((p) => cellKey(p.anchor))]);
 	const inBox = (part) => (decor.remove_boxes || []).some(({from, to}) => {
 		const at = [part.anchor.x, part.anchor.y, part.anchor.z];

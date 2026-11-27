@@ -163,6 +163,17 @@ any face, like a cube, so its orientation turns the strip, but it has no collide
 fixtures (`tools/hub/plan_lights.py`).
 _Avoid_: light (the Framework's component), bulb, fixture (the model's)
 
+**Railing**:
+A Part type cut from the hub's balcony railing: a 1 m high handrail, bars and kick plate along the middle of its Cells,
+its posts' braces leaning out over the drop on one side. It comes as `railing_1` and `railing_5` (1 and 5 Cells long)
+and a `railing_corner`, since the braces make it one-handed. A Lamp can sit on top of it.
+_Avoid_: rail, fence, balustrade, guardrail
+
+**Build platform**:
+One of the hub's three railed, lit floors of 50 x 50 Cells, each reached from one of the south wing's airlocks by a
+walkway and two ramps down, for Players to build on (`tools/hub/plan_platforms.py`).
+_Avoid_: pad, deck (the hub's own floors), yard
+
 **Door**:
 A Part that is open or closed, which any Player can Use to change it. Closed, it blocks Avatars; open, it lets them
 through. Its Part type gives its shape and how it moves between the two.

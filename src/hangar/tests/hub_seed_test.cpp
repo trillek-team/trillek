@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <map>
@@ -124,7 +125,8 @@ TEST_F(HubSeed, ramps_on_the_four_lvl0_rims_rise_from_the_room_to_the_deck) {
 	// The ramps that rise each way, along x and z.
 	std::map<std::pair<int, int>, int> rims;
 	for (const PartEntry& entry : Parts()) {
-		if (entry.type != "hub_ramp") {
+		// The room's, not the build platforms' far outside the hub.
+		if (entry.type != "hub_ramp" || std::abs(entry.anchor.x) > 6 || std::abs(entry.anchor.z) > 6) {
 			continue;
 		}
 		// A ramp rises toward its own +Z, over two Cells.
@@ -340,6 +342,94 @@ TEST_F(HubSeed, each_stairwell_climbs_from_the_basement_floor_to_the_doorway_by_
 		EXPECT_TRUE(IsFloor(Cell{x(-10), -6, -6})) << "the first one stands on the basement floor";
 		EXPECT_EQ(cells.at(Cell{x(-11), 6, -4}).front().type, "wedge");
 		EXPECT_TRUE(IsFloor(Cell{x(-10), 6, -4})) << "and the last one meets the doorway's floor";
+	}
+}
+
+// Outside each of the south wing's three airlocks, a walkway runs out level with its floor, two ramps go down, and a
+// 50 x 50 platform spreads, railed all around but where the ramps come in, with a lamp on its railing every 4 m.
+TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_lit_platform) {
+	struct Airlock {
+		std::string_view name;
+		int opening;   // the airlock's Cell along the way out
+		Cell out;      // the way out
+		int frameLow;  // the walkway's Cells across, edge rows included
+		int frameHigh;
+		int floorY;
+	};
+	const Airlock airlocks[]{
+		{"west", -14, {-1, 0, 0}, 36, 40, 1},
+		{"east", 15, {1, 0, 0}, 36, 40, 1},
+		{"south", 41, {0, 0, 1}, -3, 4, 0},
+	};
+	constexpr int kWalkway = 14;
+	constexpr int kSize = 50;
+	const auto typeAt = [&](const Cell& cell) -> std::string_view {
+		const auto found = cells.find(cell);
+		return found == cells.end() ? std::string_view{} : std::string_view{found->second.front().type};
+	};
+	for (const Airlock& airlock : airlocks) {
+		const int sign = airlock.out.x + airlock.out.z;
+		const auto at = [&](const int out, const int across, const int y) {
+			const int along = airlock.opening + sign * out;
+			return airlock.out.x != 0 ? Cell{along, y, across} : Cell{across, y, along};
+		};
+		const int platformY = airlock.floorY - 2;
+		SCOPED_TRACE(airlock.name);
+		// Each lane: the walkway, a ramp down a Cell and another, then the platform, clear to walk onto.
+		for (int lane = airlock.frameLow + 1; lane < airlock.frameHigh; ++lane) {
+			// A Cell up: at the floor's own height, the south one's holds the ramp down to it.
+			EXPECT_FALSE(cells.contains(at(0, lane, airlock.floorY + 2))) << "the airlock's hole is open";
+			for (int out = 1; out <= kWalkway; ++out) {
+				EXPECT_TRUE(IsFloor(at(out, lane, airlock.floorY))) << building::PartName(at(out, lane, airlock.floorY));
+				EXPECT_FALSE(cells.contains(at(out, lane, airlock.floorY + 1)));
+			}
+			for (const int out : {kWalkway + 1, kWalkway + 2}) {
+				EXPECT_EQ(typeAt(at(out, lane, airlock.floorY)), "hub_ramp");
+				EXPECT_TRUE(IsFloor(at(out, lane, airlock.floorY - 1))) << "it stands on blocks";
+			}
+			for (const int out : {kWalkway + 3, kWalkway + 4}) {
+				EXPECT_EQ(typeAt(at(out, lane, airlock.floorY - 1)), "hub_ramp");
+				EXPECT_TRUE(IsFloor(at(out, lane, platformY))) << "on the platform";
+			}
+			EXPECT_TRUE(IsFloor(at(kWalkway + 5, lane, platformY)));
+			EXPECT_FALSE(cells.contains(at(kWalkway + 5, lane, platformY + 1))) << "a Player steps off onto it";
+		}
+		// The walkway's edges are railed.
+		for (int out = 1; out <= kWalkway; ++out) {
+			for (const int edge : {airlock.frameLow, airlock.frameHigh}) {
+				EXPECT_TRUE(typeAt(at(out, edge, airlock.floorY + 1)).starts_with("railing_"));
+			}
+		}
+		// The platform, centered across on the walkway, railed around its edge but for the ramps' blocks.
+		const int acrossLow = (airlock.frameLow + airlock.frameHigh + 1) / 2 - kSize / 2;
+		int railed = 0;
+		int lamps = 0;
+		for (int out = kWalkway + 1; out <= kWalkway + kSize; ++out) {
+			for (int across = acrossLow; across < acrossLow + kSize; ++across) {
+				ASSERT_TRUE(IsFloor(at(out, across, platformY))) << building::PartName(at(out, across, platformY));
+				const bool edge = out == kWalkway + 1 || out == kWalkway + kSize || across == acrossLow ||
+				                  across == acrossLow + kSize - 1;
+				if (!edge) continue;
+				const Cell above = at(out, across, platformY + 1);
+				if (typeAt(above).starts_with("railing_")) {
+					++railed;
+					lamps += typeAt(above + Cell{0, 1, 0}) == "lamp" ? 1 : 0;
+				} else {
+					const bool lane = out == kWalkway + 1 && across > airlock.frameLow && across < airlock.frameHigh;
+					EXPECT_TRUE(lane) << building::PartName(above) << " is a gap in the railing";
+				}
+			}
+		}
+		const int lanes = airlock.frameHigh - airlock.frameLow - 1;
+		EXPECT_EQ(railed, 4 * (kSize - 1) - lanes);
+		EXPECT_GE(lamps, railed / 4) << "a lamp on the railing every 4 m";
+	}
+	// The south corridor's raised walk ends a Cell before its airlock's lower floor: ramps take the step down.
+	for (int x = -1; x <= 2; ++x) {
+		EXPECT_TRUE(IsFloor(Cell{x, 1, 39})) << "the raised walk";
+		EXPECT_EQ(typeAt(Cell{x, 1, 40}), "hub_ramp") << "down from it, over the airlock's Cells";
+		EXPECT_EQ(typeAt(Cell{x, 1, 41}), "hub_ramp");
+		EXPECT_FALSE(cells.contains(Cell{x, 1, 42})) << "onto the walkway";
 	}
 }
 

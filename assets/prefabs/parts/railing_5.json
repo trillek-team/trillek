@@ -1,0 +1,38 @@
+{
+	"components": {
+		"part": {
+			"footprint": [5, 1, 1],
+			"connection_points": [
+				{"position": [-2, -0.5, 0], "direction": [0, -1, 0]},
+				{"position": [-1, -0.5, 0], "direction": [0, -1, 0]},
+				{"position": [0, -0.5, 0], "direction": [0, -1, 0]},
+				{"position": [1, -0.5, 0], "direction": [0, -1, 0]},
+				{"position": [2, -0.5, 0], "direction": [0, -1, 0]},
+				{"position": [-2, 0.5, 0], "direction": [0, 1, 0]},
+				{"position": [-1, 0.5, 0], "direction": [0, 1, 0]},
+				{"position": [0, 0.5, 0], "direction": [0, 1, 0]},
+				{"position": [1, 0.5, 0], "direction": [0, 1, 0]},
+				{"position": [2, 0.5, 0], "direction": [0, 1, 0]},
+				"left",
+				"right"
+			]
+		},
+		"mesh": {
+			"path": "models/parts/railing_5.glb"
+		},
+		"material": {
+			"color": [255, 255, 255, 255],
+			"unlit": false
+		},
+		"albedo": {
+			"path": "models/parts/railing_5.png"
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [2.5, 0.5, 0.125]
+		}
+	}
+}

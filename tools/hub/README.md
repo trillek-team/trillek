@@ -31,7 +31,8 @@ about 0.24 x 0.24 x 0.86 m, long along Z and flush with the top of its Cell. And
 
 **Decor** is every hub object not in `SHELL` (the same list `plan_hub.py` reads; keep the two in step): the consoles and
 their controls, screens, computer body, supercomputer, sleeping cells, mounted table, pipes, wires and cables, doors,
-railings, airlocks, docking and the window frames. Each becomes `props/<name>.glb`,
+railings (the balcony's, which `export_railings.py` also cuts the Railing Part types from), airlocks, docking and the
+window frames. Each becomes `props/<name>.glb`,
 named for its hub object with Blender's `_Cube.NNN` suffix dropped and snake_case (`consolecontrols.glb`,
 `wires_pipes_and_cables.glb`).
 
@@ -73,6 +74,24 @@ byte-for-byte reruns are the same.
 - **In the Part's frame**: turned so the width runs along x and the depth along z, and centered on its footprint, which
   is the Door's own, 1 Cell deep. The prefabs' colliders and panels are written by hand from the footprint, not from the
   mesh. Each prints the hub box it came from.
+
+## `export_railings.py`
+
+    python tools/hub/export_railings.py
+
+Writes the Railings to `assets/models/parts/`: `railing_1`, `railing_5` and `railing_corner`, each a `.glb` and a
+`.png`. It cuts them from `Railing2_Cube.029`, the balcony's railing, and reuses `export_blocks.py`'s Part export, so the
+units, axes, swatch atlas and byte-for-byte reruns are the same.
+
+- **The straight ones** are 1 and 5 Cells of the level middle of the railing's north side. Their pieces break at every
+  Cell edge and at each post, so the cut crosses no triangle. It stops if one would.
+- **In the Part's frame**: the run along x, centered in its Cells, and pressed from 1.25 m to 1 m high so it fills
+  its Cells and a Lamp on top fills the one above. The posts' braces lean toward +Z, the drop.
+- **The corner** is two arms of the 1 m railing, each clipped just past its post with the cut ends closed. The arms
+  run to -x and -z, with the braces leaning to +x and +z. The art's own corners are on its sloped runs. The railing is
+  one-handed, so both arms are its -x half, one turned.
+- **Their prefabs** are written from the printed numbers: a thin box collider for the straight ones, and the corner's
+  own mesh as its collider.
 
 ## `plan_hub.py`
 
@@ -121,6 +140,21 @@ nearest it that touches a Part of the shell and is outside every Door's Cells (`
 nearest and along the fixture's long axis. It reads the Seed with its lamps left out, so the same hub gives the same
 file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
 
+## `plan_platforms.py`
+
+    python tools/hub/plan_platforms.py
+
+Writes `platforms.json`: the three build platforms outside the south wing's airlocks. Those are the cross corridor's
+3 x 3 holes at x = -14 and x = 15, and the south corridor's open end at z = 41, toward the art's third airlock past the
+unbuilt docking bay. From each it lays a 14 Cell walkway of `hub_floor`, level with the airlock's floor and as wide as
+its wall frame, with Railings along both edges. It then puts a `hub_ramp` a Cell down in every lane, twice, the higher
+one on blocks, at the near edge of a 50 x 50 floor centered on the walkway. A ring of Railings goes around the floor,
+`railing_5`s with `railing_1`s for what's left and a `railing_corner` at each corner, broken only where the ramps come
+in. A Lamp lies on a Railing every 4 Cells. Where the hub's floor inside an opening is a Cell above the airlock's, as
+the south corridor's raised walk is, a row of `hub_ramp`s over the opening's two Cells takes the step. Each Railing's braces lean out over the drop. The sizes are constants at
+the top of the script. It reads the Seed and stops if a Part would land in a filled Cell, and leaves out its own last
+plan, so the same Seed gives the same file.
+
 ## `build_hub.js`
 
     node tools/hub/build_hub.js [--watch] [--minutes <n>] [--config Release|Debug]
@@ -134,7 +168,7 @@ every Part with a `PlacePart` Command over the Flecs REST API, so the Server's o
 the Structure from the game's save. As fast as it goes, that is about six minutes.
 
 **`decor.json`** is what goes in the Seed besides the shell: a `hub_floor` under the supercomputer (`fill_boxes`, one type in every Cell of a box), since the model has no floor of its own, the Structure's `origin_y`, which stands its lowest Cell on the ground (the stairwells reach one below the shell's), the shell Parts it takes out (`remove`, by Cell), the Parts
-it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
+it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps and `platforms.json`'s Parts go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
 hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together, and the hub's 14 Doors (`door_2x3`, `door_4x3`, `door_6x4`, each in its wall's hole, oriented 0 or 1 so its way through crosses the wall), with `hub_wall` in the x = 7 hole above and below its Door, as `fill_boxes`. The build
 applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
 is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it to the Seed that is there, with no game, which is all a change
