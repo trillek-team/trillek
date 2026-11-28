@@ -90,6 +90,7 @@ Server::Server(
 	if (const auto prefabs = building::DefineBuildingPrefabs(world); !prefabs) {
 		engine::ecs::Log(world).error("[Server] {}", prefabs.error());
 	}
+	building::DropPartRenderAssets(world);
 
 	// Activated outside any module constructor, so the scene root sits at the world's root as it does on the Client.
 	world.component<hangar::HangarSceneTag>();

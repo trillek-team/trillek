@@ -197,25 +197,34 @@ Replication::PackStream(std::vector<EntityState> changes, const std::size_t larg
 
 	// Whole entities where they fit, else pieces of them, each with its size in a message.
 	std::vector<std::pair<EntityState, std::size_t>> pieces;
-	const auto add = [&](EntityState piece) {
-		const std::size_t size = measure(piece);
+	const auto addSized = [&](EntityState piece, const std::size_t size) {
 		if (empty + size > largestMessage) {
 			tooLarge(piece, size);
 			return;
 		}
 		pieces.emplace_back(std::move(piece), size);
 	};
+	const auto add = [&](EntityState piece) {
+		const std::size_t size = measure(piece);
+		addSized(std::move(piece), size);
+	};
+	// A value whose text alone is past the cap is split without first being measured whole, since measuring encodes it
+	// in full. The text and the message can differ a little in how they write a number, so one that would have fit
+	// whole may still come out as a single piece, which says the same.
+	const auto oversized = [&](const ComponentState& component) { return component.value.size() > largestMessage; };
 	for (auto& change : changes) {
-		if (const std::size_t size = measure(change); empty + size <= largestMessage) {
-			pieces.emplace_back(std::move(change), size);
-			continue;
+		if (std::ranges::none_of(change.components, oversized)) {
+			if (const std::size_t size = measure(change); empty + size <= largestMessage) {
+				pieces.emplace_back(std::move(change), size);
+				continue;
+			}
 		}
 		if (!change.removed.empty()) {
 			add({.id = change.id, .components = {}, .removed = std::move(change.removed), .destroyed = false});
 		}
 		for (auto& [name, value] : change.components) {
 			EntityState whole{.id = change.id, .components = {{.component = name, .value = value}}, .removed = {}};
-			if (empty + measure(whole) <= largestMessage) {
+			if (!oversized(whole.components.front()) && empty + measure(whole) <= largestMessage) {
 				add(std::move(whole));
 				continue;
 			}
@@ -226,10 +235,18 @@ Replication::PackStream(std::vector<EntityState> changes, const std::size_t larg
 			}
 			// What the message around the value costs, so the pieces are cut to what is left.
 			const EntityState bare{.id = change.id, .components = {{.component = name, .value = "{}"}}, .removed = {}};
-			const std::size_t around = empty + measure(bare) - 2;
+			const std::size_t wrapping = measure(bare) - 2;
+			const std::size_t around = empty + wrapping;
 			const std::size_t room = largestMessage > around ? largestMessage - around : 0;
-			for (auto& piece : SplitStreamChange(world, component->id, value, room)) {
-				add({.id = change.id, .components = {{.component = name, .value = std::move(piece)}}, .removed = {}});
+			for (auto& [text, size] : SplitStreamChange(world, component->id, value, room)) {
+				EntityState piece{.id = change.id, .components = {{.component = name, .value = std::move(text)}}, .removed = {}};
+				// A piece that knows its size isn't encoded again to measure it.
+				if (size) {
+					addSized(std::move(piece), wrapping + *size);
+				}
+				else {
+					add(std::move(piece));
+				}
 			}
 		}
 	}

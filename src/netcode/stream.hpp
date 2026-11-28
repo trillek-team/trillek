@@ -46,10 +46,17 @@ using StreamBaseline = std::map<NetworkId, std::map<std::string, StreamHeld>>;
 std::expected<void, std::string>
 ApplyStreamChange(const flecs::world& world, flecs::id_t component, void* value, const std::string& encoded);
 
+// One piece SplitStreamChange cut: its text, and at most how many bytes it takes as a message writes it, when known.
+struct StreamPiece {
+	std::string text;
+	std::optional<std::size_t> size;
+};
+
 // Splits what EncodeStreamChange wrote for `component` into pieces that, applied in order, do the same, each no
 // larger than `largest` bytes as a message writes it. Only a List Delta splits, at entry boundaries, its removals
-// first; any other change comes back whole, as does a piece holding one entry larger than `largest` alone.
-[[nodiscard]] std::vector<std::string>
+// first, and only its pieces know their size; any other change comes back whole, as does a piece holding one entry
+// larger than `largest` alone.
+[[nodiscard]] std::vector<StreamPiece>
 SplitStreamChange(const flecs::world& world, flecs::id_t component, const std::string& encoded, std::size_t largest);
 
 } // namespace trillek::netcode

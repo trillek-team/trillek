@@ -218,28 +218,32 @@ std::expected<void, std::string> ApplyStreamChange(
 	return DecodeValue(world, component, value, encoded);
 }
 
-std::vector<std::string> SplitStreamChange(
+std::vector<StreamPiece> SplitStreamChange(
 	const flecs::world& world, const flecs::id_t component, const std::string& encoded, const std::size_t largest
 ) {
 	if (ListOf(world, component) == nullptr) {
-		return {encoded};
+		return {{.text = encoded, .size = std::nullopt}};
 	}
 	json delta;
 	try {
 		delta = json::parse(encoded);
 	}
 	catch (const std::exception&) {
-		return {encoded};
+		return {{.text = encoded, .size = std::nullopt}};
 	}
 
-	// Sizes as a message writes them: the empty delta, then each entry with the comma before it.
+	// Sizes as a message writes them: the empty delta, then each entry with the comma before it. That counts one comma
+	// too many in each array that has entries, so a piece's size is at most this.
 	const std::size_t empty = json{{kRemove, json::array()}, {kAdd, json::array()}}.dump().size();
-	std::vector<std::string> pieces;
+	std::vector<StreamPiece> pieces;
 	json removed = json::array();
 	json added = json::array();
 	std::size_t size = empty;
 	const auto flush = [&] {
-		pieces.push_back(ListDeltaText(std::exchange(removed, json::array()), std::exchange(added, json::array())));
+		pieces.push_back({
+			.text = ListDeltaText(std::exchange(removed, json::array()), std::exchange(added, json::array())),
+			.size = size,
+		});
 		size = empty;
 	};
 	const auto take = [&](json& into, json entry) {

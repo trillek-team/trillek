@@ -30,6 +30,11 @@ struct SaveKeyCounter {
 	std::uint32_t next{1};
 };
 
+// Removes the mesh and texture from each Part prefab and every prefab under it, leaving the entities. The Server never
+// draws, and on its headless platform each Part spawned would otherwise try to load them again, fail and log a warning:
+// thousands of times for a large Structure. Call it once, after DefineBuildingPrefabs.
+void DropPartRenderAssets(const flecs::world& world);
+
 // Starts a Structure: an instance of the `structure` prefab, spawned through Replication, with `pose`, `parts` and
 // `wires`, which Part children, Device bindings and plugged-in Wires follow from by the same path as placing. It keeps
 // `key` as its SaveKey, or takes the next from SaveKeyCounter, which a given key moves past. Placing and loading
