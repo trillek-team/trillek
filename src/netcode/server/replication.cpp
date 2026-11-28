@@ -179,6 +179,7 @@ std::vector<std::vector<std::byte>> Replication::Pack(
 
 std::vector<std::vector<std::byte>>
 Replication::PackStream(std::vector<EntityState> changes, const std::size_t largestMessage) const {
+	const engine::profiling::Zone zone{"Replication::PackStream"};
 	// A Stream message is its empty form plus each entity's part and the comma before it, so each part is measured
 	// once, alone, rather than the message re-encoded as it grows.
 	const std::size_t empty = EncodeMessage(StreamUpdate{}).size();
@@ -293,6 +294,7 @@ Replication::PackBindings(const std::vector<Binding>& bindings, const std::size_
 }
 
 std::vector<EntityState> Replication::StreamChanges(StreamBaseline& baseline) const {
+	const engine::profiling::Zone zone{"Replication::StreamChanges"};
 	std::vector<EntityState> changes;
 	StreamBaseline now;
 	replicated.each([&](const flecs::entity entity, const NetworkId& id) {

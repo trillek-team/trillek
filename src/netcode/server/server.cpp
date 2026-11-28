@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <span>
 #include <utility>
 
 #include "aim/aim.hpp"
@@ -14,6 +15,7 @@
 #include "computers/server/focus_server_module.hpp"
 #include "engine/engine.hpp"
 #include "hangar/hangar_scene.hpp"
+#include "logging/stopwatch.hpp"
 #include "movement/movement_module.hpp"
 #include "movement/server/movement_server_module.hpp"
 #include "netcode/commands.hpp"
@@ -148,6 +150,7 @@ Server::~Server() {
 }
 
 void Server::Step(const float dt) {
+	const engine::profiling::Zone zone{"Server::Step"};
 	for (const auto& transport : transports_) {
 		for (const auto& event : transport->Poll()) {
 			Handle(*transport, event);
@@ -394,7 +397,15 @@ void Server::Join(const ConnectionId id, Connection& connection, const Hello& he
 	for (const auto& message : replication_->Introduction()) {
 		send(message);
 	}
-	SendStream(id, connection, replication_->AnyTimeBindings());
+	// Part of the Full Sync, and the slow part of joining a large world, so the log keeps how long it took.
+	const logging::Stopwatch stopwatch;
+	const std::size_t sent = SendStream(id, connection, replication_->AnyTimeBindings());
+	engine::ecs::Log(world).info(
+		"[Server] Sent {} the Stream state, {} bytes, in {:.0f} ms",
+		connection.username,
+		sent,
+		stopwatch.Milliseconds()
+	);
 	// The Clients already playing learn of the new Avatar with the next send, as of any spawn (TakeNewSpawns).
 }
 
@@ -466,12 +477,19 @@ void Server::SendReplication() {
 	}
 }
 
-void Server::SendStream(const ConnectionId id, Connection& connection, const std::vector<Binding>& bindings) {
+std::size_t
+Server::SendStream(const ConnectionId id, Connection& connection, const std::vector<Binding>& bindings) {
+	const engine::profiling::Zone zone{"Server::SendStream"};
 	const std::size_t largest =
 		std::min(World().get<ReplicationConfig>().streamMessageCap, connection.transport->LargestReliableMessage());
+	std::size_t sent = 0;
+	const auto sendMessage = [&](const std::span<const std::byte> message) {
+		connection.transport->Send(id, Lane::Reliable, message);
+		sent += message.size();
+	};
 	const auto send = [&](std::vector<EntityState> changes) {
 		for (const auto& message : replication_->PackStream(std::move(changes), largest)) {
-			connection.transport->Send(id, Lane::Reliable, message);
+			sendMessage(message);
 		}
 	};
 	auto changes = replication_->StreamChanges(connection.stream);
@@ -483,9 +501,10 @@ void Server::SendStream(const ConnectionId id, Connection& connection, const std
 
 	send(std::move(changes));
 	for (const auto& message : Replication::PackBindings(bindings, largest)) {
-		connection.transport->Send(id, Lane::Reliable, message);
+		sendMessage(message);
 	}
 	send(std::move(boundChanges));
+	return sent;
 }
 
 void Server::SendSnapshot(

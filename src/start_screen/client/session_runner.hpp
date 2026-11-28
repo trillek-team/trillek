@@ -6,6 +6,7 @@
 
 #include <flecs.h>
 
+#include "logging/stopwatch.hpp"
 #include "netcode/client/client_flags.hpp"
 #include "netcode/client/session.hpp"
 
@@ -36,7 +37,8 @@ public:
 	// asked for it.
 	void BeforeFrame(float dt);
 
-	// After the Frame's Ticks: sends the Commands they queued.
+	// After the Frame's Ticks: sends the Commands they queued. After the first Frame since Welcome, it logs how long
+	// joining took.
 	void AfterFrame();
 
 	// Ends the Session, if one runs. Before the world goes.
@@ -56,6 +58,9 @@ private:
 	std::optional<netcode::Session> session;
 	// Whether the Session came from the Start screen, so a failed join goes back there.
 	bool fromStartScreen = false;
+	// Running from when the Session was asked for until the first Frame after Welcome, which the log keeps as how long
+	// joining took: loading the save, the Full Sync, and building what it carries.
+	std::optional<logging::Stopwatch> joining;
 };
 
 } // namespace trillek::start_screen

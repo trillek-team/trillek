@@ -27,12 +27,14 @@ SessionRunner::SessionRunner(flecs::world& world, netcode::SessionSetup setup, n
 		world(world), setup(std::move(setup)), launch(std::move(launch)) {}
 
 std::expected<void, std::string> SessionRunner::StartFromFlags() {
+	const logging::Stopwatch stopwatch;
 	auto started = netcode::StartSession(world, setup, launch);
 	if (!started) {
 		return std::unexpected(started.error());
 	}
 	session = std::move(*started);
 	fromStartScreen = false;
+	joining = stopwatch;
 	return {};
 }
 
@@ -59,8 +61,14 @@ void SessionRunner::BeforeFrame(const float dt) {
 }
 
 void SessionRunner::AfterFrame() {
-	if (session) {
-		session->AfterFrame();
+	if (!session) {
+		return;
+	}
+	session->AfterFrame();
+	// This Frame's Ticks applied what came with Welcome, so the Player can play from here.
+	if (joining && session->Connection().State() == netcode::JoinState::Joined) {
+		engine::ecs::Log(world).info("[Session] Joined in {:.0f} ms", joining->Milliseconds());
+		joining.reset();
 	}
 }
 
@@ -69,6 +77,7 @@ void SessionRunner::End() {
 		netcode::EndSession(world, std::move(*session));
 		session.reset();
 	}
+	joining.reset();
 }
 
 void SessionRunner::StartRequested(const netcode::PlayMode mode) {
@@ -85,6 +94,7 @@ void SessionRunner::StartRequested(const netcode::PlayMode mode) {
 		flags.address = *address;
 	}
 	// A Session that can't start changes nothing, so the Start screen stays as it was.
+	const logging::Stopwatch stopwatch;
 	auto started = netcode::StartSession(world, setup, flags);
 	if (!started) {
 		world.get_mut<StartScreenFields>().reason = Sentence("Can't start", started.error());
@@ -93,6 +103,7 @@ void SessionRunner::StartRequested(const netcode::PlayMode mode) {
 	world.get_mut<StartScreenFields>().reason.clear();
 	session = std::move(*started);
 	fromStartScreen = true;
+	joining = stopwatch;
 }
 
 void SessionRunner::ReturnIfJoinFailed() {

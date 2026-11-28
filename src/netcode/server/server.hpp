@@ -160,8 +160,9 @@ private:
 	void WritePlayerRecords();
 	void SendReplication();
 	// Sends the Client its Stream changes and `bindings`: first the changes of every entity it can already place, then
-	// the bindings, which may need those to build their entities, then the bound entities' own changes.
-	void SendStream(ConnectionId id, Connection& connection, const std::vector<Binding>& bindings);
+	// the bindings, which may need those to build their entities, then the bound entities' own changes. Returns how many
+	// bytes it sent.
+	std::size_t SendStream(ConnectionId id, Connection& connection, const std::vector<Binding>& bindings);
 	void SendSnapshot(
 		ConnectionId id, Connection& connection, std::uint64_t tick, const std::shared_ptr<const EntityStates>& current
 	);

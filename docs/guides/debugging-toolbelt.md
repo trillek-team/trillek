@@ -135,3 +135,19 @@ Framework's for now and all of Flecs', say `[default]`.
 A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Failed to load asset` for
 each model, texture and sound (a headless Platform loads none), `Unknown component` for the level key only a Client
 Module registers (`focus_hint`, `crosshair`), and bob's unbound `AnimationPlayer`.
+
+## Timings
+
+Starting a Session logs how long its slow steps took, so a slowdown shows in any run's log with nothing attached.
+Compare them before and after a change that might be slow, on the same save and the same build (Debug runs several
+times slower than Release):
+
+- `[Save] Loaded N Structures (M Parts) from <path> in X ms`: the Server reading the save and building every Structure.
+- `[Server] Sent <username> the Stream state, N bytes, in X ms`: the Stream part of a joining Client's Full Sync.
+- `[Session] Joined in X ms`: on a Client, from asking for the Session to the end of the first Frame after Welcome.
+  It covers both of the above when Offline or Hosting, and the Client building what the Full Sync carries.
+
+For where the time goes inside those steps, `engine::profiling::Zone` marks the hot paths (`LoadSave`,
+`BuildStructure`, `Server::SendStream`, `Replication::StreamChanges`, `Replication::PackStream`, `Apply
+StreamUpdate`, `Server::Step`) beside the Framework's zone for each Flecs system. They are free unless the build
+enables Tracy (the Framework's `ENABLE_TRACY` option), which Trillek's presets don't yet.

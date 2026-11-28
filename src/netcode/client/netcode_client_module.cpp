@@ -214,6 +214,7 @@ void Apply(flecs::world& world, const SnapshotUpdate& update) {
 // Stream components are written as they arrive, every one in order. An entity the Client doesn't hold has been
 // destroyed here already (Snapshot Replication can run ahead of the reliable lane), so what it carries is dropped.
 void Apply(flecs::world& world, const StreamUpdate& update) {
+	const engine::profiling::Zone zone{"Apply StreamUpdate"};
 	const auto& components = world.get<ReplicatedEntities>().components;
 	for (const auto& state : update.entities) {
 		const flecs::entity entity = FindReplicated(world, state.id);

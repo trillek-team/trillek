@@ -196,6 +196,7 @@ void BuildStructure(const flecs::entity structure) {
 	if (pose == nullptr || list == nullptr) {
 		return;
 	}
+	const engine::profiling::Zone zone{"BuildStructure"};
 	// Each step in place, in order: a Part child's body is placed from the Structure's WorldTransform as the child's
 	// Transform is set, and a Client looks a Device's binding up by path straight after the Part list is applied.
 	flecs::world world = structure.world();

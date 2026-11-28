@@ -15,6 +15,7 @@
 #include "building/wiring.hpp"
 #include "computers/server/computer_record.hpp"
 #include "engine/engine.hpp"
+#include "logging/stopwatch.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/server/player_records.hpp"
 
@@ -297,8 +298,13 @@ LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesy
 	if (!std::filesystem::exists(path, error)) {
 		return {};
 	}
+	const engine::profiling::Zone zone{"LoadSave"};
+	const logging::Stopwatch stopwatch;
 	// Every `@file:` reference (each Computer's record) arrives as the document it names.
-	const auto document = engine::core::LoadJsonFileResolved(path.string(), "[Save]");
+	const auto document = [&] {
+		const engine::profiling::Zone parsing{"LoadSave: parse"};
+		return engine::core::LoadJsonFileResolved(path.string(), "[Save]");
+	}();
 	if (!document) {
 		return std::unexpected(std::format("{}, or a file it references, is missing or doesn't parse", path.string()));
 	}
@@ -323,6 +329,7 @@ LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesy
 		if (!listed->is_array()) {
 			return std::unexpected("'structures' isn't an array");
 		}
+		const engine::profiling::Zone decoding{"LoadSave: decode Structures"};
 		for (const auto& entry : *listed) {
 			auto structure = DecodeStructure(world, entry);
 			if (!structure) {
@@ -337,7 +344,9 @@ LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesy
 
 	// StartStructure moves the counter past each key it is given, so a stale `next_structure_key` can't repeat one.
 	world.get_mut<SaveKeyCounter>().next = document->value("next_structure_key", 1U);
+	std::size_t partCount = 0;
 	for (auto& loaded : structures) {
+		partCount += loaded.parts.parts.size();
 		// Starting a Structure builds its Part children, Computers among them, at once, so their records can be set
 		// before the first Tick boots them.
 		const flecs::entity structure = building::StartStructure(
@@ -352,6 +361,13 @@ LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesy
 			PendComputers(world, structure, loaded);
 		}
 	}
+	engine::ecs::Log(world).info(
+		"[Save] Loaded {} Structures ({} Parts) from {} in {:.0f} ms",
+		structures.size(),
+		partCount,
+		path.string(),
+		stopwatch.Milliseconds()
+	);
 	return {};
 }
 
