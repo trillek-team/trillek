@@ -12,38 +12,41 @@ using engine::spatial::Transform;
 using engine::timer::EasingType;
 using engine::timer::Tween;
 
-// Poses `part`'s panel for its Door state: a new Tween from the offset it has to the open or closed one, or a snap when
-// the panel is first seen.
-void SlidePanel(const flecs::entity part, const bool open) {
-	const flecs::entity panel = part.lookup(kDoorPanelName);
-	if (!panel || !panel.has<Transform>()) {
+// Poses one of a Door's panels for its Door state: a new Tween of how far open it is, from where it is to fully open or
+// closed, or a snap when the panel is first seen.
+void SlidePanel(const flecs::entity panel, const DoorPanel& door, const bool open) {
+	if (!panel.has<Transform>()) {
 		return;
 	}
-	const auto& transform = panel.get<Transform>();
-	// The prefab's panel is closed in place, and slides by its own width.
-	const float closedX = 0.0F;
-	const float target = open ? closedX + transform.scale.x : closedX;
+	const float target = open ? 1.0F : 0.0F;
 
 	const auto* slide = panel.try_get<DoorPanelSlide>();
 	if (slide == nullptr) {
-		panel.set<DoorPanelSlide>({open});
-		panel.get_mut<Transform>().position.x = target;
+		// First seen, so still where the prefab put it: closed.
+		const glm::vec3 closed = panel.get<Transform>().position;
+		panel.set<DoorPanelSlide>({.open = open, .closed = closed, .openness = target});
+		panel.get_mut<Transform>().position = closed + door.openOffset * target;
 		panel.modified<Transform>();
 		return;
 	}
-	if (slide->open != open) {
-		panel.set<DoorPanelSlide>({open});
-		const float from = transform.position.x;
+	// Worked on as a copy and set once, since the system defers what it sets.
+	DoorPanelSlide state = *slide;
+	if (state.open != open) {
+		state.open = open;
 		panel.set<Tween>({
 			.duration = kDoorSlideSeconds,
-			.from = from,
+			.from = state.openness,
 			.to = target,
 			.easing = EasingType::EaseInOutQuad,
-			.value = from,
+			.value = state.openness,
 		});
+		panel.set<DoorPanelSlide>(state);
+		return;
 	}
 	if (const auto* tween = panel.try_get<Tween>()) {
-		panel.get_mut<Transform>().position.x = tween->value;
+		state.openness = tween->value;
+		panel.set<DoorPanelSlide>(state);
+		panel.get_mut<Transform>().position = state.closed + door.openOffset * state.openness;
 		panel.modified<Transform>();
 		if (tween->done) {
 			panel.remove<Tween>();
@@ -57,12 +60,21 @@ DoorSlideModule::DoorSlideModule(flecs::world& world) {
 	world.import<BuildingModule>();
 	world.module<DoorSlideModule>();
 
-	world.component<DoorPanelSlide>().member("open", &DoorPanelSlide::open);
+	world.component<DoorPanelSlide>()
+		.member("open", &DoorPanelSlide::open)
+		.member("closed", &DoorPanelSlide::closed)
+		.member("openness", &DoorPanelSlide::openness);
 
-	// After TweenAdvance (registered first, in the same phase) so the offset set is this Tick's.
+	// After TweenAdvance (registered first, in the same phase) so the openness set is this Tick's.
 	world.system<const DoorOpen>("SlideDoorPanels")
 		.kind(flecs::OnUpdate)
-		.each([](flecs::iter& it, const size_t i, const DoorOpen& door) { SlidePanel(it.entity(i), door.open); });
+		.each([](flecs::iter& it, const size_t i, const DoorOpen& door) {
+			it.entity(i).children([&](const flecs::entity child) {
+				if (const auto* panel = child.try_get<DoorPanel>()) {
+					SlidePanel(child, *panel, door.open);
+				}
+			});
+		});
 }
 
 } // namespace trillek::building

@@ -665,59 +665,104 @@ def write_prop(path, name, by_material, materials):
         glb.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
 
 
-# The hub's own light fixture the lamp is made of: a strip of the `Lights` material, about 0.24 x 0.24 x 0.86 m.
-LAMP_SIZE = (0.24, 0.24, 0.86)
+# The hub's wall light the lamp is made of: a tube of the `Lights` material, about 1.94 x 0.23 x 0.22 m, in a `Plastic`
+# housing with a flat back against the wall and a flat top under the ceiling. The corridors run them end to end.
+LAMP_OBJECT = "MainteneceCorridor_Cube.047"
+LAMP_TUBE_SIZE = (0.22, 0.23, 1.94)
 LAMP_TOLERANCE = 0.03
+# How far the housing reaches past its tube: its end caps, 3 cm, and no farther, since the next fixture's cap starts
+# 3 cm on.
+LAMP_HOUSING_MARGIN = 0.04
+
+
+def read_corners(path, wanted):
+    """The triangles of each wanted (object, material) as (position, normal) corners, in the hub frame."""
+    positions, normals, triangles = [], [], {key: [] for key in wanted}
+    current_object = current = None
+    with open(path, encoding="utf-8") as obj:
+        for line in obj:
+            fields = line.split()
+            if not fields:
+                continue
+            if fields[0] == "v":
+                positions.append(tuple(float(v) for v in fields[1:4]))
+            elif fields[0] == "vn":
+                normals.append(tuple(float(v) for v in fields[1:4]))
+            elif fields[0] == "o":
+                current_object, current = fields[1], None
+            elif fields[0] == "usemtl":
+                current = triangles.get((current_object, fields[1]))
+            elif fields[0] == "f" and current is not None:
+                corners = []
+                for corner in fields[1:]:
+                    index = corner.split("/")
+                    corners.append((positions[int(index[0]) - 1], normals[int(index[2]) - 1]))
+                current.extend((corners[0], corners[i], corners[i + 1]) for i in range(1, len(corners) - 1))
+    return triangles
 
 
 def export_lamp():
-    """Writes `lamp.glb`: the first `Lights` fixture of the LAMP_SIZE, long along Z and flush with the top of its Cell.
+    """Writes the lamp: `lamp.glb`, its glowing tube, and `lamp_housing.glb`, the rest. They are the first wall light of
+    LAMP_OBJECT, pressed to 1 m long along X, with its flat back flush with the Cell's +Z face and its flat top with
+    the Cell's top, so attached by its back to a wall it hangs at the top of the wall, long along it.
 
-    A fixture is the faces of the material that share vertices.
+    The tube is the `Lights` faces that share vertices; the housing is the `Plastic` faces in its box, grown by
+    LAMP_HOUSING_MARGIN.
     """
-    positions, triangles = read_triangles(HUB / "hub.obj", {("MainWalls_Cube.021", "Lights")})
-    triangles = triangles[("MainWalls_Cube.021", "Lights")]
-    parent = list(range(len(triangles)))
+    tube_key, housing_key = (LAMP_OBJECT, "Lights"), (LAMP_OBJECT, "Plastic")
+    triangles = read_corners(HUB / "hub.obj", {tube_key, housing_key})
 
-    def root(a):
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
+    def box(tris):
+        points = [corner[0] for triangle in tris for corner in triangle]
+        return [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
 
-    owner = {}
-    for i, corners in enumerate(triangles):
-        for corner in corners:
-            if corner in owner:
-                parent[root(i)] = root(owner[corner])
-            else:
-                owner[corner] = i
-    groups = {}
-    for i in range(len(triangles)):
-        groups.setdefault(root(i), []).append(i)
-    for group in groups.values():
-        points = [positions[c] for i in group for c in triangles[i]]
-        low = [min(p[k] for p in points) for k in range(3)]
-        high = [max(p[k] for p in points) for k in range(3)]
+    # Grouped by position alone, since a corner's normal differs between the faces that share it.
+    by_positions = {tuple(c[0] for c in triangle): triangle for triangle in triangles[tube_key]}
+    for tile in connected_tiles(list(by_positions)):
+        tube = [by_positions[positions] for positions in tile]
+        low, high = box(tube)
         size = [b - a for a, b in zip(low, high)]
-        if all(abs(a - b) <= LAMP_TOLERANCE for a, b in zip(sorted(size), LAMP_SIZE)):
+        if all(abs(a - b) <= LAMP_TOLERANCE for a, b in zip(sorted(size), sorted(LAMP_TUBE_SIZE))):
             break
     else:
-        raise SystemExit("no light fixture of the lamp's size in hub.obj")
-    long_axis = size.index(max(size))
-    short_axes = [k for k in range(3) if k != long_axis]
-    middle = [(a + b) / 2 for a, b in zip(low, high)]
-
-    def place(point):
-        x, y, z = (point[k] - middle[k] for k in (*short_axes, long_axis))
-        return (x, y + 0.5 - size[short_axes[1]] / 2, z)
-
-    mesh = [
-        (tuple(place(positions[c]) for c in triangles[i]), [(0.0, 0.0)] * 3)
-        for i in group
+        raise SystemExit(f"no wall light of the lamp's size in {LAMP_OBJECT}")
+    housing = [
+        triangle for triangle in triangles[housing_key]
+        if all(low[k] - LAMP_HOUSING_MARGIN <= c[0][k] <= high[k] + LAMP_HOUSING_MARGIN for c in triangle for k in range(3))
     ]
-    write_glb(OUT / "lamp.glb", "lamp", mesh)
-    print(f"lamp: {len(mesh)} triangles, {size[short_axes[0]]:.2f} x {size[short_axes[1]]:.2f} x {size[long_axis]:.2f} m")
+    long_axis = size.index(max(size))
+    if long_axis == 1:
+        raise SystemExit("the lamp's wall light stands upright")
+    low, high = box(tube + housing)
+    middle = [(a + b) / 2 for a, b in zip(low, high)]
+    length = high[long_axis] - low[long_axis]
+    # The back is the horizontal side whose face of the fixture's box the housing's flat plate lies in, against the
+    # wall. (The plate has a face on each side, so which way faces look doesn't tell.)
+    across = 2 - long_axis
+    area = {-1: 0.0, 1: 0.0}
+    for triangle in housing:
+        for side, plane in ((-1, low[across]), (1, high[across])):
+            if all(abs(corner[0][across] - plane) <= EPSILON for corner in triangle):
+                twice_area = cross(sub(triangle[1][0], triangle[0][0]), sub(triangle[2][0], triangle[0][0]))
+                area[side] += math.sqrt(dot(twice_area, twice_area)) / 2
+    back = max(area, key=area.get)
+    # The quarter turns about +Y that take the back to +Z (its long axis then lies along X).
+    turns = next(t for t in range(4) if turn_y(tuple(back if k == across else 0 for k in range(3)), t) == (0, 0, 1))
+
+    def place(corner):
+        position, normal = corner
+        x, y, z = turn_y(sub(position, middle), turns)
+        x *= 1.0 / length
+        return (x, y + 0.5 - (high[1] - low[1]) / 2, z + 0.5 - (high[across] - low[across]) / 2), turn_y(normal, turns)
+
+    for name, tris in (("lamp", tube), ("lamp_housing", housing)):
+        mesh = []
+        for triangle in tris:
+            placed = [place(corner) for corner in triangle]
+            mesh.append(([p for p, _ in placed], [(0.0, 0.0)] * 3, [n for _, n in placed]))
+        write_glb(OUT / f"{name}.glb", name, mesh)
+    print(f"lamp: {len(tube)} + {len(housing)} triangles, {length:.2f} m pressed to 1 m, "
+          f"{high[1] - low[1]:.2f} m high, {high[across] - low[across]:.2f} m deep")
 
 
 def export_decor(materials):

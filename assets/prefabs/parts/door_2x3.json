@@ -38,12 +38,21 @@
 			}
 		},
 		{
-			"name": "panel",
+			"name": "panel_left",
 			"components": {
-				"transform": {"position": [0, -0.15, 0], "scale": [1.6, 2.7, 0.2]},
-				"mesh": {"path": "models/parts/cube.obj"},
-				"material": {"color": [200, 170, 60, 255], "unlit": false},
-				"albedo": {"path": "models/parts/cube.png"}
+				"transform": {},
+				"mesh": {"path": "models/parts/door_2x3_panel_left.glb"},
+				"material": {"color": [231, 231, 231, 255], "unlit": false},
+				"door_panel": {"open_offset": [-0.71, 0, 0]}
+			}
+		},
+		{
+			"name": "panel_right",
+			"components": {
+				"transform": {},
+				"mesh": {"path": "models/parts/door_2x3_panel_right.glb"},
+				"material": {"color": [158, 158, 158, 255], "unlit": false},
+				"door_panel": {"open_offset": [0.741, 0, 0]}
 			}
 		}
 	]

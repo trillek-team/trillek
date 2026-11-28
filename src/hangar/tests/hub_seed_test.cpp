@@ -346,7 +346,8 @@ TEST_F(HubSeed, each_stairwell_climbs_from_the_basement_floor_to_the_doorway_by_
 }
 
 // Outside each of the south wing's three airlocks, a walkway runs out level with its floor, two ramps go down, and a
-// 50 x 50 platform spreads, railed all around but where the ramps come in, with a lamp on its railing every 4 m.
+// 50 x 50 platform spreads, railed all around but where the ramps come in. Lamps lie on the floor against the railings,
+// on the inside, about every 4 m.
 TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_lit_platform) {
 	struct Airlock {
 		std::string_view name;
@@ -379,9 +380,11 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 		for (int lane = airlock.frameLow + 1; lane < airlock.frameHigh; ++lane) {
 			// A Cell up: at the floor's own height, the south one's holds the ramp down to it.
 			EXPECT_FALSE(cells.contains(at(0, lane, airlock.floorY + 2))) << "the airlock's hole is open";
+			const bool besideRailing = lane == airlock.frameLow + 1 || lane == airlock.frameHigh - 1;
 			for (int out = 1; out <= kWalkway; ++out) {
 				EXPECT_TRUE(IsFloor(at(out, lane, airlock.floorY))) << building::PartName(at(out, lane, airlock.floorY));
-				EXPECT_FALSE(cells.contains(at(out, lane, airlock.floorY + 1)));
+				const std::string_view on = typeAt(at(out, lane, airlock.floorY + 1));
+				EXPECT_TRUE(on.empty() || (besideRailing && on == "lamp")) << on << " on the walkway";
 			}
 			for (const int out : {kWalkway + 1, kWalkway + 2}) {
 				EXPECT_EQ(typeAt(at(out, lane, airlock.floorY)), "hub_ramp");
@@ -413,7 +416,10 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 				const Cell above = at(out, across, platformY + 1);
 				if (typeAt(above).starts_with("railing_")) {
 					++railed;
-					lamps += typeAt(above + Cell{0, 1, 0}) == "lamp" ? 1 : 0;
+					// Inside the railing: toward the platform's middle, along whichever edge it is on.
+					const int inOut = out == kWalkway + 1 ? 1 : out == kWalkway + kSize ? -1 : 0;
+					const int inAcross = inOut != 0 ? 0 : across == acrossLow ? 1 : -1;
+					lamps += typeAt(at(out + inOut, across + inAcross, platformY + 1)) == "lamp" ? 1 : 0;
 				} else {
 					const bool lane = out == kWalkway + 1 && across > airlock.frameLow && across < airlock.frameHigh;
 					EXPECT_TRUE(lane) << building::PartName(above) << " is a gap in the railing";

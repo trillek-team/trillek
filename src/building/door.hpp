@@ -18,8 +18,12 @@ namespace trillek::building {
 // The state kind a Door's Part type names (`"state": "door"`).
 inline constexpr std::string_view kDoorState = "door";
 
-// The name of the child of a Door's prefab that is its sliding panel, which the Client's DoorSlideModule moves.
-inline constexpr const char* kDoorPanelName = "panel";
+// On a child of a Door's prefab that is one of its sliding panels, which the Client's DoorSlideModule moves: how far it
+// slides from where the prefab puts it, closed, to open, in the Door's frame. Level data's "door_panel", on the child:
+//   {"open_offset": [x, y, z]}
+struct DoorPanel {
+	glm::vec3 openOffset{0.0F};
+};
 
 // What a Door Part type adds to its prefab: the collider it has open. Closed, it has its prefab's own
 // `collision_shape`, which is what a Ghost and a freshly spawned Door start with. Level data's "door", on a Part
@@ -59,7 +63,7 @@ struct SetDoor {
 // state has arrived and CheckSetDoor passes for the opposite of that state, the command asking for it. None otherwise.
 [[nodiscard]] std::optional<SetDoor> DoorUseFor(flecs::entity aimedPart, flecs::entity user);
 
-// Registers DoorType and its "door" level loader, the `door` state kind and SetDoor. Called by BuildingModule, before
+// Registers DoorType and DoorPanel and their "door" and "door_panel" level loaders, the `door` state kind and SetDoor. Called by BuildingModule, before
 // any Part prefab is defined.
 void RegisterDoors(flecs::world& world);
 

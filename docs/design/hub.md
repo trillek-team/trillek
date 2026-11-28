@@ -26,7 +26,8 @@ is one Structure, made of Parts, that Players stand in and change like anything 
   last.
 - **Screens, Computers and consoles** from the hub's art are Part types, so they work like any Player's: a 6 × 2 m
   wide Screen over the balcony is wired to a Computer in the wall, and the supercomputer stands in the basement.
-- **Lamps** light the hub, placed from the art's light fixtures.
+- **Lamps** light the hub, placed from the art's light fixtures, each with its back on the shell, and its top too
+  where the shell has a corner.
 - **Doors**: a closed Door fills each of the hub's 14 door openings, in its three sizes (2×3, 4×3, 6×4).
 - **Build platforms**: outside each of the south wing's three airlocks (the cross corridor's two ends and the south
   corridor's end), a 14 m walkway runs out level with the airlock's floor, as wide as its wall frame and railed on
@@ -50,7 +51,6 @@ middle.
 
 - [Airlocks](../../.scratch/backlog/issues/47-airlocks.md): the art's three airlocks aren't Doors and have no Part
   type.
-- [Door art with a frame and a separate panel](../../.scratch/backlog/issues/46-door-art.md)
 - [Improved lighting](../../.scratch/backlog/issues/15-improved-lighting.md): what's left is Framework work.
 - [Seeded solar system generation](../../.scratch/backlog/issues/36-seeded-solar-system-generation.md): the brief's
   world from a seed. The hub's Seed is a save document, not that seed.

@@ -70,7 +70,7 @@ There are 26, picked from the hotbar ([Interface](interface.md#the-hud)) in this
 | Devices and Computers | `computer`, `screen`, `keyboard`, `vidstand` (Computer, Screen and Keyboard prewired) |
 | Hub blocks | `hub_floor`, `hub_floor_marked`, `hub_wall`, `hub_ceiling`, `hub_ramp` (1 m up over 2 m) ([The hub](hub.md)) |
 | Hub screens and computers | `wide_screen` (6×2), `small_screen`, `tiny_screen`, `computer_small` (with its own Screen), `console`, `console_controls`, `supercomputer` (20×5×20) |
-| Lighting | `lamp`: a point light, no collider, so an Avatar walks through it |
+| Lighting | `lamp`: a point light in the hub's wall light, which attaches by its back first, so on a wall it hangs at the top, along it; no collider, so an Avatar walks through it |
 | Doors | `door_2x3`, `door_4x3`, `door_6x4` |
 | Railings | `railing_1`, `railing_5` (1 and 5 m), `railing_corner`: 1 m high along the middle of their Cells, a Lamp can sit on top |
 
@@ -85,8 +85,9 @@ optional state kind), so adding one is a JSON file and a mesh.
 - A Player Uses a Door (E) to open or close it, in any mode, within Interaction Range. The HUD shows "E: open" or
   "E: close" and the Door is tinted. A Door asks for a target state, not a toggle, so two Players opening it at once
   both get an open Door.
-- Closed, a Door blocks like a wall. Open, it becomes its frame only, and an Avatar can walk through at once, while the
-  panel is still sliding aside (about 0.4 s, Presentation only).
+- Closed, a Door blocks like a wall, its two panels meeting in the middle. Open, it becomes its frame only, and an
+  Avatar can walk through at once, while the panels are still sliding into the jambs (about 0.4 s, Presentation only).
+  Standing alone, an open Door's panels show past its sides; in a wall, the wall hides them.
 - A placed Door starts closed. Removing a Door forgets its state. A Door joins only by its sides, top and bottom.
 - Closing a Door on an Avatar isn't refused. The character body pushes the Avatar clear, as checked at runtime.
 
@@ -96,8 +97,6 @@ optional state kind), so adding one is a JSON file and a mesh.
   that move.
 - [Aim at a Part's Cells, not its collider](../../.scratch/backlog/issues/45-aim-at-a-parts-cells.md)
 - [Place on a Part's second Connection Point of one face](../../.scratch/backlog/issues/42-place-on-the-ramps-second-bottom.md)
-- [Door art with a frame and a separate panel](../../.scratch/backlog/issues/46-door-art.md): the hub's door meshes
-  keep their fused leaf, which shows through an open Door.
 - [Airlocks](../../.scratch/backlog/issues/47-airlocks.md)
 - [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): the building keys are bound
   directly for now.

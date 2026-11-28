@@ -43,6 +43,10 @@ void LoadDoorType(const flecs::entity e, const json& j) {
 	e.set<DoorType>(std::move(door));
 }
 
+void LoadDoorPanel(const flecs::entity e, const json& j) {
+	e.set<DoorPanel>({.openOffset = ReadVec3(j, "open_offset", glm::vec3{0.0F})});
+}
+
 // The Door kind's apply: the open compound or the prefab's own closed box, set on the Part, which the Framework turns
 // into a new body in place.
 void ApplyDoor(const flecs::entity part, const std::string_view payload) {
@@ -113,8 +117,10 @@ void RegisterDoors(flecs::world& world) {
 	// Shared through the prefab, as PartType is.
 	world.component<DoorType>().member("open", &DoorType::open).add(flecs::OnInstantiate, flecs::Inherit);
 	world.component<DoorOpen>().member("open", &DoorOpen::open);
+	world.component<DoorPanel>().member("open_offset", &DoorPanel::openOffset);
 	// A no-op in a world without the Framework's LevelModule.
 	engine::level::RegisterComponentLoader(world, "door", LoadDoorType);
+	engine::level::RegisterComponentLoader(world, "door_panel", LoadDoorPanel);
 	RegisterPartStateKind(
 		world,
 		std::string(kDoorState),

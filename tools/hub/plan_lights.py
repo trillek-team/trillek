@@ -5,10 +5,10 @@ Run it from the repo root:  python tools/hub/plan_lights.py
 The hub's model has 611 light fixtures (the `Lights` material). It joins each fixture's faces, then keeps one whenever
 none kept is within SPACING m, the biggest first so a strip beats a bulb. Each kept fixture becomes a `lamp` Part in the
 empty Cell next to the Seed's shell that is nearest it, so it joins the Structure, and never in a Door's Cell
-(`decor.json`'s Doors). The lamp's mesh (`lamp.glb`, a
-fixture of the model's) is flush with its Cell's top and long along its Z, so the orientation puts that face against
-the shell and the strip along the fixture's. It reads the Seed with its lamps left out, so running it again gives the
-same file.
+(`decor.json`'s Doors). The lamp's mesh (`lamp.glb` and `lamp_housing.glb`, a wall light of the model's) is long
+along its X with a flat back on its Cell's +Z face and a flat top on its +Y face, so the orientation puts the back
+against the shell, and the top too where the shell has a corner. It reads the Seed with its lamps left out, so running
+it again gives the same file. It leaves out `platforms.json`'s Parts too, which are outside the hub.
 """
 
 import collections
@@ -23,6 +23,7 @@ from plan_hub import oriented  # noqa: E402  the grid's 24 orientations, as the 
 OBJ = REPO / "assets" / "models" / "hub" / "hub.obj"
 SEED = REPO / "assets" / "seeds" / "hub.json"
 DECOR = REPO / "tools" / "hub" / "decor.json"
+PLATFORMS = REPO / "tools" / "hub" / "platforms.json"
 OUT = REPO / "tools" / "hub" / "lights.json"
 
 # Cell (x, y, z) is centered at (x, y, z + 0.8) in hub.obj (see plan_hub.py), and the Seed's Cells are plan_hub's less
@@ -108,23 +109,30 @@ def in_cells(point):
 
 
 def mounting(cell, at, long_axis, solid):
-    """The orientation that puts the lamp's top against the filled neighbor the fixture is nearest, and its Z along the
-    fixture's long axis when it can (when it can't, the fixture points into the shell, and any spin will do)."""
+    """The orientation that puts the lamp's back against a filled neighbor, as a wall light hangs: its top against
+    another when it can (a wall light in the corner under a ceiling), then upright, then its back toward the fixture,
+    then its X along the fixture's long axis."""
     toward = [c - a for c, a in zip(at, cell)]
-    top = max(
-        (s for s in FACE_STEPS if (cell[0] + s[0], cell[1] + s[1], cell[2] + s[2]) in solid),
-        key=lambda s: sum(a * b for a, b in zip(s, toward)),
-    )
     along = [(1, 0, 0), (0, 1, 0), (0, 0, 1)][long_axis]
-    options = [o for o in range(24) if oriented((0, 1, 0), o) == top]
-    fitting = [o for o in options if all(abs(a) == abs(b) for a, b in zip(oriented((0, 0, 1), o), along))]
-    return (fitting or options)[0]
+
+    def filled(step):
+        return (cell[0] + step[0], cell[1] + step[1], cell[2] + step[2]) in solid
+
+    def preference(o):
+        back, top, x = oriented((0, 0, 1), o), oriented((0, 1, 0), o), oriented((1, 0, 0), o)
+        return (filled(top), top == (0, 1, 0), sum(a * b for a, b in zip(back, toward)),
+                abs(sum(a * b for a, b in zip(x, along))))
+
+    # max keeps the first of equals, so the same hub gives the same orientations.
+    return max((o for o in range(24) if filled(oriented((0, 0, 1), o))), key=preference)
 
 
 def main():
     seed = json.loads(SEED.read_text())
-    parts = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp"]
     anchor = lambda p: (p["anchor"]["x"], p["anchor"]["y"], p["anchor"]["z"])  # noqa: E731
+    # The build platforms are outside the hub, and would otherwise draw the unbuilt docking bay's fixtures onto them.
+    platforms = {anchor(p) for p in json.loads(PLATFORMS.read_text())["parts"]}
+    parts = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp" and anchor(p) not in platforms]
     # What a lamp can hang on: a Part of one Cell with a Connection Point on every face. A Part of more Cells (a ramp,
     # the supercomputer) may have its anchor beside a lamp without touching it, so its Cells, as far as they can reach
     # from the anchor in any turn, are off limits instead.

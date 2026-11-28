@@ -15,7 +15,8 @@ wider opening (z = 41) toward the art's third airlock, past the unbuilt docking 
   stands on blocks.
 - **The platform** is SIZE x SIZE Cells of `hub_floor`, centered on the walkway, with a railing all around its edge
   but where the ramps come in.
-- **A lamp** sits on a railing every LAMP_EVERY Cells along it, lying along it.
+- **A lamp** lies on the floor against a railing every LAMP_EVERY Cells along it, on the inside, in the corner between
+  the two, lighting the floor. The platform's corners have none.
 
 A railing's drop, where its braces lean, faces out: the art's railing is one-handed, so it has a corner Part of its own.
 The runs between corners are `railing_5`s, and `railing_1`s for what is left.
@@ -47,11 +48,11 @@ AIRLOCKS = [
 ]
 
 # A railing's own frame: it runs along +x, and its braces lean toward +z, over the drop. A corner's arms run to -x and
-# -z, with the drops to +x and +z. A lamp lies along its own z, and upside down it rests on what is under it.
+# -z, with the drops to +x and +z. A lamp is long along its own x with flat back (+z) and top (+y) faces, so upside down
+# with its back to a railing it lies in the corner between the floor and the railing.
 RAILING_RUN = (1, 0, 0)
 RAILING_DROP = (0, 0, 1)
 CORNER_DROPS = ((1, 0, 0), (0, 0, 1))
-LAMP_LONG = (0, 0, 1)
 
 
 def turned(vector, orientation):
@@ -66,12 +67,12 @@ def spin_taking(pairs):
     raise SystemExit(f"no orientation turns {pairs}")
 
 
-def lamp_orientation(along):
-    """Upside down (so it lies on the Cell's floor), long along `along`."""
+def lamp_orientation(railing):
+    """Upside down (its flat top on the Cell's floor), its back toward `railing`, the way to the railing beside it."""
     for o in range(24):
-        if turned((0, 1, 0), o) == (0, -1, 0) and turned(LAMP_LONG, o) in (along, tuple(-a for a in along)):
+        if turned((0, 1, 0), o) == (0, -1, 0) and turned((0, 0, 1), o) == railing:
             return o
-    raise SystemExit(f"no lamp orientation lies along {along}")
+    raise SystemExit(f"no lamp orientation backs onto {railing}")
 
 
 def add(a, b):
@@ -154,11 +155,12 @@ def plan_airlock(opening, out, frame, floor_y, step_lanes):
     for d in range(1, WALKWAY + 1):
         for a in frame:
             parts.append(("hub_floor", cell(d, a, floor_y), 0))
+    # Each lamp as (its railing's Cell, the way from the railing into the floor it lies on).
     lamps = []
     for row, drop in ((edge_rows[0], neg(across)), (edge_rows[1], across)):
         run = [cell(d, row, floor_y + 1) for d in range(1, WALKWAY + 1)]
         parts += railing_runs(run, tuple(abs(o) for o in out), drop)
-        lamps += [(c, out) for i, c in enumerate(run) if i % LAMP_EVERY == 0]
+        lamps += [(c, neg(drop)) for i, c in enumerate(run) if i % LAMP_EVERY == 0]
 
     # The platform, its far side SIZE Cells out from the walkway's end, centered across on the walkway.
     platform_y = floor_y - DROP
@@ -199,10 +201,15 @@ def plan_airlock(opening, out, frame, floor_y, step_lanes):
     for corner_cell, drops in corners:
         parts.append(("railing_corner", corner_cell, corner_orientation(drops)))
     for i, c in enumerate(ring_order(low, high, rail_y)):
-        if i % LAMP_EVERY == 0 and c not in taken:
-            run = (1, 0, 0) if c[2] in (low[1], high[1]) and c[0] not in (low[0], high[0]) else (0, 0, 1)
-            lamps.append((c, run))
-    parts += [("lamp", add(c, (0, 1, 0)), lamp_orientation(along)) for c, along in lamps]
+        corner = c[0] in (low[0], high[0]) and c[2] in (low[1], high[1])
+        if i % LAMP_EVERY == 0 and c not in taken and not corner:
+            inward = ((0, 0, 1) if c[2] == low[1] else (0, 0, -1) if c[2] == high[1]
+                      else (1, 0, 0) if c[0] == low[0] else (-1, 0, 0))
+            lamps.append((c, inward))
+    # A lamp whose Cell another Part fills (where the ramps come in) is left out.
+    filled = {c for part_type, anchor, orientation in parts for c in cells_of(part_type, anchor, orientation)}
+    parts += [("lamp", add(c, inward), lamp_orientation(neg(inward))) for c, inward in lamps
+              if add(c, inward) not in filled]
     return parts
 
 
@@ -220,6 +227,12 @@ def footprint(part_type, orientation):
     size = load_part_type(part_type)[0]
     turned_size = turned(size, orientation)
     return tuple(abs(s) for s in turned_size)
+
+
+def cells_of(part_type, anchor, orientation):
+    size = footprint(part_type, orientation)
+    return {(anchor[0] + dx, anchor[1] + dy, anchor[2] + dz)
+            for dx in range(size[0]) for dy in range(size[1]) for dz in range(size[2])}
 
 
 def main():

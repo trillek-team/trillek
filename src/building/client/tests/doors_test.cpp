@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
@@ -14,6 +16,7 @@
 
 #include "aim/aim.hpp"
 #include "building/client/build_mode_module.hpp"
+#include "building/client/door_slide_module.hpp"
 #include "aim/client/aim_client_module.hpp"
 #include "building/client/remove_mode_module.hpp"
 #include "computers/client/focus_module.hpp"
@@ -224,6 +227,66 @@ TEST_F(DoorsTest, placing_a_door_adds_its_closed_entry_and_removing_it_drops_the
 		EXPECT_FALSE(FindPart(structure, kDoorAnchor)) << "the Door is still there";
 		EXPECT_TRUE(structure.get<PartStates>().entries.empty()) << "the Door's entry outlived it";
 	}
+}
+
+TEST_F(DoorsTest, removing_an_open_door_takes_its_sliding_panel_with_it) {
+	auto [alice, bob] = JoinBesideADoor();
+	alice.World().import<DoorSlideModule>();
+	bob.World().import<DoorSlideModule>();
+	Send(alice, {.structure = IdIn(alice), .anchor = kDoorAnchor, .open = true});
+	Step(60);
+	ExpectEveryWorld(alice, bob, true, "opened");
+	const flecs::entity panel = Seen(alice.World()).part.lookup("panel_left");
+	ASSERT_TRUE(panel) << "the Door has no panel";
+	const flecs::entity_t panelId = panel.id();
+	const flecs::entity_t bobPanelId = Seen(bob.World()).part.lookup("panel_left").id();
+
+	// As a Player removes it: aimed at in Remove mode, so it is tinted, then clicked.
+	alice.Connection().OwnAvatar().set<movement::ViewAngles>({.yaw = -glm::half_pi<float>()});
+	SetRemoveMode(alice.World(), true);
+	Step(5);
+	ASSERT_EQ(aim::AimedEntity(alice.World()), Seen(alice.World()).part) << "alice isn't aiming at the Door";
+	alice.Platform().buttonsDown[0] = true;
+	Step();
+	alice.Platform().buttonsDown[0] = false;
+	Step(60);
+	EXPECT_FALSE(Seen(alice.World()).part) << "the Door is still there";
+	EXPECT_FALSE(alice.World().is_alive(panelId)) << "the panel outlived its Door";
+	EXPECT_EQ(alice.World().count<DoorPanelSlide>(), 0) << "a slid panel outlived its Door";
+	EXPECT_FALSE(bob.World().is_alive(bobPanelId)) << "bob's panel outlived its Door";
+	EXPECT_EQ(bob.World().count<DoorPanelSlide>(), 0) << "a slid panel outlived its Door for bob";
+}
+
+// Each of a Door's panels slides by its own open offset, from where the prefab puts it, and back.
+TEST_F(DoorsTest, opening_a_door_slides_each_panel_by_its_open_offset_and_closing_it_slides_them_back) {
+	auto [alice, bob] = JoinBesideADoor();
+	alice.World().import<DoorSlideModule>();
+	Step();
+	std::vector<std::pair<flecs::entity, glm::vec3>> panels;
+	Seen(alice.World()).part.children([&](const flecs::entity child) {
+		if (child.has<DoorPanel>()) {
+			panels.emplace_back(child, child.get<engine::spatial::Transform>().position);
+		}
+	});
+	ASSERT_EQ(panels.size(), 2U) << "the Door doesn't have two panels";
+
+	const auto expectPanelsAt = [&](const float openness, const char* when) {
+		for (const auto& [panel, closed] : panels) {
+			const glm::vec3 want = closed + panel.get<DoorPanel>().openOffset * openness;
+			const glm::vec3 at = panel.get<engine::spatial::Transform>().position;
+			for (int axis = 0; axis < 3; ++axis) {
+				EXPECT_NEAR(at[axis], want[axis], 1e-4F) << panel.name().c_str() << " " << when;
+			}
+		}
+	};
+	Send(alice, {.structure = IdIn(alice), .anchor = kDoorAnchor, .open = true});
+	Step(60);
+	expectPanelsAt(1.0F, "opened");
+	EXPECT_LT(panels[0].first.get<DoorPanel>().openOffset.x * panels[1].first.get<DoorPanel>().openOffset.x, 0.0F)
+		<< "the panels don't slide apart";
+	Send(alice, {.structure = IdIn(alice), .anchor = kDoorAnchor, .open = false});
+	Step(60);
+	expectPanelsAt(0.0F, "closed");
 }
 
 } // namespace

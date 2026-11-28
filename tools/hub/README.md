@@ -16,8 +16,10 @@ about 1 cm.
     python tools/hub/export_blocks.py
 
 Writes a mesh and an atlas for each hub block to `assets/models/parts/`: `hub_floor`, `hub_floor_marked`, `hub_wall`,
-`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. It also writes `lamp.glb` there: the first `Lights` fixture of
-about 0.24 x 0.24 x 0.86 m, long along Z and flush with the top of its Cell. And it writes the hub's decor to
+`hub_ceiling` and `hub_ramp`, each a `.glb` and a `.png`. It also writes the lamp there: the first of the maintenance
+corridor's wall lights, a `Lights` tube about 1.94 m long in a `Plastic` housing, pressed to 1 m along X with the
+housing's flat back on the Cell's +Z face and its flat top on the Cell's top. `lamp.glb` is the tube, which the prefab
+draws unlit, and `lamp_housing.glb` the housing, a lit child, each in its material's color. And it writes the hub's decor to
 `assets/models/props/` (below). Running it again gives the same files, byte for byte.
 
 - **The plate** is one whole tile of the hub, found by its object and material (`BLOCKS`), moved so its flat face is
@@ -64,16 +66,21 @@ file.
 
     python tools/hub/export_doors.py
 
-Writes the hub's door frames to `assets/models/parts/`: `door_2x3`, `door_4x3` and `door_6x4`, each a `.glb` and a `.png`.
-It reads `Doors_Cube.042` and reuses `export_blocks.py`'s Part export, so the units, axes, swatch atlas and
-byte-for-byte reruns are the same.
+Writes the hub's Doors to `assets/models/parts/`: `door_2x3`, `door_4x3` and `door_6x4`, each a frame (`.glb` and
+`.png`) and two panels (`<door>_panel_left.glb` and `<door>_panel_right.glb`). It reads `Doors_Cube.042` and reuses
+`export_blocks.py`'s Part export, so the units, axes, swatch atlas and byte-for-byte reruns are the same.
 
 - **One frame per size**: the first frame of the object that is 2 x 3, 4 x 3 or 6 x 4 m and 0.5 m deep. The thin ones
-  (0.25 m) and the sleeping room's reuse their size's mesh. A frame is hollow; the fused leaf pieces inside its box go
-  in the same mesh, and stay (they show through an open Door).
+  (0.25 m) and the sleeping room's reuse their size's mesh.
+- **The leaves** are drawn open in the art, slid into the jambs and fused to the frame, so only a band of each shows:
+  the light one (`Front_panel`) at one jamb and the dark one (`Plastic`) at the other. The frame's mesh leaves them out,
+  and each becomes a panel modeled closed from its band: from just inside the frame's side to the middle, where the two
+  meet. Their meeting edge is upright to where the opening's top corners are cut, then leans as the light band's edge
+  does, so it shows the art's lean. Each panel's open offset slides it back to where its band is.
 - **In the Part's frame**: turned so the width runs along x and the depth along z, and centered on its footprint, which
-  is the Door's own, 1 Cell deep. The prefabs' colliders and panels are written by hand from the footprint, not from the
-  mesh. Each prints the hub box it came from.
+  is the Door's own, 1 Cell deep. The prefabs' colliders are written by hand from the footprint, not from the mesh. Each
+  prints its panels' colors and open offsets, which the prefab's `material` and `door_panel` copy, and the hub box it
+  came from.
 
 ## `export_railings.py`
 
@@ -136,9 +143,10 @@ Writes `lights.json`: a `lamp` Part for each spot of the hub that wants a light.
 of its `Lights` material, joined where they share a vertex), more than a Seed should light, so the script keeps a
 fixture only when none already kept is within 2 m, the biggest first. Each kept fixture's lamp goes in the empty Cell
 nearest it that touches a Part of the shell and is outside every Door's Cells (`decor.json`'s), so it joins the Structure; a fixture with no such Cell within 1.6 Cells
-(the docking bay, past the shell) is skipped. The lamp's orientation sets its strip against the shell Part the fixture is
-nearest and along the fixture's long axis. It reads the Seed with its lamps left out, so the same hub gives the same
-file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
+(the docking bay, past the shell) is skipped. The lamp's orientation sets its back against the shell, and its top too
+where the shell has a corner (a wall under a ceiling), else upright, then its back toward the fixture and its length
+along the fixture's. It reads the Seed with its lamps and the build platforms' Parts left out, so the same hub gives
+the same file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
 
 ## `plan_platforms.py`
 
@@ -150,7 +158,8 @@ unbuilt docking bay. From each it lays a 14 Cell walkway of `hub_floor`, level w
 its wall frame, with Railings along both edges. It then puts a `hub_ramp` a Cell down in every lane, twice, the higher
 one on blocks, at the near edge of a 50 x 50 floor centered on the walkway. A ring of Railings goes around the floor,
 `railing_5`s with `railing_1`s for what's left and a `railing_corner` at each corner, broken only where the ramps come
-in. A Lamp lies on a Railing every 4 Cells. Where the hub's floor inside an opening is a Cell above the airlock's, as
+in. Every 4 Cells along a Railing, a Lamp lies on the floor inside it, its back to the Railing, in the corner
+between the two, but at the floor's corners and where a ramp is in the way. Where the hub's floor inside an opening is a Cell above the airlock's, as
 the south corridor's raised walk is, a row of `hub_ramp`s over the opening's two Cells takes the step. Each Railing's braces lean out over the drop. The sizes are constants at
 the top of the script. It reads the Seed and stops if a Part would land in a filled Cell, and leaves out its own last
 plan, so the same Seed gives the same file.

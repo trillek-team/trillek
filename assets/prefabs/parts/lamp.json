@@ -2,7 +2,7 @@
 	"components": {
 		"part": {
 			"footprint": [1, 1, 1],
-			"connection_points": ["top", "bottom", "left", "right", "front", "back"]
+			"connection_points": ["back", "top", "bottom", "left", "right", "front"]
 		},
 		"mesh": {
 			"path": "models/parts/lamp.glb"
@@ -17,5 +17,15 @@
 			"intensity": 0.6,
 			"range": 6.0
 		}
-	}
+	},
+	"children": [
+		{
+			"name": "housing",
+			"components": {
+				"transform": {},
+				"mesh": {"path": "models/parts/lamp_housing.glb"},
+				"material": {"color": [158, 158, 158, 255], "cast_shadow": false, "unlit": false}
+			}
+		}
+	]
 }

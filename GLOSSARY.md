@@ -158,8 +158,9 @@ the dark panel on the others. The ramp's plate is its slope.
 _Avoid_: hub tile (that is the art's), panel, building block
 
 **Lamp**:
-A one Cell Part with a point light at its center and one of the hub's own light fixtures (a strip) set against its top face. It joins a Structure by
-any face, like a cube, so its orientation turns the strip, but it has no collider, so an Avatar walks through it. The hub's are placed from its model's light
+A one Cell Part with a point light at its center and the hub's wall light (a tube in a rounded housing) along the edge
+between its back and top faces. It joins a Structure by any face, its back first, so put on a wall it hangs at the top
+of the wall, along it. It has no collider, so an Avatar walks through it. The hub's are placed from its model's light
 fixtures (`tools/hub/plan_lights.py`).
 _Avoid_: light (the Framework's component), bulb, fixture (the model's)
 
