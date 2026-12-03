@@ -25,6 +25,7 @@
 #include "netcode/conditioner_flags.hpp"
 #include "netcode/server/server.hpp"
 #include "saving/server/save_flags.hpp"
+#include "settings/client/settings.hpp"
 #include "start_screen/client/session_runner.hpp"
 
 namespace {
@@ -88,6 +89,8 @@ int main(int argc, char** argv) {
 	context->GetWorld()->import<trillek::computers::ComputerModule>();
 	context->GetWorld()->import<trillek::building::BuildingModule>();
 	context->GetWorld()->import<trillek::client::ClientModule>();
+	// The Player's settings from the last run: the music and effects volume, applied before the first Frame plays.
+	engine::settings::LoadSettings(*context->GetWorld(), trillek::settings::kSettingsSlot);
 	if (const auto prefab = trillek::avatar::DefineClientAvatarPrefab(*context->GetWorld()); !prefab) {
 		engine::ecs::Log(*context->GetWorld()).error("{}", prefab.error());
 		return 1;

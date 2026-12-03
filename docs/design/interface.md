@@ -9,7 +9,7 @@ Player-facing screen uses the Framework's game UI. ImGui is the debug layer only
 ### The Start screen
 
 - The Client opens on the Start screen: a username field, an address field with port 27800 filled in, and Play
-  offline, Host, Join and Quit. The fields keep their text for the run and are written nowhere.
+  offline, Host, Join, Settings and Quit. The fields keep their text for the run and are written nowhere.
 - While a Join waits for its Server, which can take about 10 s to fail, "Connecting to <address>..." covers the
   screen with a Cancel button that returns here. A Join that fails returns here with the reason under the buttons.
 - The command-line flags (`--host`, `--connect`, `--username`, `--max-players`) skip it, so scripts and
@@ -19,10 +19,17 @@ Player-facing screen uses the Framework's game UI. ImGui is the debug layer only
 
 - Escape is layered: it cancels a picked Wire end or releases a Hold first, then leaves Build, Remove or Wire mode, and only when none
   applies opens the Pause menu. Escape again resumes.
-- Offline and Hosting, the menu offers Resume, Start screen and Quit. Connected, it offers Resume, Disconnect and
-  Quit. Leaving or quitting saves the Integrated Server first. While Hosting, a line under the buttons warns that leaving
-  (Start screen or Quit) disconnects every guest.
+- Offline and Hosting, the menu offers Resume, Settings, Start screen and Quit. Connected, it offers Resume,
+  Settings, Disconnect and Quit. Leaving or quitting saves the Integrated Server first. While Hosting, a line under the
+  buttons warns that leaving (Start screen or Quit) disconnects every guest.
 - What pausing pauses is in [Multiplayer](multiplayer.md#pausing).
+
+### Settings
+
+- Settings, on the Start screen and in the Pause menu, opens the Framework's settings modal: music and effects volume
+  (0 to 1) and a mute for each. A change takes effect and is saved at once; Back closes the modal.
+- Settings belong to the machine, not to a world: they are kept in `saves/trillek_settings.json` beside the Client and
+  loaded when it starts. Online, they change only this Player's sound.
 
 ### The HUD
 

@@ -10,6 +10,7 @@
 #include "movement/client/input_gate.hpp"
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/client/netcode_client_module.hpp"
+#include "settings/client/settings.hpp"
 
 namespace trillek::pause_menu {
 
@@ -86,6 +87,9 @@ void Open(const flecs::world& world, const PlayMode mode) {
 	};
 	std::vector<Entry> entries;
 	entries.push_back({"PauseMenuResumeButton", "Resume", [](const flecs::entity e) { Resume(e.world()); }});
+	entries.push_back({"PauseMenuSettingsButton", "Settings", [](const flecs::entity e) {
+		settings::OpenSettings(e.world(), FindMenu(e.world()));
+	}});
 	// Connected, leaving is a Disconnect; Offline or Hosting it ends the Session, saving the build, as Quit does.
 	const bool connected = mode == PlayMode::Connecting;
 	entries.push_back({

@@ -146,7 +146,7 @@ protected:
 	SessionRunner runner;
 };
 
-TEST_F(StartScreen, shows_the_username_and_address_fields_and_four_buttons) {
+TEST_F(StartScreen, shows_the_username_and_address_fields_and_five_buttons) {
 	EXPECT_TRUE(OnStartScreen());
 	EXPECT_FALSE(InHangar()) << "no Server and no Avatar behind it";
 	EXPECT_EQ(FieldText("UsernameField"), "");
@@ -154,6 +154,7 @@ TEST_F(StartScreen, shows_the_username_and_address_fields_and_four_buttons) {
 	EXPECT_EQ(Element("PlayOfflineButton").get<engine::ui::Button>().label, "Play offline");
 	EXPECT_EQ(Element("HostButton").get<engine::ui::Button>().label, "Host");
 	EXPECT_EQ(Element("JoinButton").get<engine::ui::Button>().label, "Join");
+	EXPECT_EQ(Element("SettingsButton").get<engine::ui::Button>().label, "Settings");
 	EXPECT_EQ(Element("QuitButton").get<engine::ui::Button>().label, "Quit");
 	EXPECT_EQ(Reason(), "");
 }
@@ -163,7 +164,7 @@ TEST_F(StartScreen, sits_inside_the_canvas_with_its_buttons_one_above_the_next) 
 	const float height = static_cast<float>(Platform().Height());
 	float above = 0.0F;
 	for (const char* name :
-		 {"UsernameField", "AddressField", "PlayOfflineButton", "HostButton", "JoinButton", "QuitButton"}) {
+		 {"UsernameField", "AddressField", "PlayOfflineButton", "HostButton", "JoinButton", "SettingsButton", "QuitButton"}) {
 		const auto rect = Element(name).get<engine::ui::UIRect>().rect;
 		EXPECT_GE(rect.x, 0.0F) << name;
 		EXPECT_LE(rect.x + rect.w, width) << name;
@@ -243,6 +244,27 @@ TEST_F(StartScreen, an_empty_username_takes_a_name_from_the_server) {
 
 	ASSERT_TRUE(World().has<netcode::Welcome>());
 	EXPECT_FALSE(World().get<netcode::Welcome>().username.empty());
+}
+
+// Settings opens the Framework's settings modal over the Start screen with the audio section, and Back closes it.
+TEST_F(StartScreen, settings_opens_the_audio_settings_and_back_closes_them) {
+	Click("SettingsButton");
+	const flecs::entity settings = World().lookup("StartSceneRoot::SettingsModal");
+	ASSERT_TRUE(settings);
+	EXPECT_TRUE(settings.get<engine::ui::Modal>().open);
+	EXPECT_TRUE(settings.lookup("audio_music_volume")) << "the music volume slider";
+	EXPECT_TRUE(settings.lookup("audio_effects_muted")) << "the effects mute check box";
+
+	const auto rect = settings.lookup("SettingsBackButton").get<engine::ui::UIRect>().rect;
+	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Frame();
+	Platform().buttonsDown[kLeftButton] = true;
+	Frame();
+	Platform().buttonsDown[kLeftButton] = false;
+	Frame();
+
+	EXPECT_FALSE(settings.get<engine::ui::Modal>().open);
+	EXPECT_TRUE(OnStartScreen());
 }
 
 TEST_F(StartScreen, quit_asks_the_client_to_quit) {

@@ -8,6 +8,7 @@
 
 #include "netcode/client/disconnected_overlay.hpp"
 #include "netcode/server/server_flags.hpp"
+#include "settings/client/settings.hpp"
 
 namespace trillek::start_screen {
 
@@ -28,8 +29,9 @@ constexpr float kLogoHeight = 216.0F;
 constexpr float kLogoTop = 8.0F;
 
 constexpr float kFormWidth = 440.0F;
-constexpr float kFormHeight = 424.0F;
-constexpr float kFormBottom = 32.0F;
+// Five buttons and the reason under them; the form ends 20 px above the canvas bottom, clear of the logo above it.
+constexpr float kFormHeight = 474.0F;
+constexpr float kFormBottom = 20.0F;
 constexpr float kRowWidth = 360.0F;
 constexpr float kCaptionHeight = 22.0F;
 constexpr float kFieldHeight = 36.0F;
@@ -165,7 +167,10 @@ void StartScene::Load(flecs::world& world) {
 	AddButton(world, form, "PlayOfflineButton", "Play offline", 0, Request(netcode::PlayMode::Offline));
 	AddButton(world, form, "HostButton", "Host", 1, Request(netcode::PlayMode::Hosting));
 	AddButton(world, form, "JoinButton", "Join", 2, Request(netcode::PlayMode::Connecting));
-	AddButton(world, form, "QuitButton", "Quit", 3, [](const flecs::entity e) {
+	AddButton(world, form, "SettingsButton", "Settings", 3, [](const flecs::entity e) {
+		settings::OpenSettings(e.world(), e.world().lookup("StartSceneRoot"));
+	});
+	AddButton(world, form, "QuitButton", "Quit", 4, [](const flecs::entity e) {
 		e.world().add<netcode::QuitRequested>();
 	});
 
@@ -173,7 +178,7 @@ void StartScene::Load(flecs::world& world) {
 	auto& label = reason.get_mut<engine::ui::Label>();
 	label.wrap = true;
 	label.color = kReasonColor;
-	Place(reason.add<StartScreenReason>(), form, "StartScreenReason", kFirstButton + 4.0F * kButtonStep);
+	Place(reason.add<StartScreenReason>(), form, "StartScreenReason", kFirstButton + 5.0F * kButtonStep);
 }
 
 void StartScene::Unload(flecs::world& world) {

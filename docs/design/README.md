@@ -9,7 +9,7 @@ Player meets and the numbers they play by.
 | [Computers](computers.md) | Computers and Devices, wiring them, Focus, what a Computer keeps across a restart |
 | [Multiplayer](multiplayer.md) | Offline, Hosting and the Dedicated Server, joining, Sessions, pausing online, the Save |
 | [The hub](hub.md) | The world a new game starts in: the Seed, hub blocks, its Doors, Lamps and decor |
-| [Interface](interface.md) | The Start screen, the Pause menu, the HUD, the cursor rule and the controls |
+| [Interface](interface.md) | The Start screen, the Pause menu, Settings, the HUD, the cursor rule and the controls |
 
 ## How this fits with the other docs
 

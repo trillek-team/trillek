@@ -102,7 +102,7 @@ std::unique_ptr<engine::EngineContext> MakeClientWorld() {
 	auto context = std::make_unique<engine::EngineContext>(std::make_unique<ScriptedPlatform>(TRILLEK_ASSET_DIR));
 	flecs::world& world = *context->GetWorld();
 	engine::ecs::SetWorldLogger(world, "client");
-	context->GetModuleRegistry().Import(world, {"physics"});
+	context->GetModuleRegistry().Import(world, {"physics", "settings"});
 	world.import<movement::MovementModule>();
 	world.import<avatar::AvatarModule>();
 	world.import<computers::ComputerModule>();

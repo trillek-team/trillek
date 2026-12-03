@@ -56,7 +56,11 @@ protected:
 	// The labels of the menu's buttons, top to bottom.
 	static std::vector<std::string> Buttons(HarnessClient& client) {
 		std::vector<std::string> labels;
-		for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuStartScreenButton", "PauseMenuQuitButton"}) {
+		for (const char* name : {"PauseMenuResumeButton",
+			  "PauseMenuSettingsButton",
+			  "PauseMenuDisconnectButton",
+			  "PauseMenuStartScreenButton",
+			  "PauseMenuQuitButton"}) {
 			if (const flecs::entity button = MenuElement(client, name)) {
 				labels.push_back(button.get<engine::ui::Button>().label);
 			}
@@ -225,29 +229,29 @@ TEST_F(PauseMenuTest, the_resume_button_resumes) {
 
 // --- Contents ---
 
-TEST_F(PauseMenuTest, offline_the_menu_has_resume_start_screen_and_quit) {
+TEST_F(PauseMenuTest, offline_the_menu_has_resume_settings_start_screen_and_quit) {
 	HarnessClient& client = Join(PlayMode::Offline);
 	Tap(client, KeyCode::Escape);
 
-	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
+	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Settings", "Start screen", "Quit"}));
 	EXPECT_FALSE(MenuElement(client, "PauseMenuGuestHint"));
 }
 
-TEST_F(PauseMenuTest, hosting_the_menu_has_resume_start_screen_and_quit_and_warns_both_disconnect_the_guests) {
+TEST_F(PauseMenuTest, hosting_the_menu_has_resume_settings_start_screen_and_quit_and_warns_both_disconnect_the_guests) {
 	HarnessClient& client = Join(PlayMode::Hosting);
 	Tap(client, KeyCode::Escape);
 
-	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Start screen", "Quit"}));
+	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Settings", "Start screen", "Quit"}));
 	const flecs::entity hint = MenuElement(client, "PauseMenuGuestHint");
 	ASSERT_TRUE(hint);
 	EXPECT_EQ(hint.get<engine::ui::Label>().text, "Leaving disconnects every guest");
 }
 
-TEST_F(PauseMenuTest, connected_the_menu_has_resume_disconnect_and_quit) {
+TEST_F(PauseMenuTest, connected_the_menu_has_resume_settings_disconnect_and_quit) {
 	HarnessClient& client = Join(PlayMode::Connecting);
 	Tap(client, KeyCode::Escape);
 
-	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Disconnect", "Quit"}));
+	EXPECT_EQ(Buttons(client), (std::vector<std::string>{"Resume", "Settings", "Disconnect", "Quit"}));
 	EXPECT_FALSE(MenuElement(client, "PauseMenuGuestHint"));
 }
 
@@ -258,7 +262,11 @@ TEST_F(PauseMenuTest, the_buttons_sit_one_above_the_next_inside_the_canvas) {
 	const float width = static_cast<float>(client.Platform().Width());
 	const float height = static_cast<float>(client.Platform().Height());
 	float above = 0.0F;
-	for (const char* name : {"PauseMenuResumeButton", "PauseMenuDisconnectButton", "PauseMenuStartScreenButton", "PauseMenuQuitButton"}) {
+	for (const char* name : {"PauseMenuResumeButton",
+			  "PauseMenuSettingsButton",
+			  "PauseMenuDisconnectButton",
+			  "PauseMenuStartScreenButton",
+			  "PauseMenuQuitButton"}) {
 		const flecs::entity button = MenuElement(client, name);
 		if (!button) {
 			continue;
@@ -270,6 +278,30 @@ TEST_F(PauseMenuTest, the_buttons_sit_one_above_the_next_inside_the_canvas) {
 		EXPECT_NEAR(rect.x + rect.w / 2.0F, width / 2.0F, 1.0F) << name << " is off center";
 		above = rect.y + rect.h - 1.0F;
 	}
+}
+
+// Settings opens the Framework's settings modal over the menu with the audio section; Back takes it down and leaves the
+// menu open, and Escape still resumes past it, taking it with the menu.
+TEST_F(PauseMenuTest, settings_opens_the_audio_settings_over_the_menu_and_back_returns_to_it) {
+	HarnessClient& client = Join();
+	Tap(client, KeyCode::Escape);
+
+	ClickOn(client, MenuElement(client, "PauseMenuSettingsButton"));
+	const flecs::entity settings = MenuElement(client, "SettingsModal");
+	ASSERT_TRUE(settings);
+	EXPECT_TRUE(settings.get<engine::ui::Modal>().open);
+	EXPECT_TRUE(settings.lookup("audio_music_volume")) << "the music volume slider";
+	EXPECT_TRUE(settings.lookup("audio_effects_volume")) << "the effects volume slider";
+
+	ClickOn(client, settings.lookup("SettingsBackButton"));
+	EXPECT_FALSE(settings.get<engine::ui::Modal>().open);
+	EXPECT_TRUE(Menu(client)) << "Back returns to the menu";
+
+	ClickOn(client, MenuElement(client, "PauseMenuSettingsButton"));
+	EXPECT_TRUE(settings.get<engine::ui::Modal>().open) << "the same modal opens again";
+	Tap(client, KeyCode::Escape);
+	EXPECT_FALSE(Menu(client));
+	EXPECT_FALSE(client.World().has<engine::scene::Paused>());
 }
 
 TEST_F(PauseMenuTest, disconnect_asks_for_the_start_screen) {

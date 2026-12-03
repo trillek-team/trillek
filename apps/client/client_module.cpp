@@ -23,7 +23,8 @@ ClientModule::ClientModule(flecs::world& world) {
 
 	// MovementModule brings the core physics components; this adds the Jolt backend that steps the hangar's colliders
 	// and the Avatar's character body.
-	world.get<engine::EngineContextRef>().ptr->GetModuleRegistry().Import(world, {"physics"});
+	// The settings module comes too: the Start screen and the Pause menu open its modal.
+	world.get<engine::EngineContextRef>().ptr->GetModuleRegistry().Import(world, {"physics", "settings"});
 	world.import<movement::AvatarInputModule>();
 	world.import<avatar::AvatarBodyModule>();
 	world.import<computers::ScreenTextureModule>();
