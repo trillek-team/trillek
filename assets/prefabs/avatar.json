@@ -3,7 +3,8 @@
 		"avatar": {},
 		"transform": {},
 		"character_body": {
-			"mass": 10.0
+			"mass": 10.0,
+			"collision_mask": ["Default", "Enemy", "Obstacle", "Trigger"]
 		},
 		"collision_shape": {
 			"type": "capsule",

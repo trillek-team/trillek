@@ -15,6 +15,7 @@
 #include "computers/server/computer_record.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
+#include "engine/ecs/registration.hpp"
 #include "engine/engine.hpp"
 
 namespace trillek::computers {
@@ -58,7 +59,7 @@ namespace {
 
 // Reads a ROM image through the Framework's asset resolution.
 std::expected<std::vector<std::uint8_t>, std::string> ReadRom(const flecs::world& world, const std::string& rom) {
-	if (!world.has<engine::platform::PlatformRef>()) {
+	if (!engine::ecs::HasSingleton<engine::platform::PlatformRef>(world)) {
 		return std::unexpected("no Platform to resolve the asset directory");
 	}
 	const std::string path = engine::assets::ResolveAsset(world, rom);

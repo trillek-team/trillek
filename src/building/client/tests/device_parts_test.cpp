@@ -23,6 +23,7 @@
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "computers/server/computer_server_module.hpp"
+#include "engine/ecs/registration.hpp"
 #include "engine/engine.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/client/server_connection.hpp"
@@ -167,7 +168,8 @@ TEST_F(DevicePartsTest, a_computer_part_runs_only_on_the_server_and_removing_it_
 	ASSERT_TRUE(served);
 	EXPECT_TRUE(served.has<computers::ComputerRuntime>()) << "a placed Computer boots at once";
 	EXPECT_EQ(runningOnServer(), inTheHangar + 1);
-	EXPECT_FALSE(alice.World().query_builder().with<computers::ComputerRuntime>().build().is_true());
+	// The Client never registers ComputerRuntime, the Server's alone: no Computer can run there.
+	EXPECT_FALSE(engine::ecs::IsRegistered<computers::ComputerRuntime>(alice.World()));
 	EXPECT_FALSE(served.has<NetworkId>()) << "the Computer entity gets no Network Id";
 
 	const PlacePart computer = PlaceComputer(alice);

@@ -17,13 +17,13 @@ namespace {
 using engine::spatial::Transform;
 using engine::spatial::WorldTransform;
 
-// One Tick of `command` for the character alone: ApplyMoveIntent's Flying and velocity, then the Framework's single
-// step.
+// One Tick of `command` for the character alone: ApplyMoveIntent's Flying and CharacterMove, then the Framework's
+// single step, which jumps only if the replayed character is on the ground, as the Server's was.
 void StepCommand(const flecs::entity avatar, const InputCommand& command) {
 	const ViewAngles angles = ClampViewAngles({.yaw = command.yaw, .pitch = command.pitch});
-	const MoveIntent intent{.axes = command.axes, .fly = command.fly, .rise = command.rise};
+	const MoveIntent intent{.axes = command.axes, .fly = command.fly, .rise = command.rise, .jump = command.jump};
 	SetFlying(avatar, intent.fly);
-	avatar.set<engine::physics::CharacterMove>({MoveVelocity(intent, angles, avatar.get<MoveSpeeds>())});
+	avatar.set<engine::physics::CharacterMove>(CharacterMoveFor(intent, angles, avatar.get<MoveSpeeds>()));
 	engine::physics::StepCharacterTick(avatar);
 }
 

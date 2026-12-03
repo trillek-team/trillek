@@ -12,12 +12,15 @@ namespace trillek::movement {
 // the input gate closes while it is on the world.
 struct MenuOpen {};
 
-// The keys that move the own Avatar, which the input gate zeroes and SampleAvatarInput reads.
-constexpr std::array<int, 4> kMoveKeys{
+// The keys that move the own Avatar, which the input gate zeroes and SampleAvatarInput reads: walking, and Space and
+// Ctrl, which jump, rise and sink.
+constexpr std::array<int, 6> kMoveKeys{
 	engine::input::KeyCode::W,
 	engine::input::KeyCode::A,
 	engine::input::KeyCode::S,
 	engine::input::KeyCode::D,
+	engine::input::KeyCode::Space,
+	engine::input::KeyCode::LeftCtrl,
 };
 
 // Client-local singleton: the Alt rule's memory. `altHeld` while Alt is down; `lockedBeforeAlt` is whether the

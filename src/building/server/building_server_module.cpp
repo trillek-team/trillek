@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <string_view>
-#include <vector>
 
 #include "building/building_module.hpp"
 #include "building/door.hpp"
@@ -19,35 +17,11 @@
 #include "computers/screen.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
-#include "engine/render/render_components.hpp"
 #include "netcode/commands.hpp"
 #include "netcode/server/netcode_server_module.hpp"
 #include "netcode/server/replication.hpp"
 
 namespace trillek::building {
-
-namespace {
-
-void DropRenderAssets(const flecs::entity prefab) {
-	prefab.remove<engine::render::MeshPrimitive>();
-	prefab.remove<engine::render::AlbedoMap>();
-	// Gathered first: removing a component moves the child to another table, which iterating its table forbids.
-	std::vector<flecs::entity> children;
-	prefab.children([&](const flecs::entity child) { children.push_back(child); });
-	for (const flecs::entity child : children) {
-		DropRenderAssets(child);
-	}
-}
-
-} // namespace
-
-void DropPartRenderAssets(const flecs::world& world) {
-	for (const std::string_view type : kPartTypes) {
-		if (const flecs::entity prefab = FindPartPrefab(world, type)) {
-			DropRenderAssets(prefab);
-		}
-	}
-}
 
 flecs::entity StartStructure(
 	const flecs::world& world,
@@ -170,6 +144,7 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 	world.import<netcode::NetcodeServerModule>();
 	world.module<BuildingServerModule>();
 	world.component<SaveKey>();
+	world.component<SaveKeyCounter>();
 	world.set<SaveKeyCounter>({});
 
 	netcode::HandleCommand<PlaceRoot>(world, [](const flecs::entity avatar, const PlaceRoot& command) {

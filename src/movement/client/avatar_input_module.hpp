@@ -4,7 +4,8 @@
 
 namespace trillek::movement {
 
-// Mouselook sensitivity in radians per pixel of mouse motion while the cursor is locked.
+// Mouselook sensitivity in radians per window pixel of mouse motion while the cursor is locked. Look reads the
+// unscaled delta (InputState mouse.raw_relative), so a given hand movement turns as far whatever the window size.
 constexpr float kLookSensitivity = 0.0025F;
 
 // Client-local tag on the one Avatar this Client's Player controls: the Avatar the Server's Welcome named. Every other

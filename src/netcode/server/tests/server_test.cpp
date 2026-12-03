@@ -21,6 +21,7 @@
 #include "building/structure.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/screen.hpp"
+#include "avatar/avatar_module.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/server/server.hpp"
@@ -311,4 +312,17 @@ TEST(ServerHangar, two_servers_in_one_process_step_independently) {
 
 	EXPECT_EQ(first.World().get<engine::fixed_step::FixedStepState>().tick, 61U);
 	EXPECT_EQ(second.World().get<engine::fixed_step::FixedStepState>().tick, 60U);
+}
+
+// Avatars pass through each other: the Framework blocks character against character unless a mask leaves the other's
+// layer out, and every Avatar is a character on the Player layer.
+TEST(AvatarPrefab, an_avatar_collides_with_the_world_but_not_another_avatar) {
+	Server server(TRILLEK_ASSET_DIR);
+	const flecs::entity prefab = server.World().lookup(std::string(trillek::avatar::kAvatarPrefab).c_str());
+	ASSERT_TRUE(prefab);
+	const auto& body = prefab.get<engine::physics::CharacterBody>();
+
+	EXPECT_EQ(body.layer, engine::physics::CollisionLayer::Player);
+	EXPECT_EQ(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Player), 0U);
+	EXPECT_NE(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Default), 0U);
 }

@@ -38,6 +38,7 @@ void RegisterLevelLoaders(const flecs::world& world) {
 		speeds.forward = j.value("forward", speeds.forward);
 		speeds.backward = j.value("backward", speeds.backward);
 		speeds.strafe = j.value("strafe", speeds.strafe);
+		speeds.jump = j.value("jump", speeds.jump);
 		e.set<MoveSpeeds>(speeds);
 	});
 }
@@ -87,6 +88,14 @@ glm::vec3 MoveVelocity(const MoveIntent& intent, const ViewAngles angles, const 
 	return {lx * c + lz * level * s, rise, -lx * s + lz * level * c};
 }
 
+engine::physics::CharacterMove
+CharacterMoveFor(const MoveIntent& intent, const ViewAngles angles, const MoveSpeeds& speeds) {
+	return {
+		.velocity = MoveVelocity(intent, angles, speeds),
+		.jump_speed = intent.jump && !intent.fly ? speeds.jump : 0.0F,
+	};
+}
+
 void SetFlying(const flecs::entity avatar, const bool fly) {
 	// Always set, never removed: a deferred set on a component the entity already has is written in place at once,
 	// while adding or removing one waits for a merge the physics step doesn't ask for, a Tick late, and a Tick that a
@@ -110,6 +119,9 @@ ViewAngles ClampViewAngles(const ViewAngles angles) {
 }
 
 MovementModule::MovementModule(flecs::world& world) {
+	// First: the fixed step and physics Modules name the scene types without importing their Module.
+	world.import<engine::scene::SceneManagementModule>();
+	world.import<engine::fixed_step::FixedStepModule>();
 	world.import<engine::core::CoreModule>();
 	world.import<engine::spatial::SpatialModule>();
 	world.import<engine::physics::PhysicsModule>();
@@ -119,13 +131,15 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.component<MoveIntent>()
 		.member("axes", &MoveIntent::axes)
 		.member("fly", &MoveIntent::fly)
-		.member("rise", &MoveIntent::rise);
+		.member("rise", &MoveIntent::rise)
+		.member("jump", &MoveIntent::jump);
 	world.component<ViewAngles>().member("yaw", &ViewAngles::yaw).member("pitch", &ViewAngles::pitch);
 	world.component<AvatarVelocity>().member("velocity", &AvatarVelocity::velocity);
 	world.component<MoveSpeeds>()
 		.member("forward", &MoveSpeeds::forward)
 		.member("backward", &MoveSpeeds::backward)
-		.member("strafe", &MoveSpeeds::strafe);
+		.member("strafe", &MoveSpeeds::strafe)
+		.member("jump", &MoveSpeeds::jump);
 
 	// Where an Avatar is and where its Player looks change continuously, so both travel by Snapshot Replication.
 	// Transform is the Framework's component, marked here because the Avatar's is the one that replicates. A level
@@ -146,7 +160,8 @@ MovementModule::MovementModule(flecs::world& world) {
 		.member("yaw", &InputCommand::yaw)
 		.member("pitch", &InputCommand::pitch)
 		.member("fly", &InputCommand::fly)
-		.member("rise", &InputCommand::rise);
+		.member("rise", &InputCommand::rise)
+		.member("jump", &InputCommand::jump);
 	netcode::RegisterCommand<InputCommand>(world, "input", netcode::CommandKind::Input);
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
@@ -163,7 +178,7 @@ MovementModule::MovementModule(flecs::world& world) {
 				 engine::spatial::Transform& transform) {
 			angles = ClampViewAngles(angles);
 			SetFlying(e, intent.fly);
-			e.set<engine::physics::CharacterMove>({MoveVelocity(intent, angles, speeds)});
+			e.set<engine::physics::CharacterMove>(CharacterMoveFor(intent, angles, speeds));
 			transform.rotation.y = angles.yaw;
 		})
 		.add<engine::ecs::FixedStep>();

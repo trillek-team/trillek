@@ -13,8 +13,6 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr const char* kPlaceholderCamera = "PlaceholderCamera";
-
 bool IsUnder(flecs::entity entity, const flecs::entity root) {
 	while (entity) {
 		if (entity == root) {
@@ -133,18 +131,6 @@ ExtendEntity(flecs::world& world, const flecs::entity entity, const std::string_
 	}
 	ApplyDefinition(world, entity, *definition);
 	return {};
-}
-
-void AddPlaceholderCamera(flecs::world& world) {
-	if (!world.lookup(kPlaceholderCamera)) {
-		world.entity(kPlaceholderCamera).set<engine::spatial::Transform>({}).set<engine::render::Camera>({});
-	}
-}
-
-void RemovePlaceholderCamera(flecs::world& world) {
-	if (const flecs::entity camera = world.lookup(kPlaceholderCamera)) {
-		camera.destruct();
-	}
 }
 
 } // namespace trillek::levels

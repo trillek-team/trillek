@@ -17,10 +17,10 @@ struct HangarSceneTag {};
 // The hangar, which a Client's world and a Server's both start in. It only loads levels/hangar.level.json under its
 // scene root (through levels::LoadLevel, so the world needs LevelsModule imported); everything in the hangar lives in
 // that level, so Unload removes its entities with one destruct of the root, plus the level's ambient_light singleton.
-// Avatars aren't in the level: the Server spawns them at its Spawn Points.
+// Avatars aren't in the level: the Server spawns them at its Spawn Points. Its pipelines are the Framework's default
+// for a gameplay scene: no MenuScene systems, and pausable.
 class HangarScene : public engine::scene::SceneBase {
 public:
-	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
 	void Unload(flecs::world& world) override;
 

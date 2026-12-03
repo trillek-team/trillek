@@ -1,6 +1,7 @@
 // Prediction on the Netcode Harness: the Client's narrow replay lands where the Server's full fixed step does, a clean
 // walk needs no Reconciliation, and a Server that disagrees wins, eased in through the Visual Offset or snapped.
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -125,6 +126,58 @@ TEST_F(Prediction, with_no_loss_a_walk_needs_no_reconciliation) {
 
 	EXPECT_EQ(Mispredictions(client), before);
 	ExpectSamePlace(PositionOf(client.Connection().OwnAvatar()), PositionOf(Served(client)));
+}
+
+// A jump goes in the Input Command, so the Client's Avatar leaves the floor on the Tick the Server's does and lands
+// with it: hopping along with Space held needs no reconciliation.
+TEST_F(Prediction, a_held_jump_needs_no_reconciliation) {
+	HarnessClient& client = JoinAndSettle();
+	const std::uint64_t before = Mispredictions(client);
+	const float floorY = PositionOf(Served(client)).y;
+
+	Hold(client, "W Space");
+	float peak = floorY;
+	for (int frame = 0; frame < 90; ++frame) {
+		Step(1);
+		peak = std::max(peak, PositionOf(Served(client)).y);
+	}
+	Hold(client, "");
+	Step(60);
+
+	EXPECT_GT(peak - floorY, 1.0F) << "the Server's Avatar jumped";
+	EXPECT_EQ(Mispredictions(client), before);
+	ExpectSamePlace(PositionOf(client.Connection().OwnAvatar()), PositionOf(Served(client)));
+}
+
+// A replay from mid-jump carries on the arc the Server's character took, from the position and velocity it
+// acknowledged.
+TEST_F(Prediction, a_replay_from_mid_jump_lands_where_the_server_does) {
+	HarnessClient& client = JoinAndSettle();
+	const flecs::entity own = client.Connection().OwnAvatar();
+
+	Hold(client, "W Space");
+	Step(8);
+	const glm::vec3 midPosition = PositionOf(Served(client));
+	const glm::vec3 midVelocity = Served(client).get<AvatarVelocity>().velocity;
+	const std::uint64_t midCommand = LastApplied(client).value();
+	ASSERT_GT(midVelocity.y, 0.5F) << "the mid-run state is in the air, rising";
+
+	Hold(client, "W");
+	Step(60);
+	const glm::vec3 serverEnd = PositionOf(Served(client));
+	const std::uint64_t endCommand = LastApplied(client).value();
+
+	std::vector<InputCommand> commands;
+	for (const auto& predicted : own.get<PredictionHistory>().ticks) {
+		if (predicted.tick > midCommand && predicted.tick <= endCommand) {
+			commands.push_back(predicted.command);
+		}
+	}
+	ASSERT_EQ(commands.size(), endCommand - midCommand);
+
+	ReplayOwnAvatar(own, midPosition, midVelocity, commands);
+
+	ExpectSamePlace(PositionOf(own), serverEnd);
 }
 
 // Build mode has the Avatar Flying on both sides: the Server's climbs where the Client looks, and the Client's

@@ -14,7 +14,7 @@ include(FetchContent)
 FetchContent_Declare(
         game_framework
         GIT_REPOSITORY https://github.com/adam4813/game-framework.git
-        GIT_TAG v0.12.1
+        GIT_TAG v0.13.0
         GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(game_framework)

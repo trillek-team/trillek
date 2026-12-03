@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 
 #include <flecs.h>
@@ -27,7 +28,6 @@ struct MovementWorld {
 	flecs::entity avatar;
 
 	MovementWorld(const glm::vec2 axes, const ViewAngles angles, const bool fly = false, const float rise = 0.0F) {
-		world.import<engine::fixed_step::FixedStepModule>();
 		world.import<trillek::movement::MovementModule>();
 		avatar = world.entity()
 						 .set<MoveIntent>({.axes = axes, .fly = fly, .rise = rise})
@@ -66,7 +66,6 @@ TEST(ApplyMoveIntent, diagonal_is_clamped_to_the_unit_circle) {
 
 TEST(ApplyMoveIntent, writes_yaw_to_the_transform_and_leaves_its_other_axes_alone) {
 	flecs::world world;
-	world.import<engine::fixed_step::FixedStepModule>();
 	world.import<trillek::movement::MovementModule>();
 	const auto avatar = world.entity()
 							.set<MoveIntent>({})
@@ -218,4 +217,37 @@ TEST(ApplyMoveIntent, flying_lifts_off_the_floor_hovers_and_lands_when_it_ends) 
 		engine::fixed_step::RunFrame(w.world, kTickDt);
 	}
 	EXPECT_NEAR(y(), 0.0F, 0.05F);
+}
+
+// Held jump while standing leaves the floor at the jump speed: 5 m/s rises v²/2g ≈ 1.27 m under the world's 9.81, then
+// lands, and while still held hops again from the landing.
+TEST(ApplyMoveIntent, held_jump_rises_by_the_jump_speed_lands_and_hops_again) {
+	WalkerWorld w;
+	const auto y = [&] { return w.walker.get<Transform>().position.y; };
+
+	w.walker.set<MoveIntent>({.jump = true});
+	float peak = 0.0F;
+	int landedAt = -1;
+	int hoppedAgainAt = -1;
+	for (int frame = 0; frame < 150 && hoppedAgainAt < 0; ++frame) {
+		engine::fixed_step::RunFrame(w.world, kTickDt);
+		peak = std::max(peak, y());
+		if (landedAt < 0 && frame > 10 && y() < 0.01F) {
+			landedAt = frame;
+		}
+		if (landedAt >= 0 && frame > landedAt && y() > 0.1F) {
+			hoppedAgainAt = frame;
+		}
+	}
+	EXPECT_NEAR(peak, 1.27F, 0.1F);
+	EXPECT_GE(landedAt, 0);
+	EXPECT_GE(hoppedAgainAt, 0);
+}
+
+// Flying, Space is rise, not jump: the CharacterMove carries no jump request.
+TEST(CharacterMoveFor, jumps_only_when_not_flying) {
+	const MoveSpeeds speeds{};
+	EXPECT_FLOAT_EQ(trillek::movement::CharacterMoveFor({.jump = true}, {}, speeds).jump_speed, speeds.jump);
+	EXPECT_FLOAT_EQ(trillek::movement::CharacterMoveFor({.fly = true, .jump = true}, {}, speeds).jump_speed, 0.0F);
+	EXPECT_FLOAT_EQ(trillek::movement::CharacterMoveFor({}, {}, speeds).jump_speed, 0.0F);
 }

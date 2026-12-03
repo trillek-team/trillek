@@ -45,6 +45,8 @@ public:
 	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
 	[[nodiscard]] glm::vec2 MousePosition() const override { return mousePosition; }
 	[[nodiscard]] glm::vec2 MouseDelta() const override { return mouseDelta; }
+	// The same motion unscaled: a headless window is never scaled.
+	[[nodiscard]] glm::vec2 MouseDeltaRaw() const override { return mouseDelta; }
 	[[nodiscard]] glm::vec2 MouseWheel() const override { return wheel; }
 };
 

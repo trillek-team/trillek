@@ -51,6 +51,8 @@ Shown whenever a Session runs, anchored to the screen's edges so it holds its pl
 | Key | Does |
 |---|---|
 | W A S D, mouse | Walk and look (mouselook toggled by right click) |
+| Space (hold) | Jump, and again on each landing while held. Flying, rise instead |
+| Ctrl (hold) | Sink while Flying |
 | E | Use the aimed Part: Focus on a Keyboard, open or close a Door |
 | B / Del / V | Toggle Build / Remove / Wire mode |
 | Left click | Place, remove, or pick a Wire end, by mode |

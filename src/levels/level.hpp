@@ -41,13 +41,4 @@ DefinePrefab(flecs::world& world, std::string_view name, std::string_view assetP
 // as new named child entities.
 std::expected<void, std::string> ExtendEntity(flecs::world& world, flecs::entity entity, std::string_view assetPath);
 
-// A workaround for a Framework bug (v0.8.0, render_module.cpp's primitive enqueue systems): in a world that runs a
-// Frame with no Camera, they return before finishing their iterator, which leaks it every Frame (Flecs asserts on
-// the leak in Debug when the world is destroyed), and Render3DBegin logs a warning every Frame. A Server's world has
-// no Camera of its own, and a Client's has none until its own Avatar arrives, so each holds this placeholder at the
-// world's root meanwhile. Delete both functions once the Framework finishes those iterators.
-void AddPlaceholderCamera(flecs::world& world);
-// Removes the placeholder, if it is there: a world's real Camera has arrived, or its level is unloading.
-void RemovePlaceholderCamera(flecs::world& world);
-
 } // namespace trillek::levels

@@ -366,8 +366,8 @@ _Avoid_: request, RPC, message (the general wire term), user command
 
 **Input Command**:
 The Command a Client sends for each of its Ticks: a snapshot of what its Player is doing with the Avatar's controls
-(movement, whether it is Flying, and where they look). A newer one supersedes a lost one, so they are sent unreliably,
-and the Client numbers each with its own Tick.
+(movement, jumping, whether it is Flying, and where they look). A newer one supersedes a lost one, so they are sent
+unreliably, and the Client numbers each with its own Tick.
 _Avoid_: usercmd, move, input (alone: that is the Framework's raw device state)
 
 **Action Command**:

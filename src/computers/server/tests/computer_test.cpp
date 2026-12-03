@@ -51,7 +51,10 @@ struct ComputerWorld {
 
 	explicit ComputerWorld(std::string assetDir = TRILLEK_ASSET_DIR) : platform(std::move(assetDir)) {
 		spdlog::set_default_logger(std::make_shared<spdlog::logger>("test", log));
+		world.component<engine::platform::PlatformRef>();
 		world.set<engine::platform::PlatformRef>({&platform});
+		// Before the fixed step Module, which names the scene types without importing their Module.
+		world.import<engine::scene::SceneManagementModule>();
 		world.import<engine::fixed_step::FixedStepModule>();
 		world.import<engine::level::LevelModule>();
 		world.import<trillek::computers::ComputerServerModule>();

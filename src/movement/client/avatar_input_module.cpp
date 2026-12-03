@@ -79,8 +79,9 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 			const auto& input = world.get<InputState>();
 			const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
 			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};
-			// Space climbs and Ctrl sinks, which only Flying acts on.
+			// Space climbs and Ctrl sinks, which only Flying acts on. Walking, Space held jumps instead.
 			const float rise = Axis(input, KeyCode::Space, KeyCode::LeftCtrl);
+			const bool jump = input.IsKeyDown(KeyCode::Space);
 
 			while (it.next()) {
 				auto intents = it.field<MoveIntent>(0);
@@ -95,15 +96,16 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 
 					intents[i].axes = inFocus ? glm::vec2{0.0F} : axes;
 					intents[i].rise = inFocus ? 0.0F : rise;
+					intents[i].jump = !inFocus && jump;
 					if (locked && !framed) {
-						const float yawDelta = -input.mouse.relative.x * kLookSensitivity;
+						const float yawDelta = -input.mouse.raw_relative.x * kLookSensitivity;
 						if (inFocus) {
 							focus->yawOffset += yawDelta;
 						}
 						else {
 							angles[i].yaw += yawDelta;
 						}
-						angles[i].pitch -= input.mouse.relative.y * kLookSensitivity;
+						angles[i].pitch -= input.mouse.raw_relative.y * kLookSensitivity;
 						angles[i] = ClampViewAngles(angles[i]);
 					}
 					WriteLookToCamera(it.entity(i), angles[i].pitch, inFocus ? focus->yawOffset : 0.0F);
@@ -124,7 +126,12 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 			const flecs::world world = avatar.world();
 			const std::uint64_t tick = world.get<engine::fixed_step::FixedStepState>().tick;
 			const InputCommand command{
-				.axes = intent.axes, .yaw = angles.yaw, .pitch = angles.pitch, .fly = intent.fly, .rise = intent.rise
+				.axes = intent.axes,
+				.yaw = angles.yaw,
+				.pitch = angles.pitch,
+				.fly = intent.fly,
+				.rise = intent.rise,
+				.jump = intent.jump,
 			};
 			netcode::QueueInputCommand(world, tick, command);
 			RecordPredictedCommand(avatar, tick, command);

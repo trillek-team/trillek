@@ -62,11 +62,26 @@ struct FocusWorld {
 	flecs::entity hint;
 
 	FocusWorld() {
+		world.component<engine::platform::PlatformRef>();
 		world.set<engine::platform::PlatformRef>({&platform});
+		world.component<InputState>();
 		world.set<InputState>({});
+		world.component<TypedText>();
 		world.set<TypedText>({});
+		// What the EngineContext and the render and UI Modules would register: Prediction's systems carry Pausable, and
+		// this world's entities hold the render and UI components the Aim, the hint and the camera use.
+		world.component<engine::ecs::Pausable>();
+		world.component<engine::render::Material>();
+		world.component<engine::render::MeshPrimitive>();
+		world.component<engine::render::Camera>();
+		world.component<engine::ui::UIRect>();
+		world.component<engine::ui::UIElement>();
+		world.component<engine::ui::Label>();
+		// Before the fixed step Module, which names the scene types without importing their Module.
+		world.import<engine::scene::SceneManagementModule>();
 		world.import<engine::core::CoreModule>();
 		world.import<engine::fixed_step::FixedStepModule>();
+		world.import<engine::spatial::SpatialModule>();
 		world.import<engine::physics::PhysicsModule>();
 		world.import<engine::physics::jolt::JoltModule>();
 		world.import<trillek::movement::MovementModule>();
@@ -192,9 +207,9 @@ struct FocusWorld {
 	// One frame of mouse motion with the cursor locked, `dx` pixels to the right.
 	void Look(const float dx) {
 		platform.SetCursorLocked(true);
-		world.get_mut<InputState>().mouse.relative = {.x = dx, .y = 0.0F};
+		world.get_mut<InputState>().mouse.raw_relative = {.x = dx, .y = 0.0F};
 		Frame();
-		world.get_mut<InputState>().mouse.relative = {};
+		world.get_mut<InputState>().mouse.raw_relative = {};
 	}
 
 	// Turns the Avatar to `yaw` and lets the Aim follow.

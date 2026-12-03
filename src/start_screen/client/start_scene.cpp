@@ -117,8 +117,7 @@ std::function<void(flecs::entity)> Request(const netcode::PlayMode mode) {
 
 void StartScene::InitializePipeline(const flecs::world& world) {
 	// A menu scene: every system but the Framework's gameplay-only ones.
-	pipeline_ = engine::ecs::FramePipeline(world).without<engine::scene::GameScene>().build();
-	fixedStepPipeline_ = engine::ecs::FixedStepPipeline(world).without<engine::scene::GameScene>().build();
+	BuildPipelines(world, {.excluded_tag = world.id<engine::scene::GameScene>(), .pausable = false});
 }
 
 void StartScene::Load(flecs::world& world) {

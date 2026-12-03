@@ -21,6 +21,7 @@
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "computers/server/computer_server_module.hpp"
+#include "engine/ecs/registration.hpp"
 #include "engine/engine.hpp"
 #include "netcode/client/netcode_client_module.hpp"
 #include "netcode/client/server_connection.hpp"
@@ -110,7 +111,8 @@ TEST_F(ScreensAndFocus, the_client_runs_no_computer_and_shows_the_servers_screen
 		<< "the hangar starts with no terminals";
 	const NetworkId terminal = Build(client, kAliceRoot);
 
-	EXPECT_FALSE(client.World().query_builder().with<ComputerRuntime>().build().is_true());
+	// The Client never registers ComputerRuntime, the Server's alone: no Computer can run there.
+	EXPECT_FALSE(engine::ecs::IsRegistered<ComputerRuntime>(client.World()));
 	EXPECT_TRUE(TheServer().World().query_builder().with<ComputerRuntime>().build().is_true());
 	const flecs::entity shown = ScreenOf(client.World(), terminal);
 	ASSERT_TRUE(shown && shown.has<ScreenOutput>());

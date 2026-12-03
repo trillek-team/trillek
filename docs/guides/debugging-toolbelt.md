@@ -93,8 +93,6 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
 - **A lost connection** shows the Disconnected overlay ("Disconnected: <reason>"), whose Start screen button returns to
   the Start screen and whose Quit button quits. The world's
   `trillek.netcode.NetcodeClientModule.ConnectionLost` singleton holds the reason.
-- **`PlaceholderCamera`** at a world's root is a workaround for a Framework bug (see `levels/level.hpp`): a Server's
-  world keeps it, and a Client's has it until its own Avatar arrives.
 - **`set` can report `applied: false` when the value did land.** Confirm with a `query` or `entity` read.
 
 ## Screenshots

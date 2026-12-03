@@ -17,6 +17,7 @@ void ZeroGameplayInput(InputState& input) {
 		input.keys[static_cast<std::size_t>(key)] = {};
 	}
 	input.mouse.relative = {};
+	input.mouse.raw_relative = {};
 }
 
 // Locks or frees the cursor only when that changes it: the desktop Platform recenters the cursor on every free.

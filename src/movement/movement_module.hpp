@@ -3,16 +3,20 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
+#include "engine/physics/physics_components.hpp"
+
 namespace trillek::movement {
 
 // What an Avatar's Player wants to do with its feet, as last sampled, each axis in -1..1: x strafes (+ right), y walks
 // (+ forward). Float axes so a gamepad fits later. `fly` asks for Flying: no gravity, and forward goes where the
 // Player looks, pitch included. `rise`, also -1..1, climbs (+) or sinks straight up or down while Flying, and is
-// ignored walking. With ViewAngles it is what an Input Command carries.
+// ignored walking. `jump`, while held, leaves the ground at MoveSpeeds' jump speed whenever the Avatar stands on it, so
+// holding it hops again on each landing; ignored Flying. With ViewAngles it is what an Input Command carries.
 struct MoveIntent {
 	glm::vec2 axes{0.0F};
 	bool fly{false};
 	float rise{0.0F};
+	bool jump{false};
 };
 
 // Where an Avatar's Player is looking, in radians: yaw about world up, pitch about the resulting right. Keep it within
@@ -22,11 +26,13 @@ struct ViewAngles {
 	float pitch{0.0F};
 };
 
-// Walk speeds in m/s. Configuration from level data; a Client never writes it.
+// Walk speeds in m/s, and `jump`, the speed up a jump leaves the ground at: 5 m/s rises about 1.3 m under the hub's
+// gravity. Configuration from level data; a Client never writes it.
 struct MoveSpeeds {
 	float forward{7.5F};
 	float backward{7.5F};
 	float strafe{5.0F};
+	float jump{5.0F};
 };
 
 // How fast an Avatar is moving, in m/s, as the Server's character last moved it. A Replicated Component (Snapshot):
@@ -47,6 +53,12 @@ struct AvatarVelocity {
 // speed. ApplyMoveIntent and Prediction's replay both use it, so a replayed Tick moves as a Tick does.
 [[nodiscard]] glm::vec3 MoveVelocity(const MoveIntent& intent, ViewAngles angles, const MoveSpeeds& speeds);
 
+// The CharacterMove `intent` asks for: MoveVelocity, and while `jump` is held and the Avatar isn't Flying, a jump at
+// the jump speed, which the Framework's character applies only on the ground and drops otherwise. ApplyMoveIntent and
+// Prediction's replay both use it.
+[[nodiscard]] engine::physics::CharacterMove
+CharacterMoveFor(const MoveIntent& intent, ViewAngles angles, const MoveSpeeds& speeds);
+
 // Starts or ends Flying for `avatar` through its Gravity: zero while `fly`, which the Framework's character turns into
 // free movement along every axis, and the world's (PhysicsWorldConfig) otherwise, so it falls again. The Avatar's
 // Gravity belongs to Flying: one authored on it would be overwritten. ApplyMoveIntent and Prediction's replay both
@@ -54,13 +66,14 @@ struct AvatarVelocity {
 void SetFlying(flecs::entity avatar, bool fly);
 
 // Flecs module for both worlds whose ApplyMoveIntent system turns MoveIntent + ViewAngles + MoveSpeeds into the
-// Framework's CharacterMove velocity, its Flying (SetFlying) and the entity's facing (Transform.rotation.y). It runs on
-// the Tick (FixedStep), in PreUpdate, so each Tick applies the intent current when it starts before PhysicsStep
-// (OnUpdate) moves the character.
+// Framework's CharacterMove (CharacterMoveFor), its Flying (SetFlying) and the entity's facing (Transform.rotation.y).
+// It runs on the Tick (FixedStep), in PreUpdate, so each Tick applies the intent current when it starts before
+// PhysicsStep (OnUpdate) moves the character.
 // Both worlds run it: the Client on what it samples for its own Avatar, the Server on what each Input Command says.
 // It registers the Input Command (input_command.hpp) in the Command registry.
-// Imports the Framework modules whose components it reads and writes (core, spatial, physics) and NetcodeModule, whose
-// marker it puts on ViewAngles and the Framework's Transform, which makes it usable in a bare world.
+// Imports the Framework modules whose components it reads and writes (core, spatial, physics, fixed step), with the
+// scene Module they need, and NetcodeModule, whose marker it puts on ViewAngles and the Framework's Transform, which
+// makes it usable in a bare world.
 class MovementModule {
 public:
 	explicit MovementModule(flecs::world& world);

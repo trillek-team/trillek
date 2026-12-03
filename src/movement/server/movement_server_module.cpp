@@ -19,6 +19,7 @@ MovementServerModule::MovementServerModule(flecs::world& world) {
 			intent->axes = glm::clamp(command.axes, glm::vec2{-1.0F}, glm::vec2{1.0F});
 			intent->fly = command.fly;
 			intent->rise = glm::clamp(command.rise, -1.0F, 1.0F);
+			intent->jump = command.jump;
 		}
 		if (auto* angles = avatar.try_get_mut<ViewAngles>()) {
 			*angles = ClampViewAngles({.yaw = command.yaw, .pitch = command.pitch});
