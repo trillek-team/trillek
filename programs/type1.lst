@@ -69,23 +69,38 @@ Source: "trillek.inc"
                             	    57: BUTTON_SUBTYPE     .equ 0x00
                             	    58: DOOR_TYPE          .equ 0x12            ; Hydraulic/Pneumatic Actuators, generic door controller
                             	    59: DOOR_SUBTYPE       .equ 0x00
-                            	    60: 
-                            	    61: ; --- Memory ---
-                            	    62: STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
-                            	    63: VECTOR_TABLE       .equ 0x010000        ; interrupt vector table: message m's handler address is at VECTOR_TABLE + m * 
-                            	    64: SCREEN_BUFFER      .equ 0x002000        ; where the shipped programs point the Screen's 40 x 30 text buffer (2400 bytes
-                            	    65: SCREEN_BYTES       .equ 2400
-                            	    66: PROGRAM_VARS       .equ 0x003000        ; a Disk program's variables
-                            	    67: DISK_SECTORS       .equ 16              ; the Boot ROM loads 16 sectors (8 KiB) of the Disk to RAM 0 and jumps to 0
-                            	    68: 
-                            	    69: ; --- The Boot ROM ---
-                            	    70: ; Where a program jumps (through a register, see the rule above) to run the Boot ROM again, scan and load again,
-                            	    71: ; without a power cycle.
-                            	    72: BOOT_WARM          .equ 0x100000
-                            	    73: ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
-                            	    74: ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
-                            	    75: DRIVE_INT_MSG      .equ 2
-                            	    76: 
+                            	    60: BUTTON_CMD_MESSAGE .equ 0               ; takes the interrupt message from the value last written to A; writing 0 to A 
+                            	    61: DOOR_CMD_OPEN      .equ 1               ; A reads 1 open, 0 closed; the commands set A at once
+                            	    62: DOOR_CMD_CLOSE     .equ 2
+                            	    63: 
+                            	    64: ; vcomputer's built-in timer (the PIT), at fixed addresses, counting down at 100 kHz. Timer 0 reloads from RE0 and, wit
+                            	    65: ; its interrupt on, raises TIMER_INT_MSG each time it runs out; timer 1 only counts. CFG: bit 0 runs timer 0, bit 1 its
+                            	    66: ; interrupt, bit 3 runs timer 1.
+                            	    67: TIMER_TMR0         .equ 0x11E000
+                            	    68: TIMER_RE0          .equ 0x11E004
+                            	    69: TIMER_TMR1         .equ 0x11E008
+                            	    70: TIMER_CFG          .equ 0x11E010
+                            	    71: TIMER_INT_MSG      .equ 1
+                            	    72: TIMER_HZ           .equ 100000
+                            	    73: 
+                            	    74: ; --- Memory ---
+                            	    75: STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
+                            	    76: VECTOR_TABLE       .equ 0x010000        ; interrupt vector table: message m's handler address is at VECTOR_TABLE + m * 
+                            	    77: SCREEN_BUFFER      .equ 0x002000        ; where the shipped programs point the Screen's 40 x 30 text buffer (2400 bytes
+                            	    78: SCREEN_BYTES       .equ 2400
+                            	    79: PROGRAM_VARS       .equ 0x003000        ; a Disk program's variables
+                            	    80: DISK_SECTORS       .equ 16              ; the Boot ROM loads 16 sectors (8 KiB) of the Disk to RAM 0 and jumps to 0
+                            	    81: 
+                            	    82: ; --- The Boot ROM ---
+                            	    83: ; Where a program jumps (through a register, see the rule above) to run the Boot ROM again, scan and load again,
+                            	    84: ; without a power cycle.
+                            	    85: BOOT_WARM          .equ 0x100000
+                            	    86: ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
+                            	    87: ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
+                            	    88: DRIVE_INT_MSG      .equ 2
+                            	    89: ; The message the airlock program asks its Buttons to interrupt with.
+                            	    90: BUTTON_INT_MSG     .equ 3
+                            	    91: 
 
 Source: "type1.asm"
                             	     6: 

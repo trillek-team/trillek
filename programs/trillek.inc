@@ -57,6 +57,19 @@ BUTTON_TYPE        .equ 0x10            ; Ship Sensors, binary input array
 BUTTON_SUBTYPE     .equ 0x00
 DOOR_TYPE          .equ 0x12            ; Hydraulic/Pneumatic Actuators, generic door controller
 DOOR_SUBTYPE       .equ 0x00
+BUTTON_CMD_MESSAGE .equ 0               ; takes the interrupt message from the value last written to A; writing 0 to A clears the count
+DOOR_CMD_OPEN      .equ 1               ; A reads 1 open, 0 closed; the commands set A at once
+DOOR_CMD_CLOSE     .equ 2
+
+; vcomputer's built-in timer (the PIT), at fixed addresses, counting down at 100 kHz. Timer 0 reloads from RE0 and, with
+; its interrupt on, raises TIMER_INT_MSG each time it runs out; timer 1 only counts. CFG: bit 0 runs timer 0, bit 1 its
+; interrupt, bit 3 runs timer 1.
+TIMER_TMR0         .equ 0x11E000
+TIMER_RE0          .equ 0x11E004
+TIMER_TMR1         .equ 0x11E008
+TIMER_CFG          .equ 0x11E010
+TIMER_INT_MSG      .equ 1
+TIMER_HZ           .equ 100000
 
 ; --- Memory ---
 STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
@@ -73,3 +86,5 @@ BOOT_WARM          .equ 0x100000
 ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
 ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
 DRIVE_INT_MSG      .equ 2
+; The message the airlock program asks its Buttons to interrupt with.
+BUTTON_INT_MSG     .equ 3

@@ -41,8 +41,7 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 ### Boot ROM, Drives and Disks
 
 - A Drive is a small squarish box, wired to a Computer like a Screen. It holds one Disk, which ships with the game as a
-  raw program binary in `assets/disks/` (`type1` and `airlock` so far). A new Drive holds `airlock`, which doesn't ship
-  yet, so until it does a new Drive is empty.
+  raw program binary in `assets/disks/` (`type1` and `airlock` so far). A new Drive holds `airlock`.
 - The Boot ROM scans the Computer's slots for its first Drive and first Screen. With a readable Disk it loads the first
   8 KiB of it into RAM at 0 and runs it. With no Drive it writes `NO DRIVE` on the Screen, if there is one, and waits;
   wiring a Drive reboots the Computer. With a Drive holding no Disk it writes `NO DISK` and sleeps until a Disk goes
@@ -89,6 +88,21 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 - A command is only a request. After each Tick's Computer step the Server applies it to the Door's Part state, the way
   a Player's `set_door` does, so every world slides the panels from the replicated state.
 - The Computer's record saves an empty state for a Door controller. The Door's state is its Part state.
+
+### Airlocks
+
+- An Airlock is two Doors, four Buttons, a Computer and a Drive holding the `airlock` Disk, all wired to the Computer.
+  The program finds its Devices by order within each type, by Slot, so the order they are wired in matters: the two
+  Door controllers (Door 1, then Door 2) and the four Buttons (Buttons 1 and 2 ask for Door 1, Buttons 3 and 4 for Door
+  2). A Door and its Buttons can sit in any Slots as long as each type's order holds, so wiring the Doors first, then
+  the Buttons in pairs, then the Drive (anywhere) is the way to build one. Extra Doors and Buttons are ignored. With
+  fewer than two Doors it closes the one it found and does nothing more; a Button with no Door to ask for does nothing.
+- On boot it closes both Doors. A Button pressed for a closed Door closes the other Door if it is open, waits a second
+  on the Computer's timer, opens the asked-for Door, then clears every Button, so presses during the swap are dropped.
+  A Button pressed for an open Door does nothing. The Door last opened stays open, and the two are never open together.
+- It shows nothing on a Screen. A missing Disk shows only as Doors that never answer. It wakes on its Buttons' and
+  its timer's interrupts and polls every Button and the Drive each time, since vcomputer's interrupts can be lost; a
+  changed Disk makes it warm-reboot like every shipped program.
 
 ### Focus
 
