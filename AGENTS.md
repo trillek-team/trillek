@@ -98,13 +98,14 @@ ports above and prints their PIDs. For launching and stopping a Game by PID, scr
 
 ### Issue tracker
 
-Issues live as local markdown files under `.scratch/`, with the unscheduled backlog in `.scratch/backlog/`. See
-`docs/agents/issue-tracker.md`.
+Specs and their slices are GitHub Issues on `trillek-team/trillek` (a spec is a parent issue, its slices sub-issues
+with native blocked-by links), managed with `gh`. Maps, their decision tickets, research and the unscheduled backlog
+stay local under `.scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), each written as
-a `Status:` line. See `docs/agents/triage-labels.md`.
+The default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), as GitHub
+labels on issues and as a `Status:` line in local backlog items. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

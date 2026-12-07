@@ -22,11 +22,11 @@ Player meets and the numbers they play by.
 
 ## Keeping it current
 
-A feature's spec and tickets under `.scratch/<feature>/` are a workspace for building it. When its last slice is done,
-fold what lasts into the file for its area (new rules and new numbers), file any follow-ups in the backlog, and the
-feature directory can go. What a feature left out is that plan's scope, not a lasting decision: it goes nowhere,
-unless it is hard to reverse and had real alternatives, when it is an ADR. A change that alters a rule here updates
-the file in the same commit.
+A feature's spec and slices (GitHub issues; see [the issue tracker](../agents/issue-tracker.md)) are a workspace for
+building it. When its last slice is done, fold what lasts into the file for its area (new rules and new numbers), file
+any follow-ups in the backlog, and close the spec's issue. What a feature left out is that plan's scope, not a lasting
+decision: it goes nowhere, unless it is hard to reverse and had real alternatives, when it is an ADR. A change that
+alters a rule here updates the file in the same commit.
 
 Each file has two sections:
 
