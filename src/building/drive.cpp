@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
-#include <map>
-#include <mutex>
 #include <utility>
 
 #include <nlohmann/json.hpp>
@@ -20,6 +18,13 @@ namespace trillek::building {
 namespace {
 
 using json = nlohmann::json;
+
+// World singleton: the Disks that ship, listed on first use. A Disk is a file in the assets and the assets don't change
+// while a world runs.
+struct ShippedDiskList {
+	bool listed{false};
+	std::vector<std::string> disks;
+};
 
 bool IsDiskNameChar(const char c) {
 	return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-';
@@ -66,43 +71,33 @@ std::string NextDisk(const std::span<const std::string> shipped, const std::stri
 
 const std::vector<std::string>& ShippedDisksOf(const flecs::world& world) {
 	static const std::vector<std::string> kNone;
-	static std::mutex mutex;
-	static std::map<std::string, std::vector<std::string>> byDirectory;
 	const auto* platform = world.try_get<engine::platform::PlatformRef>();
 	if (platform == nullptr || platform->ptr == nullptr) {
 		return kNone;
 	}
-	const std::string directory = engine::assets::ResolveAsset(world, "disks");
-	const std::scoped_lock lock{mutex};
-	auto found = byDirectory.find(directory);
-	if (found == byDirectory.end()) {
-		found = byDirectory.emplace(directory, ShippedDisks(directory)).first;
+	auto& list = world.ensure<ShippedDiskList>();
+	if (!list.listed) {
+		list.disks = ShippedDisks(engine::assets::ResolveAsset(world, "disks"));
+		list.listed = true;
 	}
-	return found->second;
+	return list.disks;
 }
 
 std::expected<void, std::string> CheckSetDriveDisk(const flecs::entity user, const SetDriveDisk& command) {
-	const flecs::world world = WorldOf(user.world());
-	const flecs::entity structure = FindStructure(world, command.structure);
-	if (!structure) {
-		return std::unexpected(std::format("there is no Structure with Network Id {}", command.structure.value));
-	}
-	const flecs::entity part = FindPart(structure, command.anchor);
-	if (!part) {
-		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(command.anchor)));
-	}
-	if (part.get<PartType>().state != kDriveState) {
-		return std::unexpected(std::format("{}/{} isn't a Drive", structure.name().c_str(), part.name().c_str()));
-	}
-	const auto& shipped = ShippedDisksOf(world);
-	if (!std::ranges::contains(shipped, command.disk)) {
-		return std::unexpected(std::format("no Disk '{}' ships", command.disk));
-	}
-	const auto box = PartBoxOf(part);
-	if (!box) {
-		return std::unexpected(std::format("{}/{} has no box", structure.name().c_str(), part.name().c_str()));
-	}
-	return CheckRange(user, *box);
+	return CheckPartInRange(
+		user,
+		command.structure,
+		command.anchor,
+		[&](const flecs::entity structure, const flecs::entity part) -> std::expected<void, std::string> {
+			if (part.get<PartType>().state != kDriveState) {
+				return std::unexpected(std::format("{}/{} isn't a Drive", structure.name().c_str(), part.name().c_str()));
+			}
+			if (!std::ranges::contains(ShippedDisksOf(WorldOf(user.world())), command.disk)) {
+				return std::unexpected(std::format("no Disk '{}' ships", command.disk));
+			}
+			return {};
+		}
+	);
 }
 
 std::optional<DriveUse> DriveUseFor(const flecs::entity aimedPart, const flecs::entity user) {
@@ -147,6 +142,7 @@ PartStateKind DriveStateKind(std::function<void(flecs::entity part, std::string_
 void RegisterDrives(flecs::world& world) {
 	RegisterPartStateKind(world, std::string(kDriveState), DriveStateKind([](flecs::entity, std::string_view) {}));
 
+	world.component<ShippedDiskList>();
 	world.component<SetDriveDisk>()
 		.member("structure", &SetDriveDisk::structure)
 		.member("anchor", &SetDriveDisk::anchor)

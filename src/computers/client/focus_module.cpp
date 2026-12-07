@@ -37,7 +37,8 @@ using OwnAvatarQuery = flecs::query<>;
 // Gap between the hint label and the bottom of the window, in pixels.
 constexpr float kHintBottomMargin = 48.0F;
 
-// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door, press its Button or swap its Drive's Disk).
+// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door, press its Button or
+// swap its Drive's Disk).
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
@@ -97,7 +98,7 @@ Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
 	if (const auto door = building::DoorUseFor(aim::AimedEntity(world), avatar)) {
 		return *door;
 	}
-	if (building::IsRunByComputerPart(aim::AimedEntity(world))) {
+	if (building::IsRunByComputerPart(aim::AimedEntity(world), avatar)) {
 		return RunByComputer{};
 	}
 	if (const auto button = building::ButtonUseFor(aim::AimedEntity(world), avatar)) {
@@ -341,7 +342,8 @@ FocusModule::FocusModule(flecs::world& world) {
 		.each([](flecs::iter& it, const size_t i) { UpdateFraming(it.entity(i), it.delta_time()); })
 		.add<engine::ecs::FrameSample>();
 
-	// What the Aim is on is tinted while E would act on it (enter Focus on its Keyboard, or set its Door), before ApplyHighlights (PreStore).
+	// What the Aim is on is tinted while E would act on it (enter Focus on its Keyboard, set its Door, press its Button or
+	// swap its Drive's Disk; a Door a Computer runs isn't tinted), before ApplyHighlights (PreStore).
 	world.system("HighlightUsablePart")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()

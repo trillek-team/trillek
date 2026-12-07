@@ -38,7 +38,7 @@ inline constexpr std::string_view kDefaultDisk = "airlock";
 // Empty when `shipped` is.
 [[nodiscard]] std::string NextDisk(std::span<const std::string> shipped, std::string_view current);
 
-// The Disks the asset directory's `disks/` ships, read once per asset directory. Empty without a Platform.
+// The Disks the asset directory's `disks/` ships, listed once per world, on first use. Empty without a Platform.
 [[nodiscard]] const std::vector<std::string>& ShippedDisksOf(const flecs::world& world);
 
 // The Action Command that sets the Disk a Drive holds: the Drive, by its Structure's Network Id and its anchor Cell, and

@@ -80,7 +80,7 @@ struct RemoveWire {
 };
 
 // What a Part is for wiring: a Computer end when it has a child with `computers::Computer`, else a Device end when it
-// has a child with a Screen, Keyboard or Drive, else not wireable.
+// has a child with a Screen, Keyboard, Drive, Button or Door controller, else not wireable.
 enum class WireKind { None, Computer, Device };
 
 [[nodiscard]] WireKind WireKindOf(flecs::entity part);

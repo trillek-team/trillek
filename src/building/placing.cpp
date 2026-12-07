@@ -227,6 +227,33 @@ std::expected<PartEntry, std::string> SnapChecked(const flecs::world& world, con
 
 } // namespace
 
+std::expected<void, std::string> CheckPartInRange(
+	const flecs::entity user,
+	const netcode::NetworkId structureId,
+	const Cell& anchor,
+	const std::function<std::expected<void, std::string>(flecs::entity, flecs::entity)>& kindCheck
+) {
+	const flecs::world world = WorldOf(user.world());
+	const flecs::entity structure = FindStructure(world, structureId);
+	if (!structure) {
+		return std::unexpected(std::format("there is no Structure with Network Id {}", structureId.value));
+	}
+	const flecs::entity part = FindPart(structure, anchor);
+	if (!part) {
+		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(anchor)));
+	}
+	if (kindCheck) {
+		if (auto kind = kindCheck(structure, part); !kind) {
+			return kind;
+		}
+	}
+	const auto box = PartBoxOf(part);
+	if (!box) {
+		return std::unexpected(std::format("{}/{} has no box", structure.name().c_str(), part.name().c_str()));
+	}
+	return CheckRange(user, *box);
+}
+
 std::expected<void, std::string> CheckRange(const flecs::entity placer, const aim::Box& box) {
 	const auto* range = placer.try_get<aim::InteractionRange>();
 	const auto* standing = placer.try_get<Transform>();

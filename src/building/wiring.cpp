@@ -318,28 +318,31 @@ std::expected<WireEntry, std::string> CheckPlaceWire(const flecs::entity placer,
 }
 
 std::expected<void, std::string> CheckMoveDeviceSlot(const flecs::entity placer, const MoveDeviceSlot& command) {
-	const flecs::world world = WorldOf(placer.world());
-	const flecs::entity structure = FindStructure(world, command.structure);
-	if (!structure || !structure.has<WireList>()) {
-		return std::unexpected(std::format("there is no Structure with Network Id {}", command.structure.value));
-	}
-	const flecs::entity part = FindPart(structure, command.anchor);
-	if (!part) {
-		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(command.anchor)));
-	}
-	const auto of = ComputerWiresOf(structure);
-	const auto& wires = structure.get<WireList>().wires;
-	const WireEntry* wire = WireOfDevice(wires, command.anchor, of);
-	if (wire == nullptr) {
-		return std::unexpected("it isn't wired to a Computer");
-	}
-	if (const auto slotOk = CheckSlot(command.slot, of(*wire)->bundled); !slotOk) {
-		return std::unexpected(slotOk.error());
-	}
-	if (wire->slot == command.slot) {
-		return std::unexpected(std::format("it is in Slot {} already", command.slot));
-	}
-	return CheckBInRange(placer, part);
+	return CheckPartInRange(
+		placer,
+		command.structure,
+		command.anchor,
+		[&](const flecs::entity structure, const flecs::entity) -> std::expected<void, std::string> {
+			if (!structure.has<WireList>()) {
+				return std::unexpected(
+					std::format("there is no Structure with Network Id {}", command.structure.value)
+				);
+			}
+			const auto of = ComputerWiresOf(structure);
+			const auto& wires = structure.get<WireList>().wires;
+			const WireEntry* wire = WireOfDevice(wires, command.anchor, of);
+			if (wire == nullptr) {
+				return std::unexpected("it isn't wired to a Computer");
+			}
+			if (const auto slotOk = CheckSlot(command.slot, of(*wire)->bundled); !slotOk) {
+				return std::unexpected(slotOk.error());
+			}
+			if (wire->slot == command.slot) {
+				return std::unexpected(std::format("it is in Slot {} already", command.slot));
+			}
+			return {};
+		}
+	);
 }
 
 std::expected<WireEntry, std::string> CheckRemoveWire(const flecs::entity placer, const RemoveWire& command) {

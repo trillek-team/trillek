@@ -78,32 +78,30 @@ std::optional<bool> ParseDoor(const std::string_view payload) {
 }
 
 std::expected<void, std::string> CheckSetDoor(const flecs::entity user, const SetDoor& command) {
-	const flecs::world world = WorldOf(user.world());
-	const flecs::entity structure = FindStructure(world, command.structure);
-	if (!structure) {
-		return std::unexpected(std::format("there is no Structure with Network Id {}", command.structure.value));
-	}
-	const flecs::entity part = FindPart(structure, command.anchor);
-	if (!part) {
-		return std::unexpected(std::format("{} has no Part at {}", structure.name().c_str(), PartName(command.anchor)));
-	}
-	if (part.get<PartType>().state != kDoorState) {
-		return std::unexpected(std::format("{}/{} isn't a Door", structure.name().c_str(), part.name().c_str()));
-	}
-	const auto box = PartBoxOf(part);
-	if (!box) {
-		return std::unexpected(std::format("{}/{} has no box", structure.name().c_str(), part.name().c_str()));
-	}
-	if (IsRunByComputer(structure, command.anchor)) {
-		return std::unexpected(std::string(kRunByComputer));
-	}
-	return CheckRange(user, *box);
+	return CheckPartInRange(
+		user,
+		command.structure,
+		command.anchor,
+		[&](const flecs::entity structure, const flecs::entity part) -> std::expected<void, std::string> {
+			if (part.get<PartType>().state != kDoorState) {
+				return std::unexpected(std::format("{}/{} isn't a Door", structure.name().c_str(), part.name().c_str()));
+			}
+			if (IsRunByComputer(structure, command.anchor)) {
+				return std::unexpected(std::string(kRunByComputer));
+			}
+			return {};
+		}
+	);
 }
 
-bool IsRunByComputerPart(const flecs::entity aimedPart) {
+bool IsRunByComputerPart(const flecs::entity aimedPart, const flecs::entity user) {
 	const auto entry = EntryOf(aimedPart);
 	const auto* type = entry ? aimedPart.try_get<PartType>() : nullptr;
-	return type != nullptr && type->state == kDoorState && IsRunByComputer(aimedPart.parent(), entry->anchor);
+	if (type == nullptr || type->state != kDoorState || !IsRunByComputer(aimedPart.parent(), entry->anchor)) {
+		return false;
+	}
+	const auto box = PartBoxOf(aimedPart);
+	return box && CheckRange(user, *box).has_value();
 }
 
 std::optional<SetDoor> DoorUseFor(const flecs::entity aimedPart, const flecs::entity user) {

@@ -66,8 +66,9 @@ inline constexpr std::string_view kRunByComputer = "Run by a Computer";
 // state has arrived and CheckSetDoor passes for the opposite of that state, the command asking for it. None otherwise.
 [[nodiscard]] std::optional<SetDoor> DoorUseFor(flecs::entity aimedPart, flecs::entity user);
 
-// Whether `aimedPart` is a Door that is Run by a Computer, which no Player can Use: the Client's hint says so.
-[[nodiscard]] bool IsRunByComputerPart(flecs::entity aimedPart);
+// Whether `aimedPart` is a Door that is Run by a Computer, which no Player can Use, and within `user`'s Interaction
+// Range, like a Door's own hint: the Client's hint says so.
+[[nodiscard]] bool IsRunByComputerPart(flecs::entity aimedPart, flecs::entity user);
 
 // Registers DoorType and DoorPanel and their "door" and "door_panel" level loaders, the `door` state kind and SetDoor. Called by BuildingModule, before
 // any Part prefab is defined.
