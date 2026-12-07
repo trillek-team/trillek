@@ -23,8 +23,9 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 ### Wiring
 
 - In Wire mode (V), a left click picks a Part and a second left click on another Part makes a Wire between them.
-  Picking both ends of an existing Wire removes it. Escape cancels a picked end, or leaves Wire mode when nothing is
-  picked.
+  Picking both ends of an existing Device-to-Device Wire removes it; a Wire between a Computer and a Device comes off
+  with a number key on the Computer instead (below), and picking both ends of one does nothing. Escape drops a held
+  end, or leaves Wire mode when nothing is held.
 - Wire mode draws every Wire as a line between its Parts, hidden behind walls, with the aimed Part's Wires brighter.
   The first pick stays tinted with a line from the crosshair to it, and the second end is tinted green or red by
   whether the Wire would be allowed. Every Player sees every Wire.
@@ -39,6 +40,16 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   other end of a Computer and Device pair, it finishes the Wire into that Slot: a Device already in that Slot is
   unplugged, its Wire gone. A key that no Slot rule allows does nothing, and in Focus the number keys go to the
   Keyboard, and in Build mode to the hotbar. Slots 10 to 31 are only reached by a left click's lowest free Slot.
+- Picking up: aimed at a Computer with nothing in hand, a number key takes the Wire out of that Slot. Its Device is
+  unplugged, without a reboot, and stays in hand as the picked end, ready for a key into another Slot or a click on
+  another Computer. An empty Slot or a bundled Device's does nothing. Finishing a Wire into a taken Slot does the same
+  for the Device that was there: it comes off and ends up in hand. Escape drops what is in hand, and so does leaving
+  Wire mode; nothing is sent, because the Device is already unplugged.
+- The Slots panel lists the Computer's Slots 0 to 9 at the left of the screen, one line each: `N: <Part type>`,
+  `N: free`, or `N: <Part type> (fixed)` for a bundled Device. The line of the Device the crosshair is on carries a `>`,
+  and a last line counts Devices in Slots 10 and up when there are any. It shows with the crosshair on a Device wired to
+  a Computer, on a Computer, or, with an end in hand, on the other end of a Computer and Device pair that could be
+  wired.
 - A save from before Slots has Wires without one. They take the lowest free Slots in the Wire list's order when the
   Structure loads, so each Device stays where it was.
 - Limits: both ends on one Structure, at most one Wire per pair of Parts, a Device wired to at most one Computer, and

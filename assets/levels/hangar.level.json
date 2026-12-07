@@ -130,6 +130,25 @@
 					"outline": 2.0
 				}
 			}
+		},
+		{
+			"name": "slots_panel",
+			"components": {
+				"slots_panel": {},
+				"ui_rect": {
+					"w": 220.0,
+					"h": 330.0
+				},
+				"ui_element": {
+					"visible": false
+				},
+				"label": {
+					"font_size": 24.0,
+					"align": "left",
+					"wrap": true,
+					"outline": 2.0
+				}
+			}
 		}
 	]
 }

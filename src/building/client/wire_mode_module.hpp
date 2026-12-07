@@ -24,11 +24,10 @@ struct WireMode {
 // withholds them from InputState:
 // - V enters and leaves Wire mode, leaving Build mode on the way in; B leaves it too.
 // - Left click on an aimed Part: with no end picked, a wireable Part becomes the first end; with one picked, the same
-//   Part does nothing, and another Part sends RemoveWire when the two are wired and CheckRemoveWire accepts, otherwise
-//   PlaceWire when CheckPlaceWire accepts. The picked end clears after a send.
-// - A number key 0 to 9 (outside Focus; Build mode's hotbar has them otherwise): with an end picked and the aim on the other
-//   end of a Computer–Device pair, sends PlaceWire with that Slot; with nothing picked and the aim on a wired Device, sends
-//   MoveDeviceSlot. Each is sent only when its check accepts.
+//   Part does nothing, and another Part sends RemoveWire when the two are wired (not a Computer-Device Wire) and
+//   CheckRemoveWire accepts, otherwise PlaceWire when CheckPlaceWire accepts. The picked end clears after a send.
+// - A number key 0 to 9 (outside Focus; Build mode's hotbar has them otherwise): PressWireSlot. A held end is dropped by
+//   Esc and by leaving the mode, with no Command.
 // - Esc clears the picked end, or leaves the mode when there is none, and consumes the key press so it doesn't also
 //   open the Pause menu.
 // Its DrawWireLines system draws the Wires (WireLines).
@@ -45,6 +44,18 @@ void SetWireMode(const flecs::world& world, bool active);
 
 // The end of the Wire the Aim is on: the aimed Part and its Structure, or none when the Aim isn't on a Part.
 [[nodiscard]] std::optional<WireEnd> AimedWireEnd(const flecs::world& world);
+
+// What a click on `second` does with `first` picked: the removal of their Wire when that goes and isn't a Computer-Device
+// Wire's (only a number key on the Computer takes that off), else their wiring when that goes. Sent when `send` is set; says
+// whether it is, or would be, sent.
+bool CompleteWire(flecs::entity avatar, const WireEnd& first, const WireEnd& second, bool send);
+
+// A number key `slot` pressed with the Aim on `aimed`, as UpdateWireMode handles it. With an end picked and the aim on the
+// other end of a Computer-Device pair: sends PlaceWire into that Slot, and the Device that was in it becomes the picked end
+// (none if the Slot was free). With nothing picked and the aim on a Computer: a Device in that Slot (not a bundled one) has
+// its Wire removed (RemoveWire) and becomes the picked end; an empty or bundled Slot does nothing. With nothing picked and
+// the aim on a wired Device: sends MoveDeviceSlot. Each is sent only when its check accepts.
+void PressWireSlot(flecs::entity avatar, WireMode& mode, std::uint8_t slot, const std::optional<WireEnd>& aimed);
 
 // Sends `command` for the own Avatar `avatar` if CheckPlaceWire accepts it, and says whether it did.
 bool SendPlaceWire(flecs::entity avatar, const PlaceWire& command);

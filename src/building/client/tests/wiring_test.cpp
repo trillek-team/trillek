@@ -12,6 +12,8 @@
 #include <gtest/gtest.h>
 
 #include "aim/aim.hpp"
+#include "aim/client/aim_client_module.hpp"
+#include "building/client/slots_panel.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/client/remove_mode_module.hpp"
 #include "building/client/tests/structures_match.hpp"
@@ -549,6 +551,241 @@ TEST_F(WiringTest, finishing_a_wire_into_a_slot_plugs_it_there_and_refuses_what_
 	Step(120);
 	EXPECT_EQ(SlotOf(screen), 6U);
 	ExpectStructuresMatch(serverWorld, alice.World());
+}
+
+
+// Picking a Wire up from a Computer with a number key, as UpdateWireMode does with the Aim on the Computer.
+class PickUpTest : public WiringTest {
+protected:
+	static WireMode& Mode(HarnessClient& client) { return client.World().get_mut<WireMode>(); }
+
+	static void PressKey(HarnessClient& client, const std::uint8_t slot, const Cell& aimed) {
+		PressWireSlot(client.Connection().OwnAvatar(), Mode(client), slot, End(client, aimed));
+	}
+
+	static bool NothingQueued(HarnessClient& client) {
+		return client.World().get<netcode::OutgoingCommands>().actions.empty();
+	}
+
+	// How many times the Computer started over in the next `ticks` Ticks.
+	int Reboots(const int ticks) {
+		const flecs::world serverWorld = ServerWorld();
+		int count = 0;
+		std::uint64_t last = RuntimeOf(serverWorld)->baseCycles;
+		for (int i = 0; i < ticks; ++i) {
+			Step(1);
+			const auto* runtime = RuntimeOf(serverWorld);
+			const std::uint64_t now = runtime != nullptr ? runtime->baseCycles : 0;
+			count += now < last ? 1 : 0;
+			last = now;
+		}
+		return count;
+	}
+
+	// Alice (and bob) with the Screen in Slot 0 and the Keyboard in Slot 1.
+	HarnessClient& JoinWired(HarnessClient*& bob) {
+		HarnessClient& alice = JoinWithTerminalParts("alice", kBadNetwork);
+		bob = &AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
+		StepUntilAnswered(*bob);
+		Step(120);
+		EXPECT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
+		Step(90);
+		EXPECT_TRUE(Wire(alice, kComputerAnchor, kKeyboardAnchor));
+		Step(120);
+		return alice;
+	}
+};
+
+TEST_F(PickUpTest, a_number_key_on_a_computer_unplugs_without_a_reboot_and_the_device_in_hand_plugs_into_another_slot) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	const flecs::world serverWorld = ServerWorld();
+	const flecs::entity keyboard = DeviceIn(serverWorld, kKeyboardAnchor, "keyboard");
+	ASSERT_EQ(SlotOf(keyboard), 1U);
+	Mode(alice).active = true;
+
+	PressKey(alice, 1, kComputerAnchor);
+	ASSERT_TRUE(Mode(alice).first.has_value());
+	EXPECT_EQ(*Mode(alice).first, End(alice, kKeyboardAnchor));
+	EXPECT_EQ(Reboots(150), 0);
+	for (const flecs::world& world : {serverWorld, alice.World(), bob->World()}) {
+		EXPECT_FALSE(WireSlot(world, kComputerAnchor, kKeyboardAnchor).has_value());
+		EXPECT_EQ(WireSlot(world, kComputerAnchor, kScreenAnchor), 0U);
+	}
+	EXPECT_FALSE(keyboard.has<computers::WiredTo>(flecs::Wildcard));
+	EXPECT_TRUE(Mode(alice).first.has_value()) << "still in hand";
+
+	PressKey(alice, 6, kComputerAnchor);
+	EXPECT_FALSE(Mode(alice).first.has_value());
+	Step(150);
+	EXPECT_EQ(SlotOf(keyboard), 6U);
+	for (const flecs::world& world : {serverWorld, alice.World(), bob->World()}) {
+		EXPECT_EQ(WireSlot(world, kComputerAnchor, kKeyboardAnchor), 6U);
+	}
+	ExpectStructuresMatch(serverWorld, bob->World());
+}
+
+TEST_F(PickUpTest, finishing_into_a_taken_slot_leaves_the_displaced_device_in_hand) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	const flecs::world serverWorld = ServerWorld();
+	const flecs::entity screen = DeviceIn(serverWorld, kScreenAnchor, "screen");
+	const flecs::entity keyboard = DeviceIn(serverWorld, kKeyboardAnchor, "keyboard");
+	Mode(alice).active = true;
+
+	// Take the Keyboard off, then plug it into the Screen's Slot 0.
+	PressKey(alice, 1, kComputerAnchor);
+	Step(90);
+	PressKey(alice, 0, kComputerAnchor);
+	ASSERT_TRUE(Mode(alice).first.has_value());
+	EXPECT_EQ(*Mode(alice).first, End(alice, kScreenAnchor));
+	Step(150);
+	EXPECT_EQ(SlotOf(keyboard), 0U);
+	EXPECT_FALSE(SlotOf(screen).has_value());
+	for (const flecs::world& world : {serverWorld, alice.World(), bob->World()}) {
+		EXPECT_EQ(WireSlot(world, kComputerAnchor, kKeyboardAnchor), 0U);
+		EXPECT_FALSE(WireSlot(world, kComputerAnchor, kScreenAnchor).has_value());
+	}
+}
+
+TEST_F(PickUpTest, a_bundled_device_or_an_empty_slot_cant_be_picked_up) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	Mode(alice).active = true;
+	// A computer_small on top of the plain cube, bottom down, bundles a Screen in Slot 5.
+	const auto turned = OrientationFacing({0.0F, -1.0F, 0.0F}, Face::Top, 0);
+	ASSERT_TRUE(turned.has_value());
+	PlacePart onCube = Place(alice, Face::Top, "computer_small", turned.value_or(0), kOnlyPoint);
+	onCube.anchor = kCubeAnchor;
+	ASSERT_TRUE(SendPlacePart(alice.Connection().OwnAvatar(), onCube));
+	Step(120);
+	Cell small{};
+	for (const PartEntry& entry : Structure0(alice.World()).get<PartList>().parts) {
+		if (entry.type == "computer_small") {
+			small = entry.anchor;
+		}
+	}
+	ASSERT_NE(FindPart(Structure0(alice.World()), small), flecs::entity{});
+
+	PressKey(alice, 5, small);
+	EXPECT_FALSE(Mode(alice).first.has_value());
+	EXPECT_TRUE(NothingQueued(alice));
+	PressKey(alice, 9, kComputerAnchor);
+	EXPECT_FALSE(Mode(alice).first.has_value());
+	EXPECT_TRUE(NothingQueued(alice));
+}
+
+TEST_F(PickUpTest, escape_and_leaving_wire_mode_drop_a_held_wire_and_send_nothing) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	Mode(alice).active = true;
+	PressKey(alice, 1, kComputerAnchor);
+	ASSERT_TRUE(Mode(alice).first.has_value());
+	Step(90);
+	ASSERT_TRUE(NothingQueued(alice));
+
+	alice.Platform().keysDown = {engine::input::KeyCode::Escape};
+	Step();
+	alice.Platform().keysDown = {};
+	EXPECT_FALSE(Mode(alice).first.has_value());
+	EXPECT_TRUE(Mode(alice).active) << "the first Escape only drops the Wire";
+	EXPECT_TRUE(NothingQueued(alice));
+
+	PressKey(alice, 1, kComputerAnchor);
+	EXPECT_FALSE(Mode(alice).first.has_value()) << "its slot is empty now";
+	Mode(alice).first = End(alice, kKeyboardAnchor);
+	SetWireMode(alice.World(), false);
+	EXPECT_FALSE(Mode(alice).first.has_value());
+	Step(30);
+	EXPECT_TRUE(NothingQueued(alice));
+	for (const flecs::world& world : {ServerWorld(), alice.World(), bob->World()}) {
+		EXPECT_FALSE(WireSlot(world, kComputerAnchor, kKeyboardAnchor).has_value());
+		EXPECT_EQ(WireSlot(world, kComputerAnchor, kScreenAnchor), 0U);
+	}
+}
+
+TEST_F(PickUpTest, picking_both_ends_of_a_computer_device_wire_keeps_it_but_a_device_to_device_wire_still_goes) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	const flecs::entity avatar = alice.Connection().OwnAvatar();
+	ASSERT_TRUE(Wire(alice, kScreenAnchor, kKeyboardAnchor));
+	Step(120);
+	ASSERT_EQ(Structure0(ServerWorld()).get<WireList>().wires.size(), 3U);
+
+	EXPECT_FALSE(CompleteWire(avatar, End(alice, kComputerAnchor), End(alice, kScreenAnchor), true));
+	EXPECT_FALSE(CompleteWire(avatar, End(alice, kKeyboardAnchor), End(alice, kComputerAnchor), true));
+	EXPECT_TRUE(NothingQueued(alice));
+	Step(60);
+	EXPECT_EQ(Structure0(ServerWorld()).get<WireList>().wires.size(), 3U);
+
+	EXPECT_TRUE(CompleteWire(avatar, End(alice, kScreenAnchor), End(alice, kKeyboardAnchor), true));
+	Step(150);
+	for (const flecs::world& world : {ServerWorld(), alice.World(), bob->World()}) {
+		EXPECT_EQ(Structure0(world).get<WireList>().wires.size(), 2U);
+	}
+}
+
+
+TEST_F(PickUpTest, the_slots_panel_shows_for_a_wired_device_a_computer_and_a_valid_pair_and_lists_the_slots) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	const flecs::world world = alice.World();
+	const flecs::entity avatar = alice.Connection().OwnAvatar();
+	const flecs::entity structure = Structure0(world);
+	const auto aimAt = [&](const std::optional<Cell> anchor) {
+		world.get_mut<aim::Aim>().entity = anchor ? FindPart(structure, *anchor).id() : 0;
+	};
+
+	aimAt(std::nullopt);
+	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value());
+	aimAt(kCubeAnchor);
+	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value()) << "a plain block";
+
+	aimAt(kKeyboardAnchor);
+	auto target = SlotsPanelTargetFor(avatar);
+	ASSERT_TRUE(target.has_value());
+	EXPECT_EQ(target->computer, kComputerAnchor);
+	EXPECT_EQ(target->device, kKeyboardAnchor);
+	const SlotsPanel panel = SlotsPanelOf(target->structure, target->computer, target->device);
+	EXPECT_EQ(panel.lines[0], "0: screen");
+	EXPECT_EQ(panel.lines[1], "1: keyboard");
+	EXPECT_EQ(panel.lines[2], "2: free");
+	EXPECT_EQ(panel.lines[9], "9: free");
+	EXPECT_EQ(panel.aimed, 1U);
+	EXPECT_EQ(panel.beyond, 0U);
+	const std::string text = SlotsPanelText(panel);
+	EXPECT_NE(text.find("\n> 1: keyboard\n"), std::string::npos);
+	EXPECT_EQ(text.find("Slots 10+"), std::string::npos);
+
+	aimAt(kComputerAnchor);
+	target = SlotsPanelTargetFor(avatar);
+	ASSERT_TRUE(target.has_value());
+	EXPECT_EQ(target->computer, kComputerAnchor);
+	EXPECT_FALSE(target->device.has_value());
+
+	// Unplug the Keyboard: aimed alone it shows nothing, but with the Computer picked it is a valid pair.
+	ASSERT_TRUE(Unwire(alice, kComputerAnchor, kKeyboardAnchor));
+	Step(120);
+	aimAt(kKeyboardAnchor);
+	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value());
+	auto& mode = world.get_mut<WireMode>();
+	mode.active = true;
+	mode.first = End(alice, kComputerAnchor);
+	target = SlotsPanelTargetFor(avatar);
+	ASSERT_TRUE(target.has_value());
+	EXPECT_EQ(target->computer, kComputerAnchor);
+	aimAt(kCubeAnchor);
+	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value()) << "not a pair";
+	mode.first.reset();
+
+	// A Device in Slot 12 isn't listed but counted.
+	ASSERT_TRUE(SendPlaceWire(avatar, {.a = End(alice, kComputerAnchor), .b = End(alice, kKeyboardAnchor), .slot = 12}));
+	Step(120);
+	const SlotsPanel beyond = SlotsPanelOf(structure, kComputerAnchor, std::nullopt);
+	EXPECT_EQ(beyond.beyond, 1U);
+	EXPECT_EQ(beyond.lines[1], "1: free");
+	EXPECT_FALSE(beyond.aimed.has_value());
+	EXPECT_TRUE(SlotsPanelText(beyond).ends_with("\n+1 in Slots 10+"));
 }
 
 } // namespace
