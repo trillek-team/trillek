@@ -11,8 +11,6 @@ namespace trillek::building {
 
 namespace {
 
-constexpr std::uint32_t kPanelSlots = 10;
-
 std::string TypeOf(const flecs::entity part) {
 	const auto entry = EntryOf(part);
 	return entry ? entry->type : std::string{"?"};
@@ -66,7 +64,7 @@ std::string SlotsPanelText(const SlotsPanel& panel) {
 		text += (panel.aimed == i ? "> " : "") + panel.lines[i];
 	}
 	if (panel.beyond > 0) {
-		text += std::format("\n+{} in Slots 10+", panel.beyond);
+		text += std::format("\n+{} in Slots {}+", panel.beyond, kPanelSlots);
 	}
 	return text;
 }
@@ -81,7 +79,10 @@ std::optional<SlotsPanelTarget> SlotsPanelTargetFor(const flecs::entity avatar) 
 	}
 	const WireKind kind = WireKindOf(part);
 	const auto& mode = world.get<WireMode>();
-	if (mode.active && mode.first && !(*mode.first == *aimed)) {
+	if (!mode.active) {
+		return std::nullopt;
+	}
+	if (mode.first && !(*mode.first == *aimed)) {
 		// Placement: the pair must be a Computer and a Device of one Structure, which CheckPlaceWire accepts as a Wire.
 		const flecs::entity other = mode.first->structure == aimed->structure ? FindPart(structure, mode.first->anchor)
 																			  : flecs::entity{};

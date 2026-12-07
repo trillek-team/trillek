@@ -70,7 +70,7 @@ void Pick(const flecs::entity avatar, WireMode& mode) {
 	}
 }
 
-constexpr std::array<int, 10> kSlotKeys{
+constexpr std::array<int, kPanelSlots> kSlotKeys{
 	KeyCode::Key0, KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4,
 	KeyCode::Key5, KeyCode::Key6, KeyCode::Key7, KeyCode::Key8, KeyCode::Key9,
 };
@@ -211,7 +211,8 @@ void PressWireSlot(const flecs::entity avatar, WireMode& mode, const std::uint8_
 		// Pick the Wire up: its Device comes off and stays in hand. An empty or bundled Slot has no Wire.
 		if (const auto device = DeviceInSlot(structure, aimed->anchor, slot)) {
 			const WireEnd end{.structure = aimed->structure, .anchor = *device};
-			if (SendRemoveWire(avatar, RemoveWire{.a = *aimed, .b = end})) {
+			// The Computer is the second end: CheckRemoveWire's range check is on it, the Part the Player aims at.
+			if (SendRemoveWire(avatar, RemoveWire{.a = end, .b = *aimed})) {
 				mode.first = end;
 			}
 		}

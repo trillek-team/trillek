@@ -11,12 +11,15 @@
 
 namespace trillek::building {
 
+// How many Slots the panel lists, and so how many number keys reach: Slots 0 to kPanelSlots - 1.
+inline constexpr std::uint32_t kPanelSlots = 10;
+
 // The Slots panel's content: what a Computer's Slots 0 to 9 hold, for the Player to pick a Wire up from or plug into. Both
 // functions read the world alone and send nothing.
 struct SlotsPanel {
 	// One line per Slot 0 to 9: "N: <Part type>" for a Device on a Wire, "N: free", or "N: <type> (fixed)" for a Device the
 	// Computer's own Part bundles, which no Wire can take or give.
-	std::array<std::string, 10> lines;
+	std::array<std::string, kPanelSlots> lines;
 	// The Slot of the aimed Device, when it is in one of Slots 0 to 9.
 	std::optional<std::uint8_t> aimed;
 	// How many Devices sit in Slots 10 and up, which no key reaches.
@@ -40,7 +43,7 @@ struct SlotsPanelTarget {
 	std::optional<Cell> device;
 };
 
-// Which Computer the own Avatar `avatar`'s panel is for, or none: the Aim is on a Device wired to a Computer (that
+// Which Computer the own Avatar `avatar`'s panel is for, or none outside Wire mode; in it: the Aim is on a Device wired to a Computer (that
 // Computer, the Device marked), on a Computer (itself), or, with Wire mode's first end picked, on the other end of a pair
 // CheckPlaceWire accepts that is a Computer and a Device. Anything else has no panel.
 [[nodiscard]] std::optional<SlotsPanelTarget> SlotsPanelTargetFor(flecs::entity avatar);

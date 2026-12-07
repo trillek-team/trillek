@@ -625,6 +625,25 @@ TEST_F(PickUpTest, a_number_key_on_a_computer_unplugs_without_a_reboot_and_the_d
 	ExpectStructuresMatch(serverWorld, bob->World());
 }
 
+TEST_F(PickUpTest, a_wire_comes_up_from_a_computer_in_reach_though_its_device_is_out_of_reach) {
+	HarnessClient* bob = nullptr;
+	HarnessClient& alice = JoinWired(bob);
+	const flecs::entity avatar = alice.Connection().OwnAvatar();
+	const auto computerBox = PartBoxOf(FindPart(Structure0(alice.World()), kComputerAnchor));
+	ASSERT_TRUE(computerBox.has_value());
+	// The eye inside the Computer's box and a reach that stops short of the Keyboard a Cell away.
+	auto& range = avatar.get_mut<aim::InteractionRange>();
+	range.distance = 0.2F;
+	avatar.get_mut<engine::spatial::Transform>().position = computerBox->center - glm::vec3{0.0F, range.eyeHeight, 0.0F};
+	Mode(alice).active = true;
+
+	PressKey(alice, 1, kComputerAnchor);
+
+	EXPECT_FALSE(NothingQueued(alice)) << "the Keyboard's distance was checked, not the Computer's";
+	ASSERT_TRUE(Mode(alice).first.has_value());
+	EXPECT_EQ(*Mode(alice).first, End(alice, kKeyboardAnchor));
+}
+
 TEST_F(PickUpTest, finishing_into_a_taken_slot_leaves_the_displaced_device_in_hand) {
 	HarnessClient* bob = nullptr;
 	HarnessClient& alice = JoinWired(bob);
@@ -736,6 +755,9 @@ TEST_F(PickUpTest, the_slots_panel_shows_for_a_wired_device_a_computer_and_a_val
 		world.get_mut<aim::Aim>().entity = anchor ? FindPart(structure, *anchor).id() : 0;
 	};
 
+	aimAt(kKeyboardAnchor);
+	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value()) << "outside Wire mode";
+	world.get_mut<WireMode>().active = true;
 	aimAt(std::nullopt);
 	EXPECT_FALSE(SlotsPanelTargetFor(avatar).has_value());
 	aimAt(kCubeAnchor);
