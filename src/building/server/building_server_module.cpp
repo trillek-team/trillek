@@ -7,6 +7,7 @@
 #include "building/building_module.hpp"
 #include "building/button.hpp"
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
@@ -206,6 +207,31 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 		}
 		const DoorRequest request{.anchor = command.anchor, .open = command.open};
 		SetDoorStates(FindStructure(stage, command.structure), std::span{&request, 1});
+	});
+
+	// No Prediction: the using Client follows the replicated Part state like every other Client. The Drive's apply
+	// (RegisterDriveServer) rewrites its working copy and inserts it.
+	netcode::HandleCommand<SetDriveDisk>(world, [](const flecs::entity avatar, const SetDriveDisk& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckSetDriveDisk(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} setting the Disk of {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		const flecs::entity structure = FindStructure(stage, command.structure);
+		PartStates states = structure.get<PartStates>();
+		PartStateEntry* entry = FindStateEntry(states.entries, command.anchor);
+		const std::string payload = DrivePayload(command.disk);
+		if (entry == nullptr || entry->payload == payload) {
+			return;
+		}
+		entry->payload = payload;
+		structure.set<PartStates>(std::move(states));
 	});
 
 	// No Prediction: a press is a fact only the Server holds, in the Button's Device. A Button no Computer has wired, or

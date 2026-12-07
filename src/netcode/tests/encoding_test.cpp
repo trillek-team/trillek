@@ -201,6 +201,7 @@ const std::map<std::string, std::string>& CommandSamples() {
 		 R"({"a":{"structure":{"value":4}, "anchor":{"x":1, "y":0, "z":0}}, "b":{"structure":{"value":4}, "anchor":{"x":0, "y":0, "z":1}}})"},
 		{"press_button", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}})"},
 		{"set_door", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "open":true})"},
+		{"set_drive_disk", R"({"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "disk":"airlock"})"},
 		{"set_ghost",
 		 R"({"shown":true, "ghost":{"kind":"Root", "part":{"structure":{"value":4}, "anchor":{"x":1, "y":-2, "z":3}, "face":"Back", "type":"wedge", "orientation":13, "connectionPoint":1}, "root":{"position":{"x":-6.5, "y":0.25, "z":-3}, "yaw":0.2617994}}})"},
 		{"type",
@@ -261,6 +262,7 @@ TEST(Encoding, the_command_registry_is_input_pause_resume_focus_placing_wiring_a
 			{"remove_wire", CommandKind::Action},
 			{"resume", CommandKind::Action},
 			{"set_door", CommandKind::Action},
+			{"set_drive_disk", CommandKind::Action},
 			{"set_ghost", CommandKind::Action},
 			{"type", CommandKind::Action},
 		})

@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -27,6 +28,14 @@ TEST(DrivePayload, anything_but_an_object_with_one_safe_disk_name_is_refused) {
 		 }) {
 		EXPECT_FALSE(ParseDrive(payload)) << payload;
 	}
+}
+
+TEST(NextDisk, goes_to_the_one_after_wraps_at_the_end_and_a_missing_current_goes_to_the_first) {
+	const std::vector<std::string> shipped{"airlock", "type1", "zed"};
+	EXPECT_EQ(NextDisk(shipped, "airlock"), "type1");
+	EXPECT_EQ(NextDisk(shipped, "type1"), "zed");
+	EXPECT_EQ(NextDisk(shipped, "zed"), "airlock");
+	EXPECT_EQ(NextDisk(shipped, "gone"), "airlock");
 }
 
 } // namespace

@@ -118,14 +118,15 @@
 			"components": {
 				"focus_hint": {},
 				"ui_rect": {
-					"w": 320.0,
-					"h": 40.0
+					"w": 360.0,
+					"h": 72.0
 				},
 				"ui_element": {
 					"visible": false
 				},
 				"label": {
 					"font_size": 28.0,
+					"wrap": true,
 					"outline": 2.0
 				}
 			}

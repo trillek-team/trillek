@@ -11,6 +11,7 @@
 #include "building/button.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/structure.hpp"
@@ -36,7 +37,7 @@ using OwnAvatarQuery = flecs::query<>;
 // Gap between the hint label and the bottom of the window, in pixels.
 constexpr float kHintBottomMargin = 48.0F;
 
-// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door or press its Button).
+// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door, press its Button or swap its Drive's Disk).
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
@@ -68,9 +69,15 @@ bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCom
 // The aimed Part is a Door a Computer runs: E does nothing, and the hint says why.
 struct RunByComputer {};
 
-// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door or press a
-// Button; or RunByComputer, which is shown but does nothing.
-using Use = std::variant<std::monostate, flecs::entity, building::SetDoor, building::PressButton, RunByComputer>;
+// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door, press a
+// Button or swap a Drive's Disk; or RunByComputer, which is shown but does nothing.
+using Use = std::variant<
+	std::monostate,
+	flecs::entity,
+	building::SetDoor,
+	building::PressButton,
+	RunByComputer,
+	building::DriveUse>;
 
 // For a lambda per alternative of a Use, which is how E and the hint read one.
 template<typename... Ts>
@@ -80,7 +87,7 @@ struct Overloaded : Ts... {
 
 // What E would do for `avatar` now, while it is out of Focus and the Input gate is open (no Pause menu, no pause): on
 // the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Button, press it
-// (building::ButtonUseFor); on the aimed Keyboard, enter Focus on it
+// (building::ButtonUseFor); on the aimed Drive, swap in the next Disk (building::DriveUseFor); on the aimed Keyboard, enter Focus on it
 // once a Focus Command may go. E, the hint and the tint all ask this, so what the Player is shown always matches what
 // E does.
 Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
@@ -95,6 +102,9 @@ Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
 	}
 	if (const auto button = building::ButtonUseFor(aim::AimedEntity(world), avatar)) {
 		return *button;
+	}
+	if (auto drive = building::DriveUseFor(aim::AimedEntity(world), avatar)) {
+		return std::move(*drive);
 	}
 	if (FocusCommandFree(world)) {
 		if (const flecs::entity keyboard = AimedKeyboard(world)) {
@@ -123,6 +133,9 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 						netcode::QueueActionCommand(world, CommandTick(world), button);
 					},
 					[](RunByComputer) {},
+					[&](const building::DriveUse& drive) {
+						netcode::QueueActionCommand(world, CommandTick(world), drive.command);
+					},
 				},
 				AimedUse(world, avatar)
 			);
@@ -183,6 +196,7 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 			[](const building::SetDoor& door) -> std::string { return door.open ? "E: open" : "E: close"; },
 			[](const building::PressButton&) -> std::string { return "E: press"; },
 			[](RunByComputer) -> std::string { return std::string(building::kRunByComputer); },
+			[](const building::DriveUse& drive) -> std::string { return building::DriveHint(drive); },
 		},
 		AimedUse(world, avatar)
 	);

@@ -56,6 +56,13 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   loading) and never read back, so an updated shipped Disk reaches the next load.
 - A Drive naming a Disk that doesn't ship (or won't fit its 320 KiB) holds nothing and the Server logs a warning. Its
   Part state keeps the name. Removing the Drive deletes its working copy.
+- Swapping a Disk: aiming at a Drive within Interaction Range shows two lines, `(<disk>)` and `E: next (<next>)`, tints
+  it, and E swaps in the next shipped Disk (sorted by name, wrapping), in any mode. A Drive naming a Disk that no
+  longer ships shows `(<disk>, missing)`, and E swaps in the first. The Client sends `set_drive_disk` (the Drive and the
+  Disk by name, an Action Command, not predicted); both worlds check the Drive is in reach and the Disk ships, and the
+  Server sets the Part state, so the working copy is rewritten and the Disk inserted as at placing. The Computer isn't
+  rebooted by the swap itself: its Boot ROM and programs see the Disk change and warm-reboot. Both worlds read the
+  shipped Disks from `assets/disks/` once.
 - The Computer's record saves a Drive with an empty state. After a restart the Server inserts the named Disk again,
   and a read in progress is lost.
 - The programs are assembly in `programs/`, built into `assets/roms/boot.ffi` and `assets/disks/*.bin` with listings
