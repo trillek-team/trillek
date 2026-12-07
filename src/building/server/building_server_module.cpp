@@ -14,6 +14,7 @@
 #include "building/placing.hpp"
 #include "building/server/door_server.hpp"
 #include "building/server/drive_server.hpp"
+#include "building/server/part_state_server.hpp"
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
@@ -223,15 +224,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			);
 			return;
 		}
-		const flecs::entity structure = FindStructure(stage, command.structure);
-		PartStates states = structure.get<PartStates>();
-		PartStateEntry* entry = FindStateEntry(states.entries, command.anchor);
-		const std::string payload = DrivePayload(command.disk);
-		if (entry == nullptr || entry->payload == payload) {
-			return;
-		}
-		entry->payload = payload;
-		structure.set<PartStates>(std::move(states));
+		const PartPayload write{.anchor = command.anchor, .payload = DrivePayload(command.disk)};
+		SetPartPayloads(FindStructure(stage, command.structure), std::span{&write, 1});
 	});
 
 	// No Prediction: a press is a fact only the Server holds, in the Button's Device. A Button no Computer has wired, or

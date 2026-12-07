@@ -1,10 +1,12 @@
 #include "building/server/door_server.hpp"
 
 #include <map>
+#include <memory>
 #include <vector>
 
 #include "building/door.hpp"
 #include "building/part_state.hpp"
+#include "building/server/part_state_server.hpp"
 #include "building/structure.hpp"
 #include "computers/door_controller.hpp"
 #include "computers/server/computer_server_module.hpp"
@@ -13,19 +15,11 @@
 namespace trillek::building {
 
 void SetDoorStates(const flecs::entity structure, const std::span<const DoorRequest> requests) {
-	PartStates states = structure.get<PartStates>();
-	bool changed = false;
+	std::vector<PartPayload> writes;
 	for (const DoorRequest& request : requests) {
-		PartStateEntry* entry = FindStateEntry(states.entries, request.anchor);
-		if (entry == nullptr || ParseDoor(entry->payload) == request.open) {
-			continue;
-		}
-		entry->payload = DoorPayload(request.open);
-		changed = true;
+		writes.push_back({.anchor = request.anchor, .payload = DoorPayload(request.open)});
 	}
-	if (changed) {
-		structure.set<PartStates>(std::move(states));
-	}
+	SetPartPayloads(structure, writes);
 }
 
 void RegisterDoorServer(flecs::world& world) {
@@ -45,14 +39,17 @@ void RegisterDoorServer(flecs::world& world) {
 						continue;
 					}
 					const flecs::entity structure = part.parent();
-					auto& device = static_cast<computers::DoorControllerDevice&>(*runtimes[i].device);
-					if (const auto request = device.TakeRequest()) {
+					const auto device = std::dynamic_pointer_cast<computers::DoorControllerDevice>(runtimes[i].device);
+					if (!device) {
+						continue;
+					}
+					if (const auto request = device->TakeRequest()) {
 						requests[structure.id()].push_back({.anchor = entry->anchor, .open = *request});
 						continue;
 					}
 					const auto state = FindPartState(structure, entry->anchor);
 					if (const auto open = state ? ParseDoor(state->payload) : std::nullopt) {
-						device.SetOpen(*open);
+						device->SetOpen(*open);
 					}
 				}
 			}

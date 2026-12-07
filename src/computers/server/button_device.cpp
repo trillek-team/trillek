@@ -81,7 +81,11 @@ bool PressButtonDevice(const flecs::entity device) {
 		running->libraryComputer->GetDevice(slot->slot) != runtime->device) {
 		return false;
 	}
-	static_cast<ButtonDevice&>(*runtime->device).Press();
+	const auto button = std::dynamic_pointer_cast<ButtonDevice>(runtime->device);
+	if (!button) {
+		return false;
+	}
+	button->Press();
 	return true;
 }
 
