@@ -3,6 +3,7 @@
 #include "aim/aim.hpp"
 #include "avatar/avatar_module.hpp"
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
@@ -30,6 +31,7 @@ BuildingModule::BuildingModule(flecs::world& world) {
 	RegisterPartTypes(world);
 	RegisterPartStates(world);
 	RegisterDoors(world);
+	RegisterDrives(world);
 	RegisterStructures(world);
 	RegisterPlacing(world);
 	RegisterWiring(world);

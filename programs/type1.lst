@@ -1,0 +1,518 @@
+Sections:
+00: "org0001:0" (0-320)
+
+
+Source: "type1.asm"
+                            	     1: ; type1.asm - the `type1` Disk: echoes its Keyboard on its Screen. A port of vcomputer's asm/tr3200/type1.asm to vasm
+                            	     2: ; syntax, built for RAM 0, with a vector table for the Drive's interrupt: when the Disk is swapped it jumps to the
+                            	     3: ; Boot ROM's warm-reboot entry.
+                            	     4: 
+                            	     5: 	.include "trillek.inc"
+
+Source: "trillek.inc"
+                            	     1: ; trillek.inc - what every Trillek TR3200 program includes: Trillek's Device IDs, the Boot ROM's warm-reboot entry,
+                            	     2: ; the memory map the shipped programs share and the Drive's interrupt message.
+                            	     3: ;
+                            	     4: ; RULE: jump and call to labels only with rjmp and rcall, never jmp or call. vasm's absolute jmp/call to a label stores
+                            	     5: ; the address undivided where the TR3200 spec (and vcomputer) divide it by 4, so the jump lands at four times the
+                            	     6: ; address (ADR 0013). A jump to an address held in a register (mov %r0, BOOT_WARM, then jmp %r0) is fine. vcomputer
+                            	     7: ; also shifts a 32-bit jmp/call literal, which the spec says not to, so avoid that form too.
+                            	     8: ;
+                            	     9: ; Programs are built with tools/assemble-programs.sh. Disk programs are built for RAM 0 (.org 0) and the Boot ROM for
+                            	    10: ; 0x100000, one .org each.
+                            	    11: 
+                            	    12: ; --- Devices, found by scanning the 32 slots' enumeration blocks (0x110000 + slot * 0x100) ---
+                            	    13: DEVICE_BLOCKS      .equ 0x110000        ; slot 0's block
+                            	    14: DEVICE_BLOCKS_END  .equ 0x112000        ; one past slot 31's
+                            	    15: DEVICE_BLOCK_SIZE  .equ 0x100
+                            	    16: ; A block: byte 0 is 0xFF when a Device is plugged in, then its type, subtype and ID bytes, its vendor ID as a
+                            	    17: ; double word, and the command and registers as words.
+                            	    18: DEV_PRESENT        .equ 0x00
+                            	    19: DEV_TYPE           .equ 0x01
+                            	    20: DEV_SUBTYPE        .equ 0x02
+                            	    21: DEV_ID             .equ 0x03
+                            	    22: DEV_VENDOR         .equ 0x04
+                            	    23: DEV_CMD            .equ 0x08
+                            	    24: DEV_A              .equ 0x0A
+                            	    25: DEV_B              .equ 0x0C
+                            	    26: DEV_C              .equ 0x0E
+                            	    27: DEV_D              .equ 0x10
+                            	    28: DEV_E              .equ 0x12
+                            	    29: 
+                            	    30: ; vcomputer's Text Display Adapter (the Screen): graphics type, TDA subtype. Command 0 points its text buffer at B:A.
+                            	    31: TDA_TYPE           .equ 0x0E
+                            	    32: TDA_SUBTYPE        .equ 0x01
+                            	    33: TDA_CMD_TEXT       .equ 0x00
+                            	    34: 
+                            	    35: ; vcomputer's M5FDD (the Drive): mass storage type, floppy subtype, ID 0x01, vendor 0x1EB37E91.
+                            	    36: M5FDD_TYPE         .equ 0x08
+                            	    37: M5FDD_SUBTYPE      .equ 0x01
+                            	    38: M5FDD_ID           .equ 0x01
+                            	    39: M5FDD_VENDOR       .equ 0x1EB37E91
+                            	    40: M5FDD_SET_INT      .equ 0x00            ; A = interrupt message; 0 means none
+                            	    41: M5FDD_READ_SECTOR  .equ 0x01            ; A, B = DMA address low and high words; C = head << 15 | track << 8 | sector
+                            	    42: M5FDD_SECTORS_PER_TRACK .equ 8          ; sectors count from 1, and the library refuses the 8th: 1 to 7 work
+                            	    43: M5FDD_NO_MEDIA     .equ 0               ; status (D)
+                            	    44: M5FDD_READY        .equ 1
+                            	    45: M5FDD_READY_WP     .equ 2
+                            	    46: M5FDD_BUSY         .equ 3
+                            	    47: 
+                            	    48: ; vcomputer's generic keyboard: HID type, Western/Latin subtype. Command 1 moves the oldest key event's keycode into A,
+                            	    49: ; and E counts the events waiting.
+                            	    50: GKEYB_TYPE         .equ 0x03
+                            	    51: GKEYB_SUBTYPE      .equ 0x01
+                            	    52: GKEYB_CMD_PULL     .equ 0x01
+                            	    53: 
+                            	    54: ; Trillek's own Devices: vendor 0x7E11E600, ID 0x01.
+                            	    55: TRILLEK_VENDOR     .equ 0x7E11E600
+                            	    56: BUTTON_TYPE        .equ 0x10            ; Ship Sensors, binary input array
+                            	    57: BUTTON_SUBTYPE     .equ 0x00
+                            	    58: DOOR_TYPE          .equ 0x12            ; Hydraulic/Pneumatic Actuators, generic door controller
+                            	    59: DOOR_SUBTYPE       .equ 0x00
+                            	    60: 
+                            	    61: ; --- Memory ---
+                            	    62: STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
+                            	    63: VECTOR_TABLE       .equ 0x010000        ; interrupt vector table: message m's handler address is at VECTOR_TABLE + m * 
+                            	    64: SCREEN_BUFFER      .equ 0x002000        ; where the shipped programs point the Screen's 40 x 30 text buffer (2400 bytes
+                            	    65: SCREEN_BYTES       .equ 2400
+                            	    66: PROGRAM_VARS       .equ 0x003000        ; a Disk program's variables
+                            	    67: DISK_SECTORS       .equ 16              ; the Boot ROM loads 16 sectors (8 KiB) of the Disk to RAM 0 and jumps to 0
+                            	    68: 
+                            	    69: ; --- The Boot ROM ---
+                            	    70: ; Where a program jumps (through a register, see the rule above) to run the Boot ROM again, scan and load again,
+                            	    71: ; without a power cycle.
+                            	    72: BOOT_WARM          .equ 0x100000
+                            	    73: ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
+                            	    74: ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
+                            	    75: DRIVE_INT_MSG      .equ 2
+                            	    76: 
+
+Source: "type1.asm"
+                            	     6: 
+                            	     7: ; Variables, in RAM above the code.
+                            	     8: COL            .equ PROGRAM_VARS        ; byte: the write cursor's column
+                            	     9: ROW            .equ PROGRAM_VARS + 1    ; byte: its row
+                            	    10: BLINK          .equ PROGRAM_VARS + 2    ; word: the cursor's blink counter
+                            	    11: GKEYB_BASE     .equ PROGRAM_VARS + 4    ; double word: the Keyboard's block
+                            	    12: 
+                            	    13: 	.org 0
+                            	    14: 
+                            	    15: start:
+00:00000000 0000F44000000200	    16: 	mov %sp, STACK_TOP
+00:00000008 0000BC40        	    17: 	mov %r15, 0
+00:0000000C 0000B940        	    18: 	mov %ia, VECTOR_TABLE
+00:00000010 48028040        	    19: 	mov %r0, drive_int
+00:00000014 08008440        	    20: 	mov %r1, DRIVE_INT_MSG * 4
+00:00000018 0040C09600000100	    21: 	store %r1, VECTOR_TABLE, %r0
+                            	    22: 
+                            	    23: 	; Ask the Drive to interrupt when a Disk goes in or out.
+00:00000020 08008040        	    24: 	mov %r0, M5FDD_TYPE
+00:00000024 01008440        	    25: 	mov %r1, M5FDD_SUBTYPE
+00:00000028 8A008028        	    26: 	rcall find_device
+00:0000002C 00008070        	    27: 	ifeq %r0, 0
+00:00000030 05008027        	    28: 		rjmp find_screen
+00:00000034 02008440        	    29: 	mov %r1, DRIVE_INT_MSG
+00:00000038 0A008497        	    30: 	storew %r0, DEV_A, %r1
+00:0000003C 00008440        	    31: 	mov %r1, M5FDD_SET_INT
+00:00000040 08008497        	    32: 	storew %r0, DEV_CMD, %r1
+00:00000044 0001BC40        	    33: 	mov %r15, 0x100
+                            	    34: 
+                            	    35: find_screen:
+00:00000048 0E008040        	    36: 	mov %r0, TDA_TYPE
+00:0000004C 01008440        	    37: 	mov %r1, TDA_SUBTYPE
+00:00000050 80008028        	    38: 	rcall find_device
+00:00000054 00008070        	    39: 	ifeq %r0, 0
+00:00000058 79008027        	    40: 		rjmp crash                      ; Not found, so type on what?
+00:0000005C 00002840        	    41: 	mov %r10, %r0
+                            	    42: 
+                            	    43: 	; Point the Screen's text buffer at SCREEN_BUFFER and clear it.
+00:00000060 0A808284        	    44: 	add %r0, %r10, DEV_A
+00:00000064 00208440        	    45: 	mov %r1, SCREEN_BUFFER
+00:00000068 00000448        	    46: 	store %r0, %r1                      ; B:A
+00:0000006C 08808284        	    47: 	add %r0, %r10, DEV_CMD
+00:00000070 00008440        	    48: 	mov %r1, TDA_CMD_TEXT
+00:00000074 00000449        	    49: 	storew %r0, %r1
+00:00000078 00208040        	    50: 	mov %r0, SCREEN_BUFFER
+00:0000007C 40008440        	    51: 	mov %r1, 0x40                       ; dark blue paper, black ink
+00:00000080 8C008028        	    52: 	rcall clr_screen
+                            	    53: 
+00:00000084 03008040        	    54: 	mov %r0, GKEYB_TYPE
+00:00000088 01008440        	    55: 	mov %r1, GKEYB_SUBTYPE
+00:0000008C 71008028        	    56: 	rcall find_device
+00:00000090 00008070        	    57: 	ifeq %r0, 0
+00:00000094 66008027        	    58: 		rjmp not_found
+00:00000098 04308048        	    59: 	store GKEYB_BASE, %r0
+                            	    60: 
+                            	    61: 	; Sets initial values of row and col
+00:0000009C 00008040        	    62: 	mov %r0, 0
+00:000000A0 0030804A        	    63: 	storeb COL, %r0
+00:000000A4 0130804A        	    64: 	storeb ROW, %r0
+                            	    65: 
+                            	    66: ;******************************************************************************
+                            	    67: main_loop:
+                            	    68: 	; Get address to the write cursor
+00:000000A8 00308447        	    69: 	loadb %r1, COL
+00:000000AC 01308047        	    70: 	loadb %r0, ROW
+00:000000B0 7C008028        	    71: 	rcall get_offset_from_row_col
+00:000000B4 0000C08400200000	    72: 	add %r0, %r0, SCREEN_BUFFER
+                            	    73: 
+                            	    74: 	; Makes the cursor to blink
+00:000000BC 02308C46        	    75: 	loadw %r3, BLINK
+00:000000C0 01C08C84        	    76: 	add %r3, %r3, 1
+00:000000C4 00018C72        	    77: 	ifl %r3, 256
+00:000000C8 08008027        	    78: 		rjmp blink_off
+                            	    79: 
+                            	    80: blink_on:
+00:000000CC 00028C72        	    81: 	ifl %r3, 512
+00:000000D0 01008027        	    82: 		rjmp blink_on_real
+00:000000D4 00008C40        	    83: 	mov %r3, 0                          ; Resets the counter
+                            	    84: 
+                            	    85: blink_on_real:
+00:000000D8 02308C49        	    86: 	storew BLINK, %r3                   ; Increment value in blink variable
+                            	    87: 
+00:000000DC 0100A084        	    88: 	add %r8, %r0, 1                     ; We only need to change colors
+00:000000E0 F4008C40        	    89: 	mov %r3, 0xF4                       ; White paper, Dark blue Ink
+00:000000E4 08000C4A        	    90: 	storeb %r8, %r3
+                            	    91: 
+00:000000E8 04008027        	    92: 	rjmp read_keyb
+                            	    93: 
+                            	    94: blink_off:
+00:000000EC 02308C49        	    95: 	storew BLINK, %r3                   ; Increment value in blink variable
+                            	    96: 
+00:000000F0 0100A084        	    97: 	add %r8, %r0, 1                     ; We only need to change colors
+00:000000F4 4F008C40        	    98: 	mov %r3, 0x4F                       ; Dark blue paper, White Ink
+00:000000F8 08000C4A        	    99: 	storeb %r8, %r3
+                            	   100: 
+                            	   101: ;******************************************************************************
+                            	   102: read_keyb:
+00:000000FC 00002040        	   103: 	mov %r8, %r0                        ; Put cursor ptr to r8
+00:00000100 04308045        	   104: 	load %r0, GKEYB_BASE
+00:00000104 12008484        	   105: 	add %r1, %r0, DEV_E                 ; %r1 points to E register of keyboard
+                            	   106: 
+00:00000108 01000846        	   107: 	loadw %r2, %r1                      ; %r2 contains the number of key events in the keyboard
+00:0000010C 00008870        	   108: 	ifeq %r2, 0
+00:00000110 E5FFBF27        	   109: 		rjmp main_loop                  ; Nothing to read
+                            	   110: 
+00:00000114 08008484        	   111: 	add %r1, %r0, DEV_CMD
+00:00000118 01008840        	   112: 	mov %r2, GKEYB_CMD_PULL
+00:0000011C 01000849        	   113: 	storew %r1, %r2
+                            	   114: 
+                            	   115: 	; Now A register contains the key
+00:00000120 0A008484        	   116: 	add %r1, %r0, DEV_A
+00:00000124 01001047        	   117: 	loadb %r4, %r1
+                            	   118: 	; Check the keys
+00:00000128 0D009070        	   119: 	ifeq %r4, 0x0D                      ; Return KEY
+00:0000012C 11008027        	   120: 		rjmp enter_key
+                            	   121: 
+00:00000130 08009070        	   122: 	ifeq %r4, 0x08                      ; Backspace KEY
+00:00000134 0B008027        	   123: 		rjmp delete_key
+                            	   124: 
+00:00000138 14009070        	   125: 	ifeq %r4, 0x14                      ; Left Arrow KEY
+00:0000013C 11008027        	   126: 		rjmp arrow_left
+                            	   127: 
+00:00000140 15009070        	   128: 	ifeq %r4, 0x15                      ; Right Arrow KEY
+00:00000144 14008027        	   129: 		rjmp arrow_right
+                            	   130: 
+00:00000148 20009072        	   131: 	ifl %r4, 0x20                       ; Ignores some no printable characters
+00:0000014C D6FFBF27        	   132: 		rjmp main_loop
+                            	   133: 
+00:00000150 0000D181004F0000	   134: 	or %r4, %r4, 0x4F00                 ; We add attribute colors
+00:00000158 08001049        	   135: 	storew %r8, %r4                     ; And we write it to the screen
+                            	   136: 
+00:0000015C 13008028        	   137: 	rcall inc_cursor
+                            	   138: 
+00:00000160 D1FFBF27        	   139: 	rjmp main_loop
+                            	   140: 
+                            	   141: ;******************************************************************************
+                            	   142: delete_key:
+00:00000164 204F9040        	   143: 	mov %r4, 0x4F20                     ; Replace by a space
+00:00000168 08001049        	   144: 	storew %r8, %r4                     ; And we write it to the screen
+00:0000016C 23008028        	   145: 	rcall dec_cursor
+                            	   146: 
+00:00000170 CDFFBF27        	   147: 	rjmp main_loop
+                            	   148: 
+                            	   149: ;******************************************************************************
+                            	   150: enter_key:
+00:00000174 204F9040        	   151: 	mov %r4, 0x4F20                     ; We enforce to clear actual cursor position
+00:00000178 08001049        	   152: 	storew %r8, %r4
+00:0000017C 17008028        	   153: 	rcall next_line
+00:00000180 C9FFBF27        	   154: 	rjmp main_loop
+                            	   155: 
+                            	   156: ;******************************************************************************
+                            	   157: arrow_left:
+                            	   158: 	; We must clear the atribute color
+00:00000184 0100A284        	   159: 	add %r8, %r8, 1
+00:00000188 4F009040        	   160: 	mov %r4, 0x4F
+00:0000018C 0800104A        	   161: 	storeb %r8, %r4
+00:00000190 1A008028        	   162: 	rcall dec_cursor
+00:00000194 C4FFBF27        	   163: 	rjmp main_loop
+                            	   164: 
+                            	   165: ;******************************************************************************
+                            	   166: arrow_right:
+                            	   167: 	; We must clear the atribute color
+00:00000198 0100A284        	   168: 	add %r8, %r8, 1
+00:0000019C 4F009040        	   169: 	mov %r4, 0x4F
+00:000001A0 0800104A        	   170: 	storeb %r8, %r4
+00:000001A4 01008028        	   171: 	rcall inc_cursor
+00:000001A8 BFFFBF27        	   172: 	rjmp main_loop
+                            	   173: 
+                            	   174: ;******************************************************************************
+                            	   175: inc_cursor:                             ; Increase cursor
+00:000001AC 00308047        	   176: 	loadb %r0, COL
+00:000001B0 01008084        	   177: 	add %r0, %r0, 1
+00:000001B4 28008072        	   178: 	ifl %r0, 40
+00:000001B8 06008027        	   179: 		rjmp inc_cursor_end
+                            	   180: 
+00:000001BC 00008040        	   181: 	mov %r0, 0                          ; Resets column
+00:000001C0 01308445        	   182: 	load %r1, ROW                       ; Increments row
+00:000001C4 01408484        	   183: 	add %r1, %r1, 1
+00:000001C8 1E008470        	   184: 	ifeq %r1, 30
+00:000001CC 00008440        	   185: 		mov %r1, 0                      ; Resets row
+00:000001D0 0130844A        	   186: 	storeb ROW, %r1
+                            	   187: 
+                            	   188: inc_cursor_end:
+00:000001D4 0030804A        	   189: 	storeb COL, %r0
+                            	   190: 
+00:000001D8 00000001        	   191: 	ret
+                            	   192: 
+                            	   193: ;******************************************************************************
+                            	   194: next_line:
+00:000001DC 01308445        	   195: 	load %r1, ROW                       ; Increments row
+00:000001E0 01408484        	   196: 	add %r1, %r1, 1
+00:000001E4 1E008470        	   197: 	ifeq %r1, 30
+00:000001E8 00008440        	   198: 		mov %r1, 0                      ; Resets row
+00:000001EC 0130844A        	   199: 	storeb ROW, %r1
+                            	   200: 
+00:000001F0 00008040        	   201: 	mov %r0, 0                          ; Resets col
+00:000001F4 0030804A        	   202: 	storeb COL, %r0
+                            	   203: 
+00:000001F8 00000001        	   204: 	ret
+                            	   205: 
+                            	   206: ;******************************************************************************
+                            	   207: dec_cursor:                             ; Decrease cursor
+00:000001FC 00308047        	   208: 	loadb %r0, COL
+00:00000200 01008086        	   209: 	sub %r0, %r0, 1
+00:00000204 00008073        	   210: 	ifsl %r0, 0
+00:00000208 01008027        	   211: 		rjmp dec_cursor_reset_col
+00:0000020C 06008027        	   212: 	rjmp dec_cursor_end
+                            	   213: 
+                            	   214: dec_cursor_reset_col:
+00:00000210 27008040        	   215: 	mov %r0, 39                         ; Resets column
+00:00000214 01308445        	   216: 	load %r1, ROW                       ; Decrements row
+00:00000218 01408486        	   217: 	sub %r1, %r1, 1
+00:0000021C 00008473        	   218: 	ifsl %r1, 0
+00:00000220 1D008440        	   219: 		mov %r1, 29                     ; Resets row
+00:00000224 0130844A        	   220: 	storeb ROW, %r1
+                            	   221: 
+                            	   222: dec_cursor_end:
+00:00000228 0030804A        	   223: 	storeb COL, %r0
+                            	   224: 
+00:0000022C 00000001        	   225: 	ret
+                            	   226: 
+                            	   227: ;******************************************************************************
+                            	   228: not_found:
+                            	   229: 	; Prints "Generic Keyboard not found."
+00:00000230 00208440        	   230: 	mov %r1, SCREEN_BUFFER              ; %r1 ptr to text buffer
+00:00000234 04038040        	   231: 	mov %r0, str_not_found              ; %r0 ptr to string
+00:00000238 4D008840        	   232: 	mov %r2, 0x4D                       ; Dark blue paper, Red Ink
+00:0000023C 28008028        	   233: 	rcall print
+                            	   234: 
+                            	   235: crash:
+00:00000240 00000000        	   236: 	sleep
+00:00000244 FEFFBF27        	   237: 	rjmp crash
+                            	   238: 
+                            	   239: ; The Drive's interrupt: a Disk went in or out, so start over from the Boot ROM.
+                            	   240: drive_int:
+00:00000248 0000C04000001000	   241: 	mov %r0, BOOT_WARM
+00:00000250 00000025        	   242: 	jmp %r0                             ; a register, never a label: the vasm rule in trillek.inc
+                            	   243: 
+                            	   244: ;******************************************************************************
+                            	   245: ; The first Device of type %r0 and subtype %r1: its block's address in %r0, or 0 for none. Clobbers %r2 and %r3.
+                            	   246: find_device:
+00:00000254 0000C84000001100	   247: 	mov %r2, DEVICE_BLOCKS
+                            	   248: find_next:
+00:0000025C 0000C87000201100	   249: 	ifeq %r2, DEVICE_BLOCKS_END
+00:00000264 0D008027        	   250: 		rjmp find_none
+00:00000268 00808C95        	   251: 	loadb %r3, %r2, DEV_PRESENT
+00:0000026C FF008C71        	   252: 	ifneq %r3, 0xFF
+00:00000270 08008027        	   253: 		rjmp find_skip
+00:00000274 01808C95        	   254: 	loadb %r3, %r2, DEV_TYPE
+00:00000278 00000C71        	   255: 	ifneq %r3, %r0
+00:0000027C 05008027        	   256: 		rjmp find_skip
+00:00000280 02808C95        	   257: 	loadb %r3, %r2, DEV_SUBTYPE
+00:00000284 01000C71        	   258: 	ifneq %r3, %r1
+00:00000288 02008027        	   259: 		rjmp find_skip
+00:0000028C 02000040        	   260: 	mov %r0, %r2
+00:00000290 00000001        	   261: 	ret
+                            	   262: find_skip:
+00:00000294 00818884        	   263: 	add %r2, %r2, DEVICE_BLOCK_SIZE
+00:00000298 F0FFBF27        	   264: 	rjmp find_next
+                            	   265: find_none:
+00:0000029C 00008040        	   266: 	mov %r0, 0
+00:000002A0 00000001        	   267: 	ret
+                            	   268: 
+                            	   269: ; The offset into the text buffer of row %r0, column %r1, in %r0 (two bytes a character).
+                            	   270: get_offset_from_row_col:
+00:000002A4 0140848A        	   271: 	lls %r1, %r1, 1
+00:000002A8 5000808F        	   272: 	mul %r0, %r0, 80
+00:000002AC 01000084        	   273: 	add %r0, %r0, %r1
+00:000002B0 00000001        	   274: 	ret
+                            	   275: 
+                            	   276: ; Fills the text buffer at %r0 with spaces in the attribute %r1.
+                            	   277: clr_screen:
+00:000002B4 60098C40        	   278: 	mov %r3, SCREEN_BYTES
+00:000002B8 00C00C84        	   279: 	add %r3, %r3, %r0
+00:000002BC 0840848A        	   280: 	lls %r1, %r1, 8
+00:000002C0 20408481        	   281: 	or %r1, %r1, 0x20
+00:000002C4 1040888A        	   282: 	lls %r2, %r1, 16
+00:000002C8 02400481        	   283: 	or %r1, %r1, %r2
+                            	   284: clr_loop:
+00:000002CC 00000448        	   285: 	store %r0, %r1
+00:000002D0 04008084        	   286: 	add %r0, %r0, 4
+00:000002D4 03000072        	   287: 	ifl %r0, %r3
+00:000002D8 FCFFBF27        	   288: 		rjmp clr_loop
+00:000002DC 00000001        	   289: 	ret
+                            	   290: 
+                            	   291: ; Writes the zero-terminated string at %r0 to the text buffer at %r1 in the attribute %r2.
+                            	   292: print:
+00:000002E0 0880888A        	   293: 	lls %r2, %r2, 8
+                            	   294: print_loop:
+00:000002E4 00000C47        	   295: 	loadb %r3, %r0
+00:000002E8 00008C70        	   296: 	ifeq %r3, 0
+00:000002EC 00000001        	   297: 		ret
+00:000002F0 02C00C81        	   298: 	or %r3, %r3, %r2
+00:000002F4 01000C49        	   299: 	storew %r1, %r3
+00:000002F8 02408484        	   300: 	add %r1, %r1, 2
+00:000002FC 01008084        	   301: 	add %r0, %r0, 1
+00:00000300 F8FFBF27        	   302: 	rjmp print_loop
+                            	   303: 
+                            	   304: str_not_found:
+00:00000304 47656E6572696320	   305: 	.asciiz "Generic Keyboard not found."
+00:0000030C 4B6579626F617264
+00:00000314 206E6F7420666F75
+00:0000031C 6E642E
+00:0000031F 00
+                            	   306: 
+
+
+Symbols by name:
+BLINK                            E:00003002
+BOOT_WARM                        E:00100000
+COL                              E:00003000
+DEVICE_BLOCKS                    E:00110000
+DEVICE_BLOCKS_END                E:00112000
+DEVICE_BLOCK_SIZE                E:00000100
+DEV_A                            E:0000000A
+DEV_CMD                          E:00000008
+DEV_E                            E:00000012
+DEV_PRESENT                      E:00000000
+DEV_SUBTYPE                      E:00000002
+DEV_TYPE                         E:00000001
+DRIVE_INT_MSG                    E:00000002
+GKEYB_BASE                       E:00003004
+GKEYB_CMD_PULL                   E:00000001
+GKEYB_SUBTYPE                    E:00000001
+GKEYB_TYPE                       E:00000003
+M5FDD_SET_INT                    E:00000000
+M5FDD_SUBTYPE                    E:00000001
+M5FDD_TYPE                       E:00000008
+PROGRAM_VARS                     E:00003000
+ROW                              E:00003001
+SCREEN_BUFFER                    E:00002000
+SCREEN_BYTES                     E:00000960
+STACK_TOP                        E:00020000
+TDA_CMD_TEXT                     E:00000000
+TDA_SUBTYPE                      E:00000001
+TDA_TYPE                         E:0000000E
+VECTOR_TABLE                     E:00010000
+arrow_left                       A:00000184
+arrow_right                      A:00000198
+blink_off                        A:000000EC
+blink_on                         A:000000CC
+blink_on_real                    A:000000D8
+clr_loop                         A:000002CC
+clr_screen                       A:000002B4
+crash                            A:00000240
+dec_cursor                       A:000001FC
+dec_cursor_end                   A:00000228
+dec_cursor_reset_col             A:00000210
+delete_key                       A:00000164
+drive_int                        A:00000248
+enter_key                        A:00000174
+find_device                      A:00000254
+find_next                        A:0000025C
+find_none                        A:0000029C
+find_screen                      A:00000048
+find_skip                        A:00000294
+get_offset_from_row_col          A:000002A4
+inc_cursor                       A:000001AC
+inc_cursor_end                   A:000001D4
+main_loop                        A:000000A8
+next_line                        A:000001DC
+not_found                        A:00000230
+print                            A:000002E0
+print_loop                       A:000002E4
+read_keyb                        A:000000FC
+start                            A:00000000
+str_not_found                    A:00000304
+
+Symbols by value:
+00000000 DEV_PRESENT
+00000000 start
+00000000 TDA_CMD_TEXT
+00000000 M5FDD_SET_INT
+00000001 DEV_TYPE
+00000001 M5FDD_SUBTYPE
+00000001 GKEYB_SUBTYPE
+00000001 GKEYB_CMD_PULL
+00000001 TDA_SUBTYPE
+00000002 DEV_SUBTYPE
+00000002 DRIVE_INT_MSG
+00000003 GKEYB_TYPE
+00000008 DEV_CMD
+00000008 M5FDD_TYPE
+0000000A DEV_A
+0000000E TDA_TYPE
+00000012 DEV_E
+00000048 find_screen
+000000A8 main_loop
+000000CC blink_on
+000000D8 blink_on_real
+000000EC blink_off
+000000FC read_keyb
+00000100 DEVICE_BLOCK_SIZE
+00000164 delete_key
+00000174 enter_key
+00000184 arrow_left
+00000198 arrow_right
+000001AC inc_cursor
+000001D4 inc_cursor_end
+000001DC next_line
+000001FC dec_cursor
+00000210 dec_cursor_reset_col
+00000228 dec_cursor_end
+00000230 not_found
+00000240 crash
+00000248 drive_int
+00000254 find_device
+0000025C find_next
+00000294 find_skip
+0000029C find_none
+000002A4 get_offset_from_row_col
+000002B4 clr_screen
+000002CC clr_loop
+000002E0 print
+000002E4 print_loop
+00000304 str_not_found
+00000960 SCREEN_BYTES
+00002000 SCREEN_BUFFER
+00003000 COL
+00003000 PROGRAM_VARS
+00003001 ROW
+00003002 BLINK
+00003004 GKEYB_BASE
+00010000 VECTOR_TABLE
+00020000 STACK_TOP
+00100000 BOOT_WARM
+00110000 DEVICE_BLOCKS
+00112000 DEVICE_BLOCKS_END

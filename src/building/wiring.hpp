@@ -40,7 +40,7 @@ struct WireList {
 // Whether `list` holds the Wire `wire`, which is normalized (MakeWire).
 [[nodiscard]] bool HasWire(const WireList& list, const WireEntry& wire);
 
-// Whether `entity` is a Device: it has a Screen or a Keyboard.
+// Whether `entity` is a Device: it has a Screen, a Keyboard or a Drive.
 [[nodiscard]] bool IsDeviceEntity(flecs::entity entity);
 
 // One end of a Wire as a Command names it: a Part, by its Structure's Network Id and its anchor Cell.
@@ -64,7 +64,7 @@ struct RemoveWire {
 };
 
 // What a Part is for wiring: a Computer end when it has a child with `computers::Computer`, else a Device end when it
-// has a child with a Screen or Keyboard, else not wireable.
+// has a child with a Screen, Keyboard or Drive, else not wireable.
 enum class WireKind { None, Computer, Device };
 
 [[nodiscard]] WireKind WireKindOf(flecs::entity part);

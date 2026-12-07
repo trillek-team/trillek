@@ -1,0 +1,371 @@
+Sections:
+00: "org0001:100000" (100000-100215)
+
+
+Source: "boot.asm"
+                            	     1: ; boot.asm - the Boot ROM every placeable Computer starts from (assets/roms/boot.ffi).
+                            	     2: ;
+                            	     3: ; It finds the first Drive and the first Screen by scanning the Computer's 32 slots, loads the first 16 sectors (8 KiB)
+                            	     4: ; of the Disk its Drive holds into RAM at 0 and jumps there. The image is raw, with no header. Without a Drive it says
+                            	     5: ; NO DRIVE on the Screen, if there is one, and sleeps (wiring a Drive reboots the Computer). With a Drive that holds no
+                            	     6: ; Disk it says NO DISK, asks the Drive for an interrupt and sleeps until a Disk goes in, then loads.
+                            	     7: ;
+                            	     8: ; A program jumps to BOOT_WARM (trillek.inc) to run all of this again without a power cycle.
+                            	     9: ;
+                            	    10: ; Registers: %r9 the Drive's block, %r10 the Screen's block or 0.
+                            	    11: 
+                            	    12: 	.include "trillek.inc"
+
+Source: "trillek.inc"
+                            	     1: ; trillek.inc - what every Trillek TR3200 program includes: Trillek's Device IDs, the Boot ROM's warm-reboot entry,
+                            	     2: ; the memory map the shipped programs share and the Drive's interrupt message.
+                            	     3: ;
+                            	     4: ; RULE: jump and call to labels only with rjmp and rcall, never jmp or call. vasm's absolute jmp/call to a label stores
+                            	     5: ; the address undivided where the TR3200 spec (and vcomputer) divide it by 4, so the jump lands at four times the
+                            	     6: ; address (ADR 0013). A jump to an address held in a register (mov %r0, BOOT_WARM, then jmp %r0) is fine. vcomputer
+                            	     7: ; also shifts a 32-bit jmp/call literal, which the spec says not to, so avoid that form too.
+                            	     8: ;
+                            	     9: ; Programs are built with tools/assemble-programs.sh. Disk programs are built for RAM 0 (.org 0) and the Boot ROM for
+                            	    10: ; 0x100000, one .org each.
+                            	    11: 
+                            	    12: ; --- Devices, found by scanning the 32 slots' enumeration blocks (0x110000 + slot * 0x100) ---
+                            	    13: DEVICE_BLOCKS      .equ 0x110000        ; slot 0's block
+                            	    14: DEVICE_BLOCKS_END  .equ 0x112000        ; one past slot 31's
+                            	    15: DEVICE_BLOCK_SIZE  .equ 0x100
+                            	    16: ; A block: byte 0 is 0xFF when a Device is plugged in, then its type, subtype and ID bytes, its vendor ID as a
+                            	    17: ; double word, and the command and registers as words.
+                            	    18: DEV_PRESENT        .equ 0x00
+                            	    19: DEV_TYPE           .equ 0x01
+                            	    20: DEV_SUBTYPE        .equ 0x02
+                            	    21: DEV_ID             .equ 0x03
+                            	    22: DEV_VENDOR         .equ 0x04
+                            	    23: DEV_CMD            .equ 0x08
+                            	    24: DEV_A              .equ 0x0A
+                            	    25: DEV_B              .equ 0x0C
+                            	    26: DEV_C              .equ 0x0E
+                            	    27: DEV_D              .equ 0x10
+                            	    28: DEV_E              .equ 0x12
+                            	    29: 
+                            	    30: ; vcomputer's Text Display Adapter (the Screen): graphics type, TDA subtype. Command 0 points its text buffer at B:A.
+                            	    31: TDA_TYPE           .equ 0x0E
+                            	    32: TDA_SUBTYPE        .equ 0x01
+                            	    33: TDA_CMD_TEXT       .equ 0x00
+                            	    34: 
+                            	    35: ; vcomputer's M5FDD (the Drive): mass storage type, floppy subtype, ID 0x01, vendor 0x1EB37E91.
+                            	    36: M5FDD_TYPE         .equ 0x08
+                            	    37: M5FDD_SUBTYPE      .equ 0x01
+                            	    38: M5FDD_ID           .equ 0x01
+                            	    39: M5FDD_VENDOR       .equ 0x1EB37E91
+                            	    40: M5FDD_SET_INT      .equ 0x00            ; A = interrupt message; 0 means none
+                            	    41: M5FDD_READ_SECTOR  .equ 0x01            ; A, B = DMA address low and high words; C = head << 15 | track << 8 | sector
+                            	    42: M5FDD_SECTORS_PER_TRACK .equ 8          ; sectors count from 1, and the library refuses the 8th: 1 to 7 work
+                            	    43: M5FDD_NO_MEDIA     .equ 0               ; status (D)
+                            	    44: M5FDD_READY        .equ 1
+                            	    45: M5FDD_READY_WP     .equ 2
+                            	    46: M5FDD_BUSY         .equ 3
+                            	    47: 
+                            	    48: ; vcomputer's generic keyboard: HID type, Western/Latin subtype. Command 1 moves the oldest key event's keycode into A,
+                            	    49: ; and E counts the events waiting.
+                            	    50: GKEYB_TYPE         .equ 0x03
+                            	    51: GKEYB_SUBTYPE      .equ 0x01
+                            	    52: GKEYB_CMD_PULL     .equ 0x01
+                            	    53: 
+                            	    54: ; Trillek's own Devices: vendor 0x7E11E600, ID 0x01.
+                            	    55: TRILLEK_VENDOR     .equ 0x7E11E600
+                            	    56: BUTTON_TYPE        .equ 0x10            ; Ship Sensors, binary input array
+                            	    57: BUTTON_SUBTYPE     .equ 0x00
+                            	    58: DOOR_TYPE          .equ 0x12            ; Hydraulic/Pneumatic Actuators, generic door controller
+                            	    59: DOOR_SUBTYPE       .equ 0x00
+                            	    60: 
+                            	    61: ; --- Memory ---
+                            	    62: STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
+                            	    63: VECTOR_TABLE       .equ 0x010000        ; interrupt vector table: message m's handler address is at VECTOR_TABLE + m * 
+                            	    64: SCREEN_BUFFER      .equ 0x002000        ; where the shipped programs point the Screen's 40 x 30 text buffer (2400 bytes
+                            	    65: SCREEN_BYTES       .equ 2400
+                            	    66: PROGRAM_VARS       .equ 0x003000        ; a Disk program's variables
+                            	    67: DISK_SECTORS       .equ 16              ; the Boot ROM loads 16 sectors (8 KiB) of the Disk to RAM 0 and jumps to 0
+                            	    68: 
+                            	    69: ; --- The Boot ROM ---
+                            	    70: ; Where a program jumps (through a register, see the rule above) to run the Boot ROM again, scan and load again,
+                            	    71: ; without a power cycle.
+                            	    72: BOOT_WARM          .equ 0x100000
+                            	    73: ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
+                            	    74: ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
+                            	    75: DRIVE_INT_MSG      .equ 2
+                            	    76: 
+
+Source: "boot.asm"
+                            	    13: 
+                            	    14: 	.org 0x100000
+                            	    15: 
+                            	    16: boot:                                   ; BOOT_WARM
+00:00100000 0000F44000000200	    17: 	mov %sp, STACK_TOP
+00:00100008 0000BC40        	    18: 	mov %r15, 0                         ; %flags: interrupts off, and a handler's flag, if we came from one, cleared
+00:0010000C 0000B940        	    19: 	mov %ia, VECTOR_TABLE
+00:00100010 0000C04048011000	    20: 	mov %r0, drive_int
+00:00100018 08008440        	    21: 	mov %r1, DRIVE_INT_MSG * 4
+00:0010001C 0040C09600000100	    22: 	store %r1, VECTOR_TABLE, %r0
+                            	    23: 
+                            	    24: 	; The Screen: point its text buffer at SCREEN_BUFFER and clear it.
+00:00100024 0E008040        	    25: 	mov %r0, TDA_TYPE
+00:00100028 01008440        	    26: 	mov %r1, TDA_SUBTYPE
+00:0010002C 4D008028        	    27: 	rcall find_device
+00:00100030 00002840        	    28: 	mov %r10, %r0
+00:00100034 0000A870        	    29: 	ifeq %r10, 0
+00:00100038 09008027        	    30: 		rjmp find_drive
+00:0010003C 0A808284        	    31: 	add %r0, %r10, DEV_A
+00:00100040 00208440        	    32: 	mov %r1, SCREEN_BUFFER
+00:00100044 00000448        	    33: 	store %r0, %r1                      ; B:A
+00:00100048 08808284        	    34: 	add %r0, %r10, DEV_CMD
+00:0010004C 00008440        	    35: 	mov %r1, TDA_CMD_TEXT
+00:00100050 00000449        	    36: 	storew %r0, %r1
+00:00100054 00208040        	    37: 	mov %r0, SCREEN_BUFFER
+00:00100058 40008440        	    38: 	mov %r1, 0x40                       ; dark blue paper, black ink
+00:0010005C 55008028        	    39: 	rcall clr_screen
+                            	    40: 
+                            	    41: find_drive:
+00:00100060 08008040        	    42: 	mov %r0, M5FDD_TYPE
+00:00100064 01008440        	    43: 	mov %r1, M5FDD_SUBTYPE
+00:00100068 3E008028        	    44: 	rcall find_device
+00:0010006C 00002440        	    45: 	mov %r9, %r0
+00:00100070 0000A471        	    46: 	ifneq %r9, 0
+00:00100074 05008027        	    47: 		rjmp have_drive
+00:00100078 0000C04004021000	    48: 	mov %r0, str_no_drive
+00:00100080 32008028        	    49: 	rcall show
+                            	    50: no_drive:
+00:00100084 00000000        	    51: 	sleep                               ; nothing wakes it: wiring a Drive reboots the Computer
+00:00100088 FEFFBF27        	    52: 	rjmp no_drive
+                            	    53: 
+                            	    54: have_drive:
+00:0010008C 02008440        	    55: 	mov %r1, DRIVE_INT_MSG
+00:00100090 0A408697        	    56: 	storew %r9, DEV_A, %r1
+00:00100094 00008440        	    57: 	mov %r1, M5FDD_SET_INT
+00:00100098 08408697        	    58: 	storew %r9, DEV_CMD, %r1
+00:0010009C 0001BC40        	    59: 	mov %r15, 0x100                     ; interrupts on, so a Disk going in wakes the sleep below
+                            	    60: 
+                            	    61: check_disk:
+00:001000A0 10408694        	    62: 	loadw %r1, %r9, DEV_D
+00:001000A4 00008471        	    63: 	ifneq %r1, M5FDD_NO_MEDIA
+00:001000A8 05008027        	    64: 		rjmp read_disk
+00:001000AC 0000C0400D021000	    65: 	mov %r0, str_no_disk
+00:001000B4 25008028        	    66: 	rcall show
+00:001000B8 00000000        	    67: 	sleep                               ; until the Drive's media-changed interrupt
+00:001000BC F8FFBF27        	    68: 	rjmp check_disk
+                            	    69: 
+                            	    70: ; Reads sectors 0 to 15 of the Disk to RAM from 0, one 512 byte sector at a time. The library numbers a track's sectors
+                            	    71: ; from 1 and only takes 1 to 7 of its 8, so Disk sectors go head 0 sectors 1 to 7, head 1 sectors 1 to 7, then track 1,
+                            	    72: ; and so on (WriteDiskImage lays a Disk out the same way). A failed read (a Disk taken out mid-read) goes back to the
+                            	    73: ; status check.
+                            	    74: read_disk:
+00:001000C0 00009040        	    75: 	mov %r4, 0                          ; sector index
+00:001000C4 00009440        	    76: 	mov %r5, 0                          ; where it goes
+00:001000C8 01009840        	    77: 	mov %r6, 1                          ; the Drive's sector number
+00:001000CC 00009C40        	    78: 	mov %r7, 0                          ; head << 15
+00:001000D0 0000A040        	    79: 	mov %r8, 0                          ; track << 8
+                            	    80: load_sector:
+00:001000D4 07800581        	    81: 	or %r1, %r6, %r7
+00:001000D8 08400481        	    82: 	or %r1, %r1, %r8                    ; C = head << 15 | track << 8 | sector
+00:001000DC 0E408697        	    83: 	storew %r9, DEV_C, %r1
+00:001000E0 0A409697        	    84: 	storew %r9, DEV_A, %r5
+00:001000E4 00008440        	    85: 	mov %r1, 0
+00:001000E8 0C408697        	    86: 	storew %r9, DEV_B, %r1
+00:001000EC 01008440        	    87: 	mov %r1, M5FDD_READ_SECTOR
+00:001000F0 08408697        	    88: 	storew %r9, DEV_CMD, %r1
+                            	    89: wait_sector:
+00:001000F4 10408694        	    90: 	loadw %r1, %r9, DEV_D
+00:001000F8 03008470        	    91: 	ifeq %r1, M5FDD_BUSY
+00:001000FC FDFFBF27        	    92: 		rjmp wait_sector
+00:00100100 12408694        	    93: 	loadw %r1, %r9, DEV_E
+00:00100104 00008471        	    94: 	ifneq %r1, 0
+00:00100108 E5FFBF27        	    95: 		rjmp check_disk
+00:0010010C 00429584        	    96: 	add %r5, %r5, 512
+00:00100110 01009184        	    97: 	add %r4, %r4, 1
+00:00100114 01809984        	    98: 	add %r6, %r6, 1                     ; the next sector of the track,
+00:00100118 08009872        	    99: 	ifl %r6, M5FDD_SECTORS_PER_TRACK
+00:0010011C 06008027        	   100: 		rjmp next_sector
+00:00100120 01009840        	   101: 	mov %r6, 1                          ; or sector 1 of the next head,
+00:00100124 00C0DD8200800000	   102: 	xor %r7, %r7, 0x8000
+00:0010012C 00009C71        	   103: 	ifneq %r7, 0
+00:00100130 01008027        	   104: 		rjmp next_sector
+00:00100134 0001A284        	   105: 	add %r8, %r8, 0x100                 ; or of the next track's first
+                            	   106: next_sector:
+00:00100138 10009072        	   107: 	ifl %r4, DISK_SECTORS
+00:0010013C E5FFBF27        	   108: 		rjmp load_sector
+00:00100140 00008040        	   109: 	mov %r0, 0
+00:00100144 00000025        	   110: 	jmp %r0                             ; a register, never a label: the vasm rule in trillek.inc
+                            	   111: 
+                            	   112: ; The Drive's interrupt only has to wake the sleep.
+                            	   113: drive_int:
+00:00100148 00000002        	   114: 	rfi
+                            	   115: 
+                            	   116: ; Writes the string at %r0 at the top of the Screen, if there is one.
+                            	   117: show:
+00:0010014C 0000A870        	   118: 	ifeq %r10, 0
+00:00100150 00000001        	   119: 		ret
+00:00100154 00208440        	   120: 	mov %r1, SCREEN_BUFFER
+00:00100158 4F008840        	   121: 	mov %r2, 0x4F                       ; white ink
+00:0010015C 20008028        	   122: 	rcall print
+00:00100160 00000001        	   123: 	ret
+                            	   124: 
+                            	   125: ; The first Device of type %r0 and subtype %r1: its block's address in %r0, or 0 for none. Clobbers %r2 and %r3.
+                            	   126: find_device:
+00:00100164 0000C84000001100	   127: 	mov %r2, DEVICE_BLOCKS
+                            	   128: find_next:
+00:0010016C 0000C87000201100	   129: 	ifeq %r2, DEVICE_BLOCKS_END
+00:00100174 0D008027        	   130: 		rjmp find_none
+00:00100178 00808C95        	   131: 	loadb %r3, %r2, DEV_PRESENT
+00:0010017C FF008C71        	   132: 	ifneq %r3, 0xFF
+00:00100180 08008027        	   133: 		rjmp find_skip
+00:00100184 01808C95        	   134: 	loadb %r3, %r2, DEV_TYPE
+00:00100188 00000C71        	   135: 	ifneq %r3, %r0
+00:0010018C 05008027        	   136: 		rjmp find_skip
+00:00100190 02808C95        	   137: 	loadb %r3, %r2, DEV_SUBTYPE
+00:00100194 01000C71        	   138: 	ifneq %r3, %r1
+00:00100198 02008027        	   139: 		rjmp find_skip
+00:0010019C 02000040        	   140: 	mov %r0, %r2
+00:001001A0 00000001        	   141: 	ret
+                            	   142: find_skip:
+00:001001A4 00818884        	   143: 	add %r2, %r2, DEVICE_BLOCK_SIZE
+00:001001A8 F0FFBF27        	   144: 	rjmp find_next
+                            	   145: find_none:
+00:001001AC 00008040        	   146: 	mov %r0, 0
+00:001001B0 00000001        	   147: 	ret
+                            	   148: 
+                            	   149: ; Fills the text buffer at %r0 with spaces in the attribute %r1 (paper in the high nibble, ink in the low).
+                            	   150: clr_screen:
+00:001001B4 60098C40        	   151: 	mov %r3, SCREEN_BYTES
+00:001001B8 00C00C84        	   152: 	add %r3, %r3, %r0
+00:001001BC 0840848A        	   153: 	lls %r1, %r1, 8
+00:001001C0 20408481        	   154: 	or %r1, %r1, 0x20
+00:001001C4 1040888A        	   155: 	lls %r2, %r1, 16
+00:001001C8 02400481        	   156: 	or %r1, %r1, %r2                    ; two characters
+                            	   157: clr_loop:
+00:001001CC 00000448        	   158: 	store %r0, %r1
+00:001001D0 04008084        	   159: 	add %r0, %r0, 4
+00:001001D4 03000072        	   160: 	ifl %r0, %r3
+00:001001D8 FCFFBF27        	   161: 		rjmp clr_loop
+00:001001DC 00000001        	   162: 	ret
+                            	   163: 
+                            	   164: ; Writes the zero-terminated string at %r0 to the text buffer at %r1 in the attribute %r2. Clobbers %r0 to %r3.
+                            	   165: print:
+00:001001E0 0880888A        	   166: 	lls %r2, %r2, 8
+                            	   167: print_loop:
+00:001001E4 00000C47        	   168: 	loadb %r3, %r0
+00:001001E8 00008C70        	   169: 	ifeq %r3, 0
+00:001001EC 00000001        	   170: 		ret
+00:001001F0 02C00C81        	   171: 	or %r3, %r3, %r2
+00:001001F4 01000C49        	   172: 	storew %r1, %r3
+00:001001F8 02408484        	   173: 	add %r1, %r1, 2
+00:001001FC 01008084        	   174: 	add %r0, %r0, 1
+00:00100200 F8FFBF27        	   175: 	rjmp print_loop
+                            	   176: 
+                            	   177: str_no_drive:
+00:00100204 4E4F204452495645	   178: 	.asciiz "NO DRIVE"
+00:0010020C 00
+                            	   179: str_no_disk:
+00:0010020D 4E4F204449534B  	   180: 	.asciiz "NO DISK"
+00:00100214 00
+                            	   181: 
+
+
+Symbols by name:
+DEVICE_BLOCKS                    E:00110000
+DEVICE_BLOCKS_END                E:00112000
+DEVICE_BLOCK_SIZE                E:00000100
+DEV_A                            E:0000000A
+DEV_B                            E:0000000C
+DEV_C                            E:0000000E
+DEV_CMD                          E:00000008
+DEV_D                            E:00000010
+DEV_E                            E:00000012
+DEV_PRESENT                      E:00000000
+DEV_SUBTYPE                      E:00000002
+DEV_TYPE                         E:00000001
+DISK_SECTORS                     E:00000010
+DRIVE_INT_MSG                    E:00000002
+M5FDD_BUSY                       E:00000003
+M5FDD_NO_MEDIA                   E:00000000
+M5FDD_READ_SECTOR                E:00000001
+M5FDD_SECTORS_PER_TRACK          E:00000008
+M5FDD_SET_INT                    E:00000000
+M5FDD_SUBTYPE                    E:00000001
+M5FDD_TYPE                       E:00000008
+SCREEN_BUFFER                    E:00002000
+SCREEN_BYTES                     E:00000960
+STACK_TOP                        E:00020000
+TDA_CMD_TEXT                     E:00000000
+TDA_SUBTYPE                      E:00000001
+TDA_TYPE                         E:0000000E
+VECTOR_TABLE                     E:00010000
+boot                             A:00100000
+check_disk                       A:001000A0
+clr_loop                         A:001001CC
+clr_screen                       A:001001B4
+drive_int                        A:00100148
+find_device                      A:00100164
+find_drive                       A:00100060
+find_next                        A:0010016C
+find_none                        A:001001AC
+find_skip                        A:001001A4
+have_drive                       A:0010008C
+load_sector                      A:001000D4
+next_sector                      A:00100138
+no_drive                         A:00100084
+print                            A:001001E0
+print_loop                       A:001001E4
+read_disk                        A:001000C0
+show                             A:0010014C
+str_no_disk                      A:0010020D
+str_no_drive                     A:00100204
+wait_sector                      A:001000F4
+
+Symbols by value:
+00000000 M5FDD_NO_MEDIA
+00000000 DEV_PRESENT
+00000000 M5FDD_SET_INT
+00000000 TDA_CMD_TEXT
+00000001 M5FDD_SUBTYPE
+00000001 DEV_TYPE
+00000001 TDA_SUBTYPE
+00000001 M5FDD_READ_SECTOR
+00000002 DEV_SUBTYPE
+00000002 DRIVE_INT_MSG
+00000003 M5FDD_BUSY
+00000008 M5FDD_TYPE
+00000008 M5FDD_SECTORS_PER_TRACK
+00000008 DEV_CMD
+0000000A DEV_A
+0000000C DEV_B
+0000000E TDA_TYPE
+0000000E DEV_C
+00000010 DISK_SECTORS
+00000010 DEV_D
+00000012 DEV_E
+00000100 DEVICE_BLOCK_SIZE
+00000960 SCREEN_BYTES
+00002000 SCREEN_BUFFER
+00010000 VECTOR_TABLE
+00020000 STACK_TOP
+00100000 boot
+00100060 find_drive
+00100084 no_drive
+0010008C have_drive
+001000A0 check_disk
+001000C0 read_disk
+001000D4 load_sector
+001000F4 wait_sector
+00100138 next_sector
+00100148 drive_int
+0010014C show
+00100164 find_device
+0010016C find_next
+001001A4 find_skip
+001001AC find_none
+001001B4 clr_screen
+001001CC clr_loop
+001001E0 print
+001001E4 print_loop
+00100204 str_no_drive
+0010020D str_no_disk
+00110000 DEVICE_BLOCKS
+00112000 DEVICE_BLOCKS_END

@@ -8,13 +8,15 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 
 ### Computers and Devices
 
-- Every placeable Computer runs a TR3200 booting `roms/type1.ffi`. The Part type fixes the CPU and the ROM.
+- Every placeable Computer (`computer`, `computer_small`, `supercomputer`) runs a TR3200 booting the Boot ROM,
+  `roms/boot.ffi`, which loads the program on the Disk its Drive holds (see Boot ROM, Drives and Disks). The Vidstand
+  keeps vcomputer's `roms/type1.ffi`, so its typing demo needs no Drive. The Part type fixes the CPU and the ROM.
 - A Computer powers on and boots as soon as it is placed or loaded. There is no power switch. A Screen shows its
   placeholder until a Computer first drives it.
 - A Computer steps at its CPU's clock as a fixed number of cycles per Tick, on the Server only. Clients receive the
   Screen's contents as Stream Replication deltas.
-- Two Device types exist: the Screen (output) and the Keyboard (input). A new Device type can be added without
-  changing the Computer or the existing Devices.
+- Three Device types exist: the Screen (output), the Keyboard and the Drive (input). A new Device type can be
+  added without changing the Computer or the existing Devices.
 - Some Part types bundle a Computer with its Devices, prewired and never rewired: the `vidstand` (Computer, Screen
   and Keyboard) and `computer_small` (Computer and Screen). Their Computers still take more Devices by Wire.
 
@@ -31,9 +33,35 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 - Limits: both ends on one Structure, at most one Wire per pair of Parts, a Device wired to at most one Computer, and
   32 slots per Computer. Plain blocks can't be wired. Only the second end has to be within Interaction Range, so a
   Player can walk between picks.
-- Plugging a Device in reboots its Computer, because `type1` looks for Devices only at boot. Unplugging, whether by
-  removing a Wire or the Device, never reboots, and the Computer keeps running with an empty slot.
+- Plugging a Device in reboots its Computer, because the Boot ROM and the programs look for Devices only at start.
+  Unplugging, whether by removing a Wire or the Device, never reboots, and the Computer keeps running with an empty
+  slot.
 - Removing a Computer leaves its Devices in place, blank and inert, ready to wire to another.
+
+### Boot ROM, Drives and Disks
+
+- A Drive is a small squarish box, wired to a Computer like a Screen. It holds one Disk, which ships with the game as a
+  raw program binary in `assets/disks/` (`type1` and `airlock` so far). A new Drive holds `airlock`, which doesn't ship
+  yet, so until it does a new Drive is empty.
+- The Boot ROM scans the Computer's slots for its first Drive and first Screen. With a readable Disk it loads the first
+  8 KiB of it into RAM at 0 and runs it. With no Drive it writes `NO DRIVE` on the Screen, if there is one, and waits;
+  wiring a Drive reboots the Computer. With a Drive holding no Disk it writes `NO DISK` and sleeps until a Disk goes
+  in, then loads, with no rewiring.
+- A program jumps to the Boot ROM's warm-reboot entry to load again without a power cycle. Every shipped program asks
+  its Drive for an interrupt on a Disk change and warm-reboots on it, so a swapped Disk takes over.
+- The `type1` Disk echoes the Computer's Keyboard on its Screen, as the Computers' ROM did before the Boot ROM.
+- Which Disk a Drive holds is its Part state, `{"disk":"<name>"}`, saved and replicated like a Door's. The Server writes
+  a working copy of the Disk for each Drive (a write-protected VCD image under `<save>.d/drives/`, or a temporary
+  directory for a Server with no save, keyed by the Structure and the Drive's Cell) and inserts it, so two Drives
+  with the same Disk never share a file. The working copy is rewritten whenever the Drive gets its Disk (placing,
+  loading) and never read back, so an updated shipped Disk reaches the next load.
+- A Drive naming a Disk that doesn't ship (or won't fit its 320 KiB) holds nothing and the Server logs a warning. Its
+  Part state keeps the name. Removing the Drive deletes its working copy.
+- The Computer's record saves a Drive with an empty state. After a restart the Server inserts the named Disk again,
+  and a read in progress is lost.
+- The programs are assembly in `programs/`, built into `assets/roms/boot.ffi` and `assets/disks/*.bin` with listings
+  beside the source by `tools/assemble-programs.sh` (run by hand; CMake and CI never assemble). Programs jump and call
+  to labels only with `rjmp`/`rcall` (vasm's absolute-jump bug, ADR 0013), which `programs/trillek.inc` states.
 
 ### Focus
 
@@ -58,7 +86,7 @@ interrupt, and the random number sequence.
   state-restore fix.
 - [Computers in their own world](../../.scratch/backlog/issues/28-computers-in-their-own-world.md): only if profiling
   says so.
-- [Further Device types](../../.scratch/backlog/issues/04-further-device-types.md): beeper, RTC, floppy and the rest
+- [Further Device types](../../.scratch/backlog/issues/04-further-device-types.md): beeper, RTC and the rest
   the library offers.
 - Interest management: the brief wants Screen state sent only to the Clients that can see it. The netcode leaves room
   for it, and today every Client receives every Screen.

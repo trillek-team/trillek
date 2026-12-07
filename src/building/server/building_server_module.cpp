@@ -9,6 +9,7 @@
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/placing.hpp"
+#include "building/server/drive_server.hpp"
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
@@ -232,6 +233,7 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 		.add<engine::ecs::FixedStep>();
 
 	RegisterWiringServer(world);
+	RegisterDriveServer(world);
 
 	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
 	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {

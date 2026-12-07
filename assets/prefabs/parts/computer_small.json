@@ -37,7 +37,7 @@
 			"components": {
 				"computer": {
 					"cpu": "tr3200",
-					"rom": "roms/type1.ffi"
+					"rom": "roms/boot.ffi"
 				}
 			}
 		},

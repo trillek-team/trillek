@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/server/building_server_module.hpp"
@@ -325,4 +326,40 @@ TEST(AvatarPrefab, an_avatar_collides_with_the_world_but_not_another_avatar) {
 	EXPECT_EQ(body.layer, engine::physics::CollisionLayer::Player);
 	EXPECT_EQ(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Player), 0U);
 	EXPECT_NE(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Default), 0U);
+}
+TEST_F(ServerSeed, a_drives_disk_survives_a_save_and_restart_and_its_working_copy_is_rewritten_on_load) {
+	using trillek::building::DrivePayload;
+	const std::filesystem::path copy = std::filesystem::path(save.string() + ".d") / "drives" / "1_0_1_0.vcd";
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		trillek::building::PartList parts;
+		parts.parts.push_back({.type = std::string(trillek::building::kRootPartType), .anchor = {0, 0, 0}});
+		parts.parts.push_back({.type = "drive", .anchor = {0, 1, 0}});
+		trillek::building::StartStructure(
+			maker.World(),
+			{.origin = {1.0F, 5.0F, 0.0F}},
+			std::move(parts),
+			{},
+			std::nullopt,
+			{.entries = {{.anchor = {0, 1, 0}, .payload = DrivePayload("type1")}}}
+		);
+		maker.Step(kTick);
+		maker.Save();
+		ASSERT_TRUE(std::filesystem::exists(copy)) << "placing the Drive wrote no working copy";
+	}
+	std::filesystem::remove(copy);
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+	server.Step(kTick);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(DoorPayloadIn(server.World()), DrivePayload("type1")) << "the Disk the Drive names didn't survive";
+	ASSERT_TRUE(std::filesystem::exists(copy)) << "loading didn't rewrite the working copy";
+	// A VCD image: the "VCD" magic, write-protect set (byte 5), and the Disk's binary from the first sector (0x20).
+	const std::string image = ReadFile(copy);
+	const std::string binary = ReadFile(std::filesystem::path(TRILLEK_ASSET_DIR) / "disks" / "type1.bin");
+	ASSERT_GE(image.size(), 0x20 + binary.size());
+	EXPECT_EQ(image.substr(0, 3), "VCD");
+	EXPECT_EQ(image[5], 1) << "the working copy isn't write-protected";
+	EXPECT_EQ(image.substr(0x20, binary.size()), binary);
 }

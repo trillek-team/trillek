@@ -6,6 +6,7 @@
 #include "building/placing.hpp"
 #include "building/structure.hpp"
 #include "computers/computer_module.hpp"
+#include "computers/drive.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
 #include "netcode/commands.hpp"
@@ -102,7 +103,9 @@ bool HasWire(const WireList& list, const WireEntry& wire) {
 	return std::ranges::any_of(list.wires, [&](const WireEntry& w) { return w.a == wire.a && w.b == wire.b; });
 }
 
-bool IsDeviceEntity(const flecs::entity entity) { return entity.has<computers::Screen>() || entity.has<computers::Keyboard>(); }
+bool IsDeviceEntity(const flecs::entity entity) {
+	return entity.has<computers::Screen>() || entity.has<computers::Keyboard>() || entity.has<computers::Drive>();
+}
 
 flecs::entity ComputerOf(const flecs::entity part) {
 	flecs::entity found;
@@ -139,7 +142,7 @@ std::expected<WireEntry, std::string> CheckPlaceWire(const flecs::entity placer,
 	const WireKind kindA = WireKindOf(ends->partA);
 	const WireKind kindB = WireKindOf(ends->partB);
 	if (kindA == WireKind::None || kindB == WireKind::None) {
-		return std::unexpected("only Computers, Screens and Keyboards can be wired");
+		return std::unexpected("only Computers, Screens, Keyboards and Drives can be wired");
 	}
 	const WireEntry wire = MakeWire(command.a.anchor, command.b.anchor);
 	const auto& list = ends->structure.get<WireList>();

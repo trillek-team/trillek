@@ -16,6 +16,7 @@
 
 #include <dcpu16n/dcpu16n.hpp>
 #include <devices/gkeyb.hpp>
+#include <devices/m5fdd.hpp>
 #include <devices/tda.hpp>
 #include <tr3200/tr3200.hpp>
 #include <vcomputer.hpp>
@@ -87,7 +88,9 @@ std::string CaptureDcpu16n(const computer::VComputer& vc) {
 	return netcode::Base64Encode({reinterpret_cast<const std::uint8_t*>(&state), sizeof(state)});
 }
 
-// Each plugged-in Screen's and Keyboard's state, by slot. A library device of another type saves nothing.
+// Each plugged-in Screen's, Keyboard's and Drive's state, by slot. A Drive's is empty, since the library gives it
+// no state: the Disk it holds is its Part's Part state, which a load inserts again. A library device of another type
+// saves nothing.
 json CaptureDevices(computer::VComputer& vc) {
 	json devices = json::array();
 	for (unsigned slot = 0; slot < computer::MAX_N_DEVICES; ++slot) {
@@ -123,6 +126,9 @@ json CaptureDevices(computer::VComputer& vc) {
 				 {"int_msg", state.int_msg},
 				 {"do_int", state.do_int}}
 			);
+		}
+		else if (dynamic_cast<const computer::m5fdd::M5FDD*>(device.get()) != nullptr) {
+			devices.push_back({{"slot", slot}, {"type", "drive"}});
 		}
 	}
 	return devices;
