@@ -82,6 +82,12 @@ Writes the hub's Doors to `assets/models/parts/`: `door_2x3`, `door_4x3` and `do
   prints its panels' colors and open offsets, which the prefab's `material` and `door_panel` copy, and the hub box it
   came from.
 
+`door_3x3`, the airlock's octagonal Door, is cut from `Airlock1_Cube.052`: the frame is its 3 x 3 m plate with the
+octagonal hole, and its one leaf, drawn closed (a shallow pyramid over a flat back), is rebuilt as a convex solid from the
+art's rings and split at x = 0 into `door_3x3_panel_left.glb` and `door_3x3_panel_right.glb`, each capped at the cut. Both
+panels take the leaf's color and open offsets of +-1.45 m, which clear the hole. The prefab's open collider is a 1 m box
+over each of the plate's four corners, written by hand.
+
 ## `export_button.py`
 
     python tools/hub/export_button.py

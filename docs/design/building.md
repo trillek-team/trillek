@@ -62,7 +62,7 @@ a Dedicated Server after one round trip, with the Ghost staying up until it arri
 
 ### Part types
 
-There are 28, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
+There are 29, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
 
 | Group | Types |
 |---|---|
@@ -71,7 +71,7 @@ There are 28, picked from the hotbar ([Interface](interface.md#the-hud)) in this
 | Hub blocks | `hub_floor`, `hub_floor_marked`, `hub_wall`, `hub_ceiling`, `hub_ramp` (1 m up over 2 m) ([The hub](hub.md)) |
 | Hub screens and computers | `wide_screen` (6×2), `small_screen`, `tiny_screen`, `computer_small` (with its own Screen), `console`, `console_controls`, `supercomputer` (20×5×20) |
 | Lighting | `lamp`: a point light in the hub's wall light, which attaches by its back first, so on a wall it hangs at the top, along it; no collider, so an Avatar walks through it |
-| Doors | `door_2x3`, `door_4x3`, `door_6x4` |
+| Doors | `door_2x3`, `door_4x3`, `door_6x4`, `door_3x3` (the airlock's octagon: a 3 m square plate with an octagonal hole, one leaf that splits down the middle into two panels sliding sideways, and in its open state only the plate's four corners block, leaving the 1 m floor gap clear) |
 | Buttons | `button`: a light-green plate, 0.4 m square, on the back of its Cell, which attaches by its back only and has no state ([Computers](computers.md#buttons)) |
 | Railings | `railing_1`, `railing_5` (1 and 5 m), `railing_corner`: 1 m high along the middle of their Cells, a Lamp can sit on top |
 

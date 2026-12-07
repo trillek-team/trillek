@@ -41,11 +41,12 @@ inline constexpr std::string_view kPartsScope = "parts";
 
 // The Part types this build ships, in the order the hotbar and the wheel go through them. The number keys pick the
 // first few, key 1 the first.
-inline constexpr std::array<std::string_view, 28> kPartTypes{
+inline constexpr std::array<std::string_view, 29> kPartTypes{
 	"root", "cube", "wedge", "computer", "screen", "keyboard", "vidstand",
 	"hub_floor", "hub_floor_marked", "hub_wall", "hub_ceiling", "hub_ramp",
 	"wide_screen", "small_screen", "tiny_screen", "computer_small", "console", "console_controls", "supercomputer",
 	"lamp", "door_2x3", "door_4x3", "door_6x4", "railing_1", "railing_5", "railing_corner", "drive", "button",
+	"door_3x3",
 };
 
 // The Part type a Structure grows out of.

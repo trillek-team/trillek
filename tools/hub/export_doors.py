@@ -6,6 +6,7 @@ meshes), in `assets/models/parts/`.
 See README.md beside this file for what it needs and writes.
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -29,6 +30,13 @@ LIGHT_LEAF = "Front_panel"
 DARK_LEAF = "Plastic"
 # How far a closed panel's outer edge stays inside the frame's side, so it never fights the side's face.
 PANEL_INSET = 0.01
+# The octagonal Door, cut from the airlock object: a 3 x 3 m plate with an octagonal hole and one closed leaf. The leaf's
+# rim stands on the octagon this far (m) from the center along its longer axis, and each half of it slides this far
+# sideways, clear of the hole's widest point.
+AIRLOCK = "Airlock1_Cube.052"
+OCTAGON_SIZE = 3
+RIM = 1.371
+OCTAGON_OPEN = 1.45
 EPSILON = 1e-3
 
 
@@ -156,12 +164,130 @@ def export_door(name, wide, tall, frames, materials):
     raise SystemExit(f"{DOORS} has no {wide} x {tall} frame at least {MIN_DEPTH} m deep")
 
 
+def clip(polygon, side):
+    """The part of a convex polygon (3D points) with `side` * x >= 0, and the points where it crosses x = 0."""
+    kept, cut = [], []
+    for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+        inside_a, inside_b = side * a[0] >= -EPSILON / 100, side * b[0] >= -EPSILON / 100
+        if inside_a:
+            kept.append(a)
+            if abs(a[0]) < EPSILON / 100:
+                cut.append(a)
+        if inside_a != inside_b and abs(a[0]) >= EPSILON / 100 and abs(b[0]) >= EPSILON / 100:
+            t = a[0] / (a[0] - b[0])
+            crossing = tuple(p + t * (q - p) for p, q in zip(a, b))
+            kept.append(crossing)
+            cut.append(crossing)
+    return kept, cut
+
+
+def octagon_leaf(name, wide, tall, frame, middle, turns):
+    """The octagonal Door's one leaf, closed in the art (a shallow pyramid in front of a flat back, the hole's rim
+    between), as the two halves either side of x = 0, each a convex solid in the Part's frame: {-1 or 1: triangles}."""
+
+    def in_part(position):
+        return blocks.turn_y(blocks.sub(position, middle), turns)
+
+    def ring(points):
+        points = sorted({tuple(round(c, 4) for c in p) for p in points}, key=lambda p: math.atan2(p[1], p[0]))
+        if len(points) != 8:
+            raise SystemExit(f"{name}: the leaf's ring has {len(points)} corners, not 8")
+        return points
+
+    front = [in_part(c[0]) for t in frame[LIGHT_LEAF] for c in t]
+    base = max(p[2] for p in front)
+    # The art's apex is a hair off the axis; on it, the halves meet in a point.
+    apex = (0.0, 0.0, min(p[2] for p in front))
+    front_ring = ring([p for p in front if near(p[2], base)])
+    # The back of the leaf: the plastic's flat face behind the pyramid, a ring a little wider than its base.
+    back_z = min(p[2] for t in frame[DARK_LEAF] for c in t for p in [in_part(c[0])] if p[2] > base + EPSILON
+                 and max(abs(p[0]), abs(p[1])) < tall / 2 - 0.05)
+    back_ring = ring([p for t in frame[DARK_LEAF] for c in t for p in [in_part(c[0])]
+                      if near(p[2], back_z) and max(abs(p[0]), abs(p[1])) < tall / 2 - 0.05 and abs(p[0]) + abs(p[1]) > 0.5])
+    polygons = [[apex, a, b] for a, b in zip(front_ring, front_ring[1:] + front_ring[:1])]
+    for (a, b), (c, d) in zip(zip(front_ring, front_ring[1:] + front_ring[:1]), zip(back_ring, back_ring[1:] + back_ring[:1])):
+        polygons.append([a, b, d, c])
+    polygons.append(back_ring)
+    solid = [apex, *front_ring, *back_ring]
+    inside = [sum(p[a] for p in solid) / len(solid) for a in range(3)]
+
+    def outward(polygon):
+        n = blocks.cross(blocks.sub(polygon[1], polygon[0]), blocks.sub(polygon[2], polygon[0]))
+        center = [sum(p[a] for p in polygon) / len(polygon) for a in range(3)]
+        return polygon if blocks.dot(n, blocks.sub(center, inside)) >= 0 else polygon[::-1]
+
+    polygons = [outward(p) for p in polygons]
+    halves = {}
+    for side in (-1, 1):
+        faces, cuts = [], []
+        for polygon in polygons:
+            kept, cut = clip(polygon, side)
+            if len(kept) >= 3:
+                faces.append(kept)
+            cuts += cut
+        # The same corner comes from each face it is on, a hair apart.
+        points = sorted({tuple(round(c, 2) for c in p): p for p in cuts}.values())
+        middle_yz = [sum(p[a] for p in points) / len(points) for a in range(3)]
+        points.sort(key=lambda p: math.atan2(p[2] - middle_yz[2], p[1] - middle_yz[1]))
+        # The cap faces away from the half it closes, toward x = 0's other side.
+        cap = points
+        n = blocks.cross(blocks.sub(cap[1], cap[0]), blocks.sub(cap[2], cap[0]))
+        faces.append(cap if n[0] * side < 0 else cap[::-1])
+        halves[side] = [(tuple(p) for p in (face[0], face[i], face[i + 1])) for face in faces for i in range(1, len(face) - 1)]
+        halves[side] = [tuple(t) for t in halves[side]]
+    return halves
+
+
+def export_octagon_door(name, frames, materials):
+    """Writes the octagonal Door: the square plate with its octagonal hole as the frame, and its one leaf, split down the
+    middle, as the two panels, which slide sideways."""
+    for frame in frames:
+        if LIGHT_LEAF not in frame:
+            continue
+        low, high = bounds(frame)
+        size = [h - l for l, h in zip(low, high)]
+        along_z = size[2] > size[0]
+        width, depth = (size[2], size[0]) if along_z else (size[0], size[2])
+        if abs(width - OCTAGON_SIZE) > SIZE_TOLERANCE or abs(size[1] - OCTAGON_SIZE) > SIZE_TOLERANCE:
+            continue
+        turns = 1 if along_z else 0
+        middle = [(l + h) / 2 for l, h in zip(low, high)]
+        spec = blocks.DecorPart(name, name, (OCTAGON_SIZE, OCTAGON_SIZE, 1), ("c", "c", "c"), turns)
+
+        def in_part(position):
+            return blocks.turn_y(blocks.sub(position, middle), turns)
+
+        def is_leaf(triangle):
+            # The leaf's own triangles: those on its apex, and its rim, the octagon ring at the front of the hole.
+            for corner in triangle:
+                x, y, _ = in_part(corner[0])
+                if abs(x) < EPSILON and abs(y) < EPSILON:
+                    return True
+                if abs(max(abs(x), abs(y)) - RIM) < 0.005:
+                    return True
+            return False
+
+        body = {m: [t for t in triangles if not is_leaf(t)] for m, triangles in frame.items() if m != LIGHT_LEAF}
+        _, center, half, _ = blocks.export_part(spec, body, materials)
+        halves = octagon_leaf(name, OCTAGON_SIZE, OCTAGON_SIZE, frame, middle, turns)
+        color = [blocks.srgb_byte(c) for c in materials[LIGHT_LEAF]["color"]]
+        for side, triangles in halves.items():
+            which = "left" if side < 0 else "right"
+            blocks.write_glb(blocks.OUT / f"{name}_panel_{which}.glb", f"{name}_panel_{which}",
+                             [(corners, [(0.0, 0.0)] * 3) for corners in triangles])
+            print(f"    panel_{which}: {LIGHT_LEAF} {color}, open offset [{side * OCTAGON_OPEN}, 0, 0]")
+        print(f"{name}: hub box at {[round(l, 2) for l in low]}, collider offset {center}, half extents {half}")
+        return
+    raise SystemExit(f"the airlock has no {OCTAGON_SIZE} x {OCTAGON_SIZE} frame")
+
+
 def main():
     decor = blocks.read_decor(blocks.HUB / "hub.obj")
     materials = blocks.read_materials(blocks.HUB / "hub.mtl")
     everything = pieces(decor[DOORS])
     for name, wide, tall in SIZES:
         export_door(name, wide, tall, everything, materials)
+    export_octagon_door("door_3x3", pieces(decor[AIRLOCK]), materials)
 
 
 if __name__ == "__main__":
