@@ -35,6 +35,11 @@ jobs:
           testPreset: desktop-test-release
           testPresetAdditionalArgs: "['--output-on-failure']"
 
+      # Configure is where vcpkg builds ports, so save them even when a later build or test fails.
+      - name: Save vcpkg binary cache
+        if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
+        uses: $/.github/actions/save-vcpkg-cache
+
       # Upload artifacts for desktop builds
       - name: Upload Desktop Build Artifact
         uses: actions/upload-artifact@v7
