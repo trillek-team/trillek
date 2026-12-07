@@ -2,21 +2,23 @@
 
 Trillek is a multiplayer game built on the game framework (Flecs 4.x ECS, Raylib, Jolt, AngelScript), imported as a
 library. It has a Client and a Dedicated Server, both built from the same feature code. It succeeds the frozen legacy
-codebase at `D:\src\tec`, which is reference only.
+codebase TEC ([adam4813/tec](https://github.com/adam4813/tec)), which is reference only.
 
 ## Orientation
 
-- `CODING_STANDARDS.md` holds the design principles and style. Skim it before writing code and lean on it in review.
-- `GLOSSARY.md` is the project's vocabulary. Use its words in code and docs rather than the synonyms under _Avoid_.
+- `CODING_STANDARDS.md` holds the design principles, the ECS rules and style, the Framework's that Trillek follows
+  included. Skim it before writing code and lean on it in review.
+- `GLOSSARY.md` is the project's vocabulary, the Framework terms Trillek uses included. Use its words in code and docs
+  rather than the synonyms under _Avoid_.
 - `docs/game-brief.md` says what the game is meant to become, kept to what shapes technical decisions.
 - `docs/design/` says how each area of the game plays today and what it ruled out. Read the area's file before
   changing how a feature behaves, and update it when a feature lands.
 - `docs/adr/` holds decisions and their reasons. If your work cuts against one, say so and explain why, rather than
   quietly overriding it.
-- The Framework's own coding standards, glossary and ADRs (ECS, platform, scripting, scenes) apply here and are not
-  repeated. The fetched Framework source is at `build/desktop-test/_deps/game_framework-src` (or the local source
-  override if one is set). Read it by absolute path or `git -C`, keeping your shell's working directory outside
-  `_deps`; a shell parked there locks the directory and the next configure fails to replace it.
+- The Framework's ADRs (ECS, platform, scripting, scenes) apply here and are not repeated; they are cited as
+  "Framework ADR". The fetched Framework source is at `build/desktop-test/_deps/game_framework-src` (or the
+  local source override if one is set). Read it by absolute path or `git -C`, keeping your shell's working directory
+  outside `_deps`; a shell parked there locks the directory and the next configure fails to replace it.
 - The `flecs-systems` skill is worth loading before writing or debugging Flecs code. It has the patterns and the gotchas
   that cause crashes.
 

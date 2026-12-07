@@ -16,6 +16,11 @@ at that tag, so every commit builds against one vcpkg baseline. If a configure k
 Delete the `-subbuild` and `-tmp` dirs too if the configure still fails to populate, and pass
 `-DFETCHCONTENT_FULLY_DISCONNECTED=OFF` once if a failed configure left it cached ON.
 
+`CODING_STANDARDS.md`, `GLOSSARY.md` and the `flecs-systems` skill (`.claude/skills/`) adapt the Framework's own at a
+named version. With each bump, diff the Framework's `CODING_STANDARDS.md`, `docs/GLOSSARY.md` and
+`.github/skills/flecs-systems/` between the old and new tags, port what applies to Trillek, and move the version each
+file names.
+
 ## vcpkg
 
 Dependencies come from vcpkg, with `VCPKG_ROOT` pointing at a bootstrapped checkout. `vcpkg.json` lists the

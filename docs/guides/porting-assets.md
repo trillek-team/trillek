@@ -6,8 +6,8 @@ once, commit the result in its final form, keep no conversion script, and give t
 ## Steps
 
 1. **Convert** in your scratchpad, never in the repo. Python 3 with `numpy` and `pygltflib` in a venv covers glTF.
-   Read TEC's loader for the format (`D:\src\tec\client\resources\`) and reproduce its math rather than trusting a
-   third-party importer.
+   Read TEC's loader for the format (`client/resources/` in [adam4813/tec](https://github.com/adam4813/tec)) and
+   reproduce its math rather than trusting a third-party importer.
 2. **Name** the output per ADR 0002: snake_case files, and materials and objects named for what they are, not
    Blender's `Material` or `Cube.001`. Keep the asset under `assets/models/` (or the matching folder for its type).
 3. **Validate** each `.glb` with the Khronos validator until it reports 0 errors. Explain any warning you keep in the
@@ -94,7 +94,7 @@ with `LoadModel` and `LoadModelAnimations` and print the counts. For screenshots
 then `LoadImageFromTexture`, `ImageFlipVertical` and `ExportImage`. Pose with `UpdateModelAnimation(model, anim,
 frame)` at several frames across the loop.
 
-**Blender render.** Blender 4.5 is installed under `C:\Program Files\Blender Foundation\`. Run it headless with
+**Blender render.** With Blender 4.5 or later, run it headless with
 `blender -b --factory-startup --python shots.py -- <out-dir>`. In the script:
 - import with `bpy.ops.import_scene.gltf`;
 - use the `BLENDER_WORKBENCH` engine, with `display.shading.color_type = "TEXTURE"` and `show_backface_culling =

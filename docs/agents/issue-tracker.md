@@ -106,9 +106,9 @@ Used by `/wayfinder`. Planning stays local: the **map** is a file with one **chi
 
 ### Conventions every handoff follows
 
-- **Two repos.** Framework slices go to the Framework's tracker, `d:/src/prototypes/pinball/.scratch/<feature>/issues/`,
-  written without assuming Trillek. Trillek slices are GitHub sub-issues as above. Blockers across repos are named in
-  the issue body (an absolute path or a `game-framework#NN`), since GitHub can't link them.
+- **Two repos.** Framework slices go to the Framework's tracker, GitHub issues on `adam4813/game-framework`, written
+  without assuming Trillek. Trillek slices are GitHub sub-issues as above. A blocker in the other repo is named in the
+  issue body as `adam4813/game-framework#NN` or `trillek-team/trillek#NN`.
 - **Specs.** One per repo. Implementation decisions state the final decided contract and name the resolved planning
   decisions for the why; slices link their spec section rather than repeating it.
 - **Acceptance baseline.** Every slice: a clean Debug build with no new warnings. Every Trillek slice: a Flecs REST

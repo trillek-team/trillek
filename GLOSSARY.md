@@ -1,8 +1,9 @@
 # Trillek
 
-A multiplayer game built on the game framework as an imported library. Successor to the frozen legacy codebase in
-`D:\src\tec`. Framework vocabulary (Module, Scene, EngineContext, …) is defined by the framework's own glossary and not
-redefined here.
+A multiplayer game built on the game framework as an imported library. Successor to the frozen legacy codebase TEC
+([adam4813/tec](https://github.com/adam4813/tec)). The Framework's vocabulary that Trillek uses is under **Framework** and **Time**, adapted from the
+Framework's `docs/GLOSSARY.md` at v0.13.0; when the Framework is bumped, port what changed
+(`docs/guides/build-system.md`, "The Framework").
 
 ## Language
 
@@ -48,6 +49,83 @@ _Avoid_: server-side module
 A Module that only a Client's world imports, never a Server's.
 _Avoid_: client-side module
 
+## Framework
+
+**EngineContext**:
+The Framework's root object: it owns a `flecs::world` and its Platform, imports the Framework's Modules in dependency
+order, and exposes non-owning handles as Singletons so any system can reach them without a global.
+_Avoid_: engine root, engine manager
+
+**Module**:
+A C++ class imported into a world with `world.import<T>()`. Its constructor registers its components, systems and
+observers, and imports the Modules it depends on.
+_Avoid_: plugin, subsystem, manager
+
+**Platform**:
+The interface (`engine::platform::Platform`) over Raylib and every windowing, rendering and input call. Game code calls
+the Platform, never Raylib, so it runs headless in tests and on the Dedicated Server.
+_Avoid_: backend, Raylib wrapper, renderer
+
+**Scene**:
+A distinct screen or game state, such as the Start screen or the hangar: a C++ class deriving from the Framework's
+scene base. Each Scene owns its Pipelines, and only one Scene is active at a time.
+_Avoid_: screen, state, level (a Level is data loaded inside a Scene)
+
+**Level**:
+A JSON file (`*.level.json`) that declares an entity tree: names, components and children. A Scene loads it; it is
+data, not a Scene.
+_Avoid_: map, world file, scene file
+
+**File Reference**:
+A JSON string `"@file:<path>"` that stands in for the whole JSON document at `<path>`, resolved against the directory
+of the file holding it. Levels use them to share an entity tree written once.
+_Avoid_: include
+
+**Pipeline**:
+A Scene's filtered sequence of systems that Flecs runs: a Frame Pipeline, a paused Pipeline without the Pausable
+systems, and a fixed-step Pipeline that each Tick runs.
+_Avoid_: system pipeline, execution graph
+
+**Phase**:
+The slot within a Pipeline that decides when a system runs relative to others, set with `.kind(phase)`: the Flecs
+phases plus the Framework's `OnUI` (2D on top of 3D) and `OnDebugUI`.
+_Avoid_: stage, step
+
+**Tag**:
+A zero-size component used only for filtering. A component that carries data is never called a Tag.
+_Avoid_: marker, flag component
+
+**Singleton**:
+A component stored on the world entity itself (`world.set<T>({})`) rather than on an ordinary entity, for state the
+whole world shares.
+_Avoid_: global component, world component
+
+**World Logger**:
+A world's own named logger, read through `engine::ecs::Log(world)`. It shares the default log's sinks, so a Client's
+world and its Integrated Server's write one log, each line labeled with the world that wrote it.
+_Avoid_: per-world sink
+
+**Transform**:
+The authorable local position, rotation (Euler radians) and scale of an entity relative to its parent, or the origin
+when it has none. Game code writes only `Transform`.
+_Avoid_: local transform, position component
+
+**WorldTransform**:
+The computed world-space position, rotation, scale and matrix, derived from `Transform` by the Framework or written by
+the physics backend for a dynamic body. A direct write is overwritten the next Frame.
+_Avoid_: world position, global transform
+
+**Character Body**:
+An entity's physical presence as a walking character: a capsule that moves at the velocity it is given, falls under
+its Gravity, stays on the ground, climbs slopes and steps, and slides along walls. It knows nothing of input. Each
+Avatar simulated on its own Client or the Server has one; the Avatar body drawn for it does not.
+_Avoid_: character controller, player controller, kinematic body
+
+**Gravity**:
+The single acceleration an entity is subject to, which also defines its up. An entity without its own uses the
+world's, and nothing blends sources.
+_Avoid_: gravity source, gravity field
+
 ## Time
 
 **Tick**:
@@ -58,6 +136,21 @@ _Avoid_: frame, step, update
 **Frame**:
 One pass of input and rendering. A Frame runs zero or more Ticks, and Frames and Ticks run at independent rates.
 _Avoid_: tick
+
+**FixedStep**:
+A Tag on a simulation system that runs it on the Tick, in the fixed-step Pipeline, instead of once per Frame. It needs
+no Pausable, since pause stops the whole fixed step.
+_Avoid_: fixed update, interval system
+
+**FrameSample**:
+A Tag on a system that samples input once per Frame, before the Frame's Ticks, so every Tick and the rest of the Frame
+see the same sample.
+_Avoid_: pre-tick system, input phase
+
+**Pausable**:
+A Tag on a per-Frame simulation system that leaves it out of the paused Pipeline. Input, rendering, UI and audio
+systems omit it.
+_Avoid_: pause-aware
 
 **Presentation**:
 What a Game shows or plays to its Player, derived from simulation state: animation, particles, the camera, a Screen's
@@ -82,7 +175,7 @@ _Avoid_: player entity, pawn, character
 
 **Avatar body**:
 What a Client draws for an Avatar: the round floating `botplay` model, a child of the Avatar centered on its eye, tilted
-by where its Player looks. Presentation only, with no physics: not the Avatar's character body, which the Framework
+by where its Player looks. Presentation only, with no physics: not the Avatar's Character Body, which the Framework
 simulates. The own Avatar's is hidden from its first-person view.
 _Avoid_: bot (a bot is a User driving a Player), model, mesh
 
