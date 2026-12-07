@@ -8,7 +8,7 @@
 #include "building/cell.hpp"
 
 // What the Server does with a Drive's `drive` Part state (building/drive.hpp): it writes the Drive's working copy of the
-// named Disk, a VCD image of the raw program binary at `disks/<name>.bin`, and inserts it. A Client's apply does
+// named Disk, a VCD working copy of the raw program binary at `disks/<name>.bin`, and inserts it. A Client's apply does
 // nothing.
 namespace trillek::building {
 

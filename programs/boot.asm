@@ -69,7 +69,7 @@ check_disk:
 
 ; Reads sectors 0 to 15 of the Disk to RAM from 0, one 512 byte sector at a time. The library numbers a track's sectors
 ; from 1 and only takes 1 to 7 of its 8, so Disk sectors go head 0 sectors 1 to 7, head 1 sectors 1 to 7, then track 1,
-; and so on (WriteDiskImage lays a Disk out the same way). A failed read (a Disk taken out mid-read) goes back to the
+; and so on (WriteWorkingCopy lays a Disk out the same way). A failed read (a Disk taken out mid-read) goes back to the
 ; status check.
 read_disk:
 	mov %r4, 0                          ; sector index

@@ -16,12 +16,12 @@ inline constexpr std::size_t kDiskSectorBytes = 512;
 inline constexpr std::size_t kDiskSectors = 2 * 40 * kDiskUsableSectorsPerTrack;
 inline constexpr std::size_t kDiskBytes = kDiskSectors * kDiskSectorBytes;
 
-// Wraps the raw program binary at `binary` in a write-protected VCD disk image at `image`, creating its directory and
+// Wraps the raw program binary at `binary` in a write-protected VCD working copy at `copy`, creating its directory and
 // replacing a file already there, which nothing may hold open. The binary's bytes fill the Disk's usable sectors in
 // order: sector n of the Disk (what a program reads, counting from 0) is sectors 1 to 7 of head 0 of track 0, then of
 // head 1, then of head 0 of track 1, and so on. The last sector is padded with zeros and the rest zero. The error says
 // why not: an unreadable binary, one larger than kDiskBytes, or a file that can't be written.
 [[nodiscard]] std::expected<void, std::string>
-WriteDiskImage(const std::filesystem::path& binary, const std::filesystem::path& image);
+WriteWorkingCopy(const std::filesystem::path& binary, const std::filesystem::path& copy);
 
 } // namespace trillek::computers

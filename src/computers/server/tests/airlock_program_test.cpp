@@ -15,7 +15,7 @@
 #include <vcomputer.hpp>
 
 #include "computers/server/button_device.hpp"
-#include "computers/server/disk_image.hpp"
+#include "computers/server/working_copy.hpp"
 #include "computers/server/door_controller_device.hpp"
 
 namespace computer = trillek::computer;
@@ -49,7 +49,7 @@ protected:
 	void SetUp() override {
 		const std::filesystem::path assets = TRILLEK_ASSET_DIR;
 		const auto written =
-			trillek::computers::WriteDiskImage(assets / "disks" / "airlock.bin", dir_.path / "airlock.vcd");
+			trillek::computers::WriteWorkingCopy(assets / "disks" / "airlock.bin", dir_.path / "airlock.vcd");
 		ASSERT_TRUE(written.has_value()) << written.error();
 
 		std::ifstream file(assets / "roms" / "boot.ffi", std::ios::binary);

@@ -14,7 +14,7 @@
 #include "computers/computer_module.hpp"
 #include "computers/drive.hpp"
 #include "computers/server/computer_server_module.hpp"
-#include "computers/server/disk_image.hpp"
+#include "computers/server/working_copy.hpp"
 #include "engine/engine.hpp"
 
 namespace trillek::building {
@@ -88,7 +88,7 @@ void InsertDisk(const flecs::entity device, const DriveRequest& request, const c
 		);
 		return;
 	}
-	if (const auto written = computers::WriteDiskImage(binary, path); !written) {
+	if (const auto written = computers::WriteWorkingCopy(binary, path); !written) {
 		engine::ecs::Log(world).warn(
 			"[Building] {} can't hold the Disk '{}': {}", part.path().c_str(), request.disk, written.error()
 		);
