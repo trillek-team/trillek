@@ -215,6 +215,30 @@ TEST_F(DoorControllersTest, a_wired_door_refuses_set_door_until_its_wire_is_remo
 	EXPECT_FALSE(OpenIn(alice.World()));
 }
 
+TEST_F(DoorControllersTest, a_door_wired_to_an_unbooted_computer_still_refuses_set_door_on_the_client_and_the_server) {
+	HarnessClient& alice = JoinBesideADoor();
+	const SetDoor open{.structure = IdIn(alice), .anchor = kDoorAnchor, .open = true};
+	// A Computer that failed to boot: no runtime, and a fault so it isn't booted again.
+	const flecs::entity computer = FindPart(StructureIn(TheServer().World()), kComputerAnchor).lookup("computer");
+	ASSERT_TRUE(computer);
+	computer.remove<computers::ComputerRuntime>();
+	computer.set<computers::ComputerFault>({"unbooted for the test"});
+
+	WireTheDoor(alice);
+
+	ASSERT_FALSE(computer.has<computers::ComputerRuntime>());
+	const auto client = CheckSetDoor(alice.Connection().OwnAvatar(), open);
+	ASSERT_FALSE(client.has_value()) << "the Client's check";
+	EXPECT_EQ(client.error(), "Run by a Computer");
+	const auto server = CheckSetDoor(Served(alice), open);
+	ASSERT_FALSE(server.has_value()) << "the Server's check";
+	EXPECT_EQ(server.error(), "Run by a Computer");
+	Send(alice, open);
+	Step(60);
+	EXPECT_FALSE(OpenIn(TheServer().World()));
+	EXPECT_FALSE(OpenIn(alice.World()));
+}
+
 TEST_F(DoorControllersTest, a_controllers_a_reads_the_doors_state_after_a_player_opened_it_unwired_and_then_wired) {
 	HarnessClient& alice = JoinBesideADoor();
 	Send(alice, {.structure = IdIn(alice), .anchor = kDoorAnchor, .open = true});
