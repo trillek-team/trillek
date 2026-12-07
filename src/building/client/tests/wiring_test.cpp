@@ -270,6 +270,9 @@ TEST_F(WiringTest, typing_on_a_wired_keyboard_reaches_its_screen_for_every_playe
 	HarnessClient& alice = JoinWithTerminalParts("alice", kBadNetwork);
 	HarnessClient& bob = AddClient({.join = {.username = "bob"}, .conditioner = kBadNetwork});
 	StepUntilAnswered(bob);
+	// The test is about typing reaching the Screen, not the Boot ROM, so the Computer echoes with no Drive: it reads
+	// `type1` as its ROM (the Vidstand's), which its next boot, after the first Wire, takes.
+	DeviceIn(ServerWorld(), kComputerAnchor, "computer").get_mut<computers::Computer>().rom = "roms/type1.ffi";
 	ASSERT_TRUE(Wire(alice, kComputerAnchor, kScreenAnchor));
 	Step(90);
 	ASSERT_TRUE(Wire(alice, kComputerAnchor, kKeyboardAnchor));
