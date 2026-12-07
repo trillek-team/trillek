@@ -58,10 +58,10 @@ protected:
 		return {.component = WireName(component), .value = EncodeValue(World(), component.id(), &value)};
 	}
 
-	// The Server's state of the remote Avatar as of `serverTick`, as a Full Sync.
-	void Send(const std::uint64_t serverTick, const glm::vec3 position, const glm::vec3 velocity = {}) {
+	// The Server's state of the remote Avatar as of `tick`, as a Full Sync.
+	void Send(const std::uint64_t tick, const glm::vec3 position, const glm::vec3 velocity = {}) {
 		Deliver(SnapshotUpdate{
-			.serverTick = serverTick,
+			.serverTick = tick,
 			.baselineTick = std::nullopt,
 			.part = 0,
 			.parts = 1,

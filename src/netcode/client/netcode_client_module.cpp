@@ -26,7 +26,7 @@ flecs::entity LevelRoot(const flecs::world& world) {
 }
 
 // The level entity at `path`, its names from the level's root joined by '/', or a null entity.
-flecs::entity LookUpInLevel(const flecs::world& world, const flecs::entity root, const std::string& path) {
+flecs::entity LookUpInLevel(const flecs::entity root, const std::string& path) {
 	flecs::entity entity = root;
 	std::size_t start = 0;
 	while (entity && start <= path.size()) {
@@ -41,7 +41,7 @@ void Apply(flecs::world& world, const LevelBindings& message) {
 	const flecs::entity root = LevelRoot(world);
 	auto& entities = world.get_mut<ReplicatedEntities>();
 	for (const auto& [path, id] : message.bindings) {
-		const flecs::entity entity = root ? LookUpInLevel(world, root, path) : flecs::entity{};
+		const flecs::entity entity = root ? LookUpInLevel(root, path) : flecs::entity{};
 		if (!entity) {
 			engine::ecs::Log(world).warn(
 				"[Replication] The Server bound level entity '{}', which this Client's level doesn't have",

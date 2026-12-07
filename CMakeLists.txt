@@ -34,7 +34,11 @@ FetchContent_Declare(
         GIT_TAG 1c2ea949a36252622a3d664e36ecbd294f225569
         GIT_SUBMODULES ""
 )
+# Its cmake_minimum_required predates 3.10, which CMake warns is deprecated on every configure. Raise its policy
+# version to 3.10 for its own configure only.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 FetchContent_MakeAvailable(trillek_vcomputer)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 include(cmake/trillek.cmake)
 

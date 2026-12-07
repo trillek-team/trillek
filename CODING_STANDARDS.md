@@ -106,8 +106,8 @@ Formatting is `.clang-format` and `.editorconfig`: tabs, K&R braces, 120 columns
 than whole files.
 
 - C++23 is the standard: `std::expected`, `std::erase_if`, ranges, structured bindings, designated initializers.
-- The code builds with clang on Windows and GCC on Linux, and CI builds both. Where they disagree, write what GCC
-  accepts; clang accepts it too.
+- The code builds with three compilers: clang locally on Windows, MSVC in Windows CI and GCC in Linux CI. Write what
+  all three accept, and build warning-free on each; clang is the most lenient, so CI catches what it lets through.
 - Names: `snake_case` files and namespaces; `PascalCase` types, functions and methods; `camelCase` locals and fields;
   constants follow the surrounding file. Use the glossary's words rather than its _Avoid_ synonyms.
 - Keep files to one concern and functions short and single-purpose. A file or function that is edited for two unrelated

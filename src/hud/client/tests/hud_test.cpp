@@ -35,7 +35,6 @@ using netcode::HarnessClient;
 namespace KeyCode = engine::input::KeyCode;
 
 constexpr int kLeftButton = 0;
-constexpr int kRightButton = 1;
 
 class Hud : public netcode::NetcodeHarness {
 protected:

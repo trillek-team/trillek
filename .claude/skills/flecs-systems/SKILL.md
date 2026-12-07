@@ -167,8 +167,8 @@ Each of these has crashed, corrupted or broken the build of a real run.
   constant".
 - **`add()` returns `flecs::entity`, not `flecs::component<T>`.** Chain `.member<>()` first and `.add(...)` last.
 - **Inside a function template, write `.template add<T>()` and `.template set<T>()`** on an entity chain. GCC (the
-  Linux build) takes the bare `add<Tag>()` there as a dependent template name and fails to compile; clang (the Windows
-  build) accepts it, so only Linux CI catches it.
+  Linux CI build) takes the bare `add<Tag>()` there as a dependent template name and fails to compile; clang (the local
+  Windows build) and MSVC (the Windows CI build) accept it, so only Linux CI catches it.
 - **Tag queries match every entity carrying the tag**, systems included. Filter on the identity data too
   (`.with<SceneTag>().with<Data>()`).
 - **Finding a system by name.** Systems registered in a Module constructor live under the Module's scope, so a bare
