@@ -30,8 +30,8 @@ void AddButton(
 ) {
 	engine::ui::CreateButton(world, {.x = x, .y = y, .w = kButtonWidth, .h = kButtonHeight}, label, std::move(onClick))
 		.set_name(name)
-		.add<Tag>()
-		.set<engine::ui::UIElement>({.z_index = kOverlayZ + 1, .visible = true});
+		.template add<Tag>()
+		.template set<engine::ui::UIElement>({.z_index = kOverlayZ + 1, .visible = true});
 }
 
 // Covers the screen as `name`, with `text` centered on it, frees the cursor, and returns the top of the button row.
@@ -42,17 +42,17 @@ float Cover(const flecs::world& world, const char* name, const std::string& text
 	const auto width = static_cast<float>(platform.Width());
 	const auto height = static_cast<float>(platform.Height());
 	world.entity(name)
-		.add<Tag>()
-		.set<engine::ui::UIRect>({.rect = {.x = 0.0F, .y = 0.0F, .w = width, .h = height}})
-		.set<engine::ui::UIElement>({.z_index = kOverlayZ, .visible = true})
-		.set<engine::ui::Panel>({.color = {.r = 0, .g = 0, .b = 0, .a = 200}, .border_thickness = 0.0F});
+		.template add<Tag>()
+		.template set<engine::ui::UIRect>({.rect = {.x = 0.0F, .y = 0.0F, .w = width, .h = height}})
+		.template set<engine::ui::UIElement>({.z_index = kOverlayZ, .visible = true})
+		.template set<engine::ui::Panel>({.color = {.r = 0, .g = 0, .b = 0, .a = 200}, .border_thickness = 0.0F});
 	world.entity(std::format("{}Text", name).c_str())
-		.add<Tag>()
-		.set<engine::ui::UIRect>(
+		.template add<Tag>()
+		.template set<engine::ui::UIRect>(
 			{.rect = {.x = (width - kTextWidth) / 2.0F, .y = (height - kTextHeight) / 2.0F, .w = kTextWidth, .h = kTextHeight}}
 		)
-		.set<engine::ui::UIElement>({.z_index = kOverlayZ + 1, .visible = true})
-		.set<engine::ui::Label>({
+		.template set<engine::ui::UIElement>({.z_index = kOverlayZ + 1, .visible = true})
+		.template set<engine::ui::Label>({
 			.text = text,
 			.font_size = 28.0F,
 			.wrap = true,
