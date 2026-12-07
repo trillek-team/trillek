@@ -47,7 +47,7 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   Wire mode; nothing is sent, because the Device is already unplugged.
 - The Slots panel lists the Computer's Slots 0 to 9 at the left of the screen, one line each: `N: <Part type>`,
   `N: free`, or `N: <Part type> (fixed)` for a bundled Device. The line of the Device the crosshair is on carries a `>`,
-  and a last line counts Devices in Slots 10 and up when there are any. It shows with the crosshair on a Device wired to
+  and a last line counts Devices in Slots 10 and up when there are any. It shows only in Wire mode, with the crosshair on a Device wired to
   a Computer, on a Computer, or, with an end in hand, on the other end of a Computer and Device pair that could be
   wired.
 - A save from before Slots has Wires without one. They take the lowest free Slots in the Wire list's order when the
@@ -85,8 +85,13 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   Server sets the Part state, so the working copy is rewritten and the Disk inserted as at placing. The Computer isn't
   rebooted by the swap itself: its Boot ROM and programs see the Disk change and warm-reboot. Both worlds read the
   shipped Disks from `assets/disks/` once.
-- The Computer's record saves a Drive with an empty state. After a restart the Server inserts the named Disk again,
-  and a read in progress is lost.
+- Whenever the Server gives a Drive a Disk (placing, loading, swapping), it empties the Drive at once and keeps it empty
+  for 0.1 s of Ticks before inserting the Disk, so a program polling the Drive's status every 50 ms sees no Disk at
+  least once.
+- Trillek wraps the library's M5FDD to remember the interrupt message a program sets with command 0. The Computer's
+  record saves it in the Drive's entry (`"message"`; a record without one loads as no message), and a load sets it again
+  before the Disk goes back in, so the program is interrupted when its Drive's Disk is re-inserted. After a restart the
+  Server inserts the named Disk again, and a read in progress is lost.
 - The programs are assembly in `programs/`, built into `assets/roms/boot.ffi` and `assets/disks/*.bin` with listings
   beside the source by `tools/assemble-programs.sh` (run by hand; CMake and CI never assemble). Programs jump and call
   to labels only with `rjmp`/`rcall` (vasm's absolute-jump bug, ADR 0013), which `programs/trillek.inc` states.
@@ -126,12 +131,15 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   2). A Door and its Buttons can sit in any Slots as long as each type's order holds, so wiring the Doors first, then
   the Buttons in pairs, then the Drive (anywhere) is the way to build one. Extra Doors and Buttons are ignored. With
   fewer than two Doors it closes the one it found and does nothing more; a Button with no Door to ask for does nothing.
-- On boot it closes both Doors. A Button pressed for a closed Door closes the other Door if it is open, waits a second
-  on the Computer's timer, opens the asked-for Door, then clears every Button, so presses during the swap are dropped.
+- On boot it closes both Doors. A Button pressed for a closed Door closes the other Door if it is open, waits until the
+  other Door has been closed for a second (by the Computer's timer, from its last close command, which the boot's close
+  counts as), opens the asked-for Door, then clears every Button, so presses during the swap are dropped. A press when
+  the other Door has long been closed opens at once.
   A Button pressed for an open Door does nothing. The Door last opened stays open, and the two are never open together.
 - It shows nothing on a Screen. A missing Disk shows only as Doors that never answer. It wakes on its Buttons' and
   its timer's interrupts and polls every Button and the Drive each time, since vcomputer's interrupts can be lost; a
-  changed Disk makes it warm-reboot like every shipped program.
+  changed Disk makes it warm-reboot like every shipped program. So an Airlock restarts on load: its Drive's re-inserted
+  Disk warm-reboots it, closing both Doors and dropping any pending presses.
 
 ### Focus
 
