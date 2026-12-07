@@ -92,12 +92,9 @@ protected:
 			if (const auto request = doors_[i]->TakeRequest()) {
 				++requests_;
 				open_[i] = *request;
+				(*request ? openTakenAt_ : closeTakenAt_)[i] = now_;
 			}
 			doors_[i]->SetOpen(open_[i]);
-			if (open_[i] != seenOpen_[i]) {
-				seenOpen_[i] = open_[i];
-				(open_[i] ? openedAt_ : closedAt_)[i] = now_;
-			}
 		}
 		CheckRule();
 	}
@@ -131,10 +128,9 @@ protected:
 	std::shared_ptr<computer::m5fdd::M5FDD> drive_;
 	computer::VComputer computer_{128 * 1024};
 	std::array<bool, 2> open_{};
-	std::array<bool, 2> seenOpen_{};
-	// Simulated milliseconds when each Door was last seen to open and to close; the Door controller's requests applied.
-	std::array<unsigned, 2> openedAt_{};
-	std::array<unsigned, 2> closedAt_{};
+	// Simulated milliseconds at the step in which each Door controller's last open and last close command was taken.
+	std::array<unsigned, 2> openTakenAt_{};
+	std::array<unsigned, 2> closeTakenAt_{};
 	unsigned now_{0};
 	unsigned requests_{0};
 
@@ -194,9 +190,19 @@ TEST_F(AirlockProgram, a_door_opens_only_once_the_other_is_closed_at_least_a_sec
 
 	ASSERT_TRUE(open_[1]);
 	ASSERT_FALSE(open_[0]);
-	ASSERT_GT(closedAt_[0], 0U);
-	// Both times are seen at the end of a step, so each can be late by up to one step.
-	EXPECT_GE(openedAt_[1] - closedAt_[0] + kStepMs, 1000U);
+	ASSERT_GT(closeTakenAt_[0], 0U);
+	EXPECT_GE(openTakenAt_[1] - closeTakenAt_[0], 1000U);
+}
+
+TEST_F(AirlockProgram, a_press_when_the_other_door_has_long_been_closed_opens_at_once) {
+	BootClosed();
+	Run(1500);
+
+	Press(0);
+	Run(100);
+
+	EXPECT_TRUE(open_[0]);
+	EXPECT_FALSE(open_[1]);
 }
 
 TEST_F(AirlockProgram, a_press_by_an_open_door_or_during_a_swap_changes_nothing) {

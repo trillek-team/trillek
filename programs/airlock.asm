@@ -10,9 +10,10 @@
 ; POLL_TICKS, 50 ms) or the Drive's, and every wake polls everything: vcomputer's interrupts are lossy, so the Buttons'
 ; counts and the Drive's status are read each time and an interrupt only makes the wake sooner.
 ;
-; A Button pressed for a closed Door starts a swap: close the other Door if it is open, wait SWAP_WAIT_TICKS (1 s) on
-; timer 1, open the asked-for Door, clear every Button. A Button pressed for an open Door is cleared and nothing else
-; happens. The Door last opened stays open. When the Drive's status changes the program jumps to the Boot ROM.
+; A Button pressed for a closed Door starts a swap: close the other Door if it is open, open the asked-for Door once the
+; other has been closed for SWAP_WAIT_TICKS (1 s, by timer 1, from its last close command, which the start counts as one),
+; then clear every Button. So a press when the other Door has long been closed opens at once. A Button pressed for an open
+; Door is cleared and nothing else happens. The Door last opened stays open. When the Drive's status changes the program jumps to the Boot ROM.
 
 	.include "trillek.inc"
 
@@ -25,8 +26,8 @@ BUTTONS         .equ PROGRAM_VARS + 8   ; 4 double words: the Buttons' blocks, o
 DRIVE           .equ PROGRAM_VARS + 24  ; double word: the Drive's block, or 0
 DRIVE_STATUS    .equ PROGRAM_VARS + 28  ; word: its status at start; another one means the Disk changed
 SWAP_DOOR       .equ PROGRAM_VARS + 32  ; double word: 0 for no swap, else the Door being opened, 1 or 2
-SWAP_START      .equ PROGRAM_VARS + 36  ; double word: timer 1 when the swap started
-VARS_END        .equ PROGRAM_VARS + 40
+CLOSED_AT       .equ PROGRAM_VARS + 36  ; 2 double words: timer 1 at each Door's last close command
+VARS_END        .equ PROGRAM_VARS + 44
 
 	.org 0
 
@@ -113,6 +114,9 @@ init_next:
 	store TIMER_TMR1, %r1
 	mov %r1, 0x0B                       ; timer 0 on with its interrupt, timer 1 on
 	storeb TIMER_CFG, %r1
+	load %r1, TIMER_TMR1                ; the close above is each Door's last close command so far
+	store CLOSED_AT, %r1
+	store CLOSED_AT + 4, %r1
 	mov %r15, 0x100                     ; interrupts on
 
 ;******************************************************************************
@@ -158,11 +162,11 @@ start_swap:
 		rjmp swap_begin
 	mov %r1, DOOR_CMD_CLOSE
 	rcall door_cmd
+	load %r1, TIMER_TMR1
+	store %r10, CLOSED_AT, %r1
 swap_begin:
 	add %r1, %r8, 1
 	store SWAP_DOOR, %r1
-	load %r1, TIMER_TMR1
-	store SWAP_START, %r1
 	rjmp main_loop
 
 scan_next:
@@ -172,23 +176,25 @@ scan_next:
 		rjmp scan_buttons
 	rjmp main_loop
 
-; A swap is under way: after the wait, and once the other Door reads closed, open the asked-for Door.
+; A swap is under way: once the other Door has been closed for the wait, and reads closed, open the asked-for Door.
 swap_waiting:
-	load %r1, SWAP_START
-	load %r2, TIMER_TMR1
-	sub %r1, %r1, %r2                   ; ticks since it started (the timer counts down)
-	ifl %r1, SWAP_WAIT_TICKS
-		rjmp main_loop
 	load %r3, SWAP_DOOR
 	mov %r1, 2
 	sub %r1, %r1, %r3                   ; the other Door's index
-	lls %r1, %r1, 2
-	load %r0, %r1, DOORS
+	lls %r4, %r1, 2
+	load %r2, %r4, CLOSED_AT
+	load %r1, TIMER_TMR1
+	sub %r2, %r2, %r1                   ; ticks since its last close command (the timer counts down)
+	ifl %r2, SWAP_WAIT_TICKS
+		rjmp main_loop
+	load %r0, %r4, DOORS
 	loadw %r1, %r0, DEV_A
 	ifeq %r1, 0
 		rjmp open_door
-	mov %r1, DOOR_CMD_CLOSE             ; still open: ask again and keep waiting
+	mov %r1, DOOR_CMD_CLOSE             ; still open: ask again and wait again
 	rcall door_cmd
+	load %r1, TIMER_TMR1
+	store %r4, CLOSED_AT, %r1
 	rjmp main_loop
 open_door:
 	sub %r1, %r3, 1
