@@ -13,6 +13,7 @@
 #include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_record.hpp"
+#include "computers/server/button_device.hpp"
 #include "computers/server/drive_device.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
@@ -248,6 +249,7 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 	RegisterScreenDevice(world);
 	RegisterKeyboardDevice(world);
 	RegisterDriveDevice(world);
+	RegisterButtonDevice(world);
 }
 
 } // namespace trillek::computers

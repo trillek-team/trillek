@@ -15,7 +15,7 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   placeholder until a Computer first drives it.
 - A Computer steps at its CPU's clock as a fixed number of cycles per Tick, on the Server only. Clients receive the
   Screen's contents as Stream Replication deltas.
-- Three Device types exist: the Screen (output), the Keyboard and the Drive (input). A new Device type can be
+- Four Device types exist: the Screen (output), the Keyboard, the Drive and the Button (input). A new Device type can be
   added without changing the Computer or the existing Devices.
 - Some Part types bundle a Computer with its Devices, prewired and never rewired: the `vidstand` (Computer, Screen
   and Keyboard) and `computer_small` (Computer and Screen). Their Computers still take more Devices by Wire.
@@ -62,6 +62,20 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 - The programs are assembly in `programs/`, built into `assets/roms/boot.ffi` and `assets/disks/*.bin` with listings
   beside the source by `tools/assemble-programs.sh` (run by hand; CMake and CI never assemble). Programs jump and call
   to labels only with `rjmp`/`rcall` (vasm's absolute-jump bug, ADR 0013), which `programs/trillek.inc` states.
+
+### Buttons
+
+- A Button is a light-green plate, one Cell, placed only by its back onto a Part's face, and wired to a Computer like any
+  Device. Aiming at it within Interaction Range shows "E: press" and tints it, and E presses it in any mode. The press
+  reaches the Server as an Action Command, so it counts on the Server only, not predicted. A Button no Computer has
+  wired, or whose Computer is off, takes the press and does nothing with it.
+- The Device is Trillek's own: type 0x10, subtype 0, device 1, vendor 0x7E11E600. Register A counts presses since it
+  was cleared, up to 0xFFFF. A program clears it by writing 0 to A; other writes leave the count alone. Command 0 sets
+  the interrupt message to the value last written to A (0 means none, and writing 0 also clears the count, so set the
+  message first and read the count before). With a message set, a press raises that interrupt, which stays pending until
+  the CPU takes it. The Computer booting clears the count and the message.
+- The Computer's record saves each Button's count and message by slot, so a running program's Button carries on across a
+  restart. A Wire between a Button and a Door does nothing.
 
 ### Focus
 

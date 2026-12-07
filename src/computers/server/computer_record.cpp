@@ -22,6 +22,7 @@
 #include <vcomputer.hpp>
 
 #include "computers/computer_module.hpp"
+#include "computers/server/button_device.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
@@ -88,7 +89,7 @@ std::string CaptureDcpu16n(const computer::VComputer& vc) {
 	return netcode::Base64Encode({reinterpret_cast<const std::uint8_t*>(&state), sizeof(state)});
 }
 
-// Each plugged-in Screen's, Keyboard's and Drive's state, by slot. A Drive's is empty, since the library gives it
+// Each plugged-in Screen's, Keyboard's, Button's and Drive's state, by slot. A Button's is its count and message. A Drive's is empty, since the library gives it
 // no state: the Disk it holds is its Part's Part state, which a load inserts again. A library device of another type
 // saves nothing.
 json CaptureDevices(computer::VComputer& vc) {
@@ -126,6 +127,10 @@ json CaptureDevices(computer::VComputer& vc) {
 				 {"int_msg", state.int_msg},
 				 {"do_int", state.do_int}}
 			);
+		}
+		else if (const auto* button = dynamic_cast<const ButtonDevice*>(device.get())) {
+			const auto& state = button->Snapshot();
+			devices.push_back({{"slot", slot}, {"type", "button"}, {"count", state.count}, {"message", state.message}});
 		}
 		else if (dynamic_cast<const computer::m5fdd::M5FDD*>(device.get()) != nullptr) {
 			devices.push_back({{"slot", slot}, {"type", "drive"}});
@@ -171,6 +176,13 @@ struct SavedKeyboard {
 	gk::GKeyboardState state;
 };
 
+struct SavedButton {
+	std::uint32_t slot;
+	ButtonDevice::State state;
+};
+
+using SavedDevice = std::variant<SavedScreen, SavedKeyboard, SavedButton>;
+
 // A TR3200 record, decoded whole before any of it is applied, so a bad record never leaves a half-restored Computer.
 struct Restorable {
 	computer::TR3200State cpu{};
@@ -181,7 +193,7 @@ struct Restorable {
 	std::uint16_t beeper{0};
 	std::uint32_t cycleCarry{0};
 	std::uint64_t baseCycles{0};
-	std::vector<std::variant<SavedScreen, SavedKeyboard>> devices;
+	std::vector<SavedDevice> devices;
 };
 
 std::expected<netcode::ByteBuffer, std::string> DecodeBytes(const json& record, const char* member) {
@@ -193,10 +205,10 @@ std::expected<netcode::ByteBuffer, std::string> DecodeBytes(const json& record, 
 }
 
 // None for a Device type this build doesn't save: only that Device's state is dropped.
-std::optional<std::variant<SavedScreen, SavedKeyboard>> DecodeDevice(const json& device) {
+std::optional<SavedDevice> DecodeDevice(const json& device) {
 	const auto slot = device.at("slot").get<std::uint32_t>();
 	const auto type = device.at("type").get<std::string>();
-	if (type != "screen" && type != "keyboard") {
+	if (type != "screen" && type != "keyboard" && type != "button") {
 		return std::nullopt;
 	}
 	if (type == "screen") {
@@ -210,6 +222,12 @@ std::optional<std::variant<SavedScreen, SavedKeyboard>> DecodeDevice(const json&
 		screen.state.e = device.at("e").get<std::uint16_t>();
 		screen.state.do_vsync = device.at("do_vsync").get<bool>();
 		return screen;
+	}
+	if (type == "button") {
+		SavedButton button{.slot = slot, .state = {}};
+		button.state.count = device.at("count").get<std::uint16_t>();
+		button.state.message = device.at("message").get<std::uint16_t>();
+		return button;
 	}
 	SavedKeyboard keyboard{.slot = slot, .state = {}};
 	keyboard.state.a = device.at("a").get<std::uint16_t>();
@@ -280,7 +298,10 @@ void Apply(const flecs::entity e, ComputerRuntime& runtime, Restorable& saved) {
 		std::visit(
 			[&](auto& savedDevice) {
 				using Saved = std::decay_t<decltype(savedDevice)>;
-				using Library = std::conditional_t<std::is_same_v<Saved, SavedScreen>, tda::TDADev, gk::GKeyboardDev>;
+				using Library = std::conditional_t<
+					std::is_same_v<Saved, SavedScreen>,
+					tda::TDADev,
+					std::conditional_t<std::is_same_v<Saved, SavedButton>, ButtonDevice, gk::GKeyboardDev>>;
 				const auto plugged = vc.GetDevice(savedDevice.slot);
 				if (auto* library = dynamic_cast<Library*>(plugged.get())) {
 					library->SetState(&savedDevice.state, sizeof(savedDevice.state));
@@ -289,7 +310,9 @@ void Apply(const flecs::entity e, ComputerRuntime& runtime, Restorable& saved) {
 				engine::ecs::Log(e.world()).warn(
 					"[Computer] '{}' has no {} in slot {} now; that Device's saved state is dropped",
 					EntityPath(e),
-					std::is_same_v<Saved, SavedScreen> ? "Screen" : "Keyboard",
+					std::is_same_v<Saved, SavedScreen> ? "Screen"
+					: std::is_same_v<Saved, SavedButton> ? "Button"
+															: "Keyboard",
 					savedDevice.slot
 				);
 			},

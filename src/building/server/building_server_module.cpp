@@ -4,6 +4,7 @@
 #include <cassert>
 
 #include "building/building_module.hpp"
+#include "building/button.hpp"
 #include "building/door.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
@@ -13,9 +14,11 @@
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
+#include "computers/button.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
+#include "computers/server/button_device.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/commands.hpp"
@@ -215,6 +218,27 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			return;
 		}
 		SetDoorState(stage, command);
+	});
+
+	// No Prediction: a press is a fact only the Server holds, in the Button's Device. A Button no Computer has wired, or
+	// whose Computer is off, takes the press and does nothing with it.
+	netcode::HandleCommand<PressButton>(world, [](const flecs::entity avatar, const PressButton& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckPressButton(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} pressing {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		FindPart(FindStructure(stage, command.structure), command.anchor).children([](const flecs::entity child) {
+			if (child.has<computers::Button>()) {
+				computers::PressButtonDevice(child);
+			}
+		});
 	});
 
 	// A Part's Device children exist only after the Part list change that makes them is applied, so they are bound here

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include "aim/aim.hpp"
+#include "computers/button.hpp"
 #include "computers/drive.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -120,6 +121,7 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	RegisterScreen(world);
 	RegisterKeyboard(world);
 	RegisterDrive(world);
+	RegisterButton(world);
 	// After the Keyboard, whose keystrokes the Type Command carries.
 	RegisterFocus(world);
 }

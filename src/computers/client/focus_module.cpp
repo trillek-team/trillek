@@ -8,6 +8,7 @@
 
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
+#include "building/button.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/door.hpp"
 #include "building/part.hpp"
@@ -35,7 +36,7 @@ using OwnAvatarQuery = flecs::query<>;
 // Gap between the hint label and the bottom of the window, in pixels.
 constexpr float kHintBottomMargin = 48.0F;
 
-// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, or set its Door).
+// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door or press its Button).
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
@@ -64,8 +65,9 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 // by the Tick they carry, so two in one Tick (E and Esc in two Frames before it runs) would read as one.
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
-// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door.
-using Use = std::variant<std::monostate, flecs::entity, building::SetDoor>;
+// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door or press a
+// Button.
+using Use = std::variant<std::monostate, flecs::entity, building::SetDoor, building::PressButton>;
 
 // For a lambda per alternative of a Use, which is how E and the hint read one.
 template<typename... Ts>
@@ -74,7 +76,8 @@ struct Overloaded : Ts... {
 };
 
 // What E would do for `avatar` now, while it is out of Focus and the Input gate is open (no Pause menu, no pause): on
-// the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Keyboard, enter Focus on it
+// the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Button, press it
+// (building::ButtonUseFor); on the aimed Keyboard, enter Focus on it
 // once a Focus Command may go. E, the hint and the tint all ask this, so what the Player is shown always matches what
 // E does.
 Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
@@ -83,6 +86,9 @@ Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
 	}
 	if (const auto door = building::DoorUseFor(aim::AimedEntity(world), avatar)) {
 		return *door;
+	}
+	if (const auto button = building::ButtonUseFor(aim::AimedEntity(world), avatar)) {
+		return *button;
 	}
 	if (FocusCommandFree(world)) {
 		if (const flecs::entity keyboard = AimedKeyboard(world)) {
@@ -106,6 +112,9 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 					[&](const flecs::entity keyboard) { PredictEnterFocus(avatar, keyboard); },
 					[&](const building::SetDoor& door) {
 						netcode::QueueActionCommand(world, CommandTick(world), door);
+					},
+					[&](const building::PressButton& button) {
+						netcode::QueueActionCommand(world, CommandTick(world), button);
 					},
 				},
 				AimedUse(world, avatar)
@@ -165,6 +174,7 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 			[](std::monostate) -> std::string { return {}; },
 			[](flecs::entity) -> std::string { return "E: use"; },
 			[](const building::SetDoor& door) -> std::string { return door.open ? "E: open" : "E: close"; },
+			[](const building::PressButton&) -> std::string { return "E: press"; },
 		},
 		AimedUse(world, avatar)
 	);

@@ -12,7 +12,7 @@
 namespace trillek::computers {
 
 // Tag for the bottom-center UI Label that hints at Focus: "E: use" out of Focus while the Aim is on a Keyboard,
-// "E: open" or "E: close" while it is on a Door, "Esc: leave" in Focus, hidden otherwise. The entity also needs a UIRect (its size; UpdateFocusHint places it) and a UIElement.
+// "E: open" or "E: close" while it is on a Door, "E: press" on a Button, "Esc: leave" in Focus, hidden otherwise. The entity also needs a UIRect (its size; UpdateFocusHint places it) and a UIElement.
 // Level data's "focus_hint" ({}).
 struct FocusHint {};
 
@@ -31,7 +31,7 @@ struct LastFocusCommand {
 //   Focus on the Keyboard the Aim is on, or inside what it is on, once the Server has bound it, through
 //   PredictEnterFocus; or, on a Door whose state has arrived and that building::CheckSetDoor accepts, it queues a
 //   SetDoor for the opposite of that state (no Prediction: the Door follows the replicated state, and the hint says
-//   "E: open" or "E: close"). The Aim is only as long as the Interaction Range, so that is the range check. Anything
+//   "E: open" or "E: close"); or, on a Button that building::CheckPressButton accepts, it queues a PressButton ("E: press"). The Aim is only as long as the Interaction Range, so that is the range check. Anything
 //   else under the Aim means E does nothing. The entering E isn't sent.
 // - In Focus, each Frame's keys (see TranslateKeys) go to the Server as one Type Command. Keys a focused UI text field
 //   or the debug UI captures never reach InputState at all.
@@ -47,7 +47,7 @@ struct LastFocusCommand {
 // or Server-ended Focus takes the Player out of Focus.
 // Its UpdateFocusHint system, in the Frame pipeline after the sample, sets each FocusHint label's text and visibility
 // and keeps it at the bottom center of the window. Its HighlightUsablePart system tints the Part the Aim is on while
-// E would act there (enter Focus on its Keyboard or set its Door) (aim/client/highlight.hpp). E, the hint and the tint
+// E would act there (enter Focus on its Keyboard, set its Door or press its Button) (aim/client/highlight.hpp). E, the hint and the tint
 // ask the same question, so they never disagree.
 // Its FrameFocusCamera system keeps the own Avatar's FocusFraming (focus_camera.hpp): the camera frames the Screen of the
 // Keyboard's Computer, with mouse look off, and eases back out of Focus. Presentation only; nothing is sent.

@@ -37,7 +37,7 @@ struct WiredToSibling {
 [[nodiscard]] std::string EntityPath(flecs::entity e);
 
 // Flecs module for both worlds that registers the Computer and Device components, including each Device type's (the
-// Screen, the Keyboard and the Drive), with their level loaders, and wires each Device to its Computer. It also
+// Screen, the Keyboard, the Drive and the Button), with their level loaders, and wires each Device to its Computer. It also
 // registers Focus (focus.hpp): its components and its Commands. It runs no Computer: booting, stepping and the Device
 // ticks are the ComputerServerModule's, imported only into a Server's world. Imports core and NetcodeModule, and
 // registers its level loaders when the Framework's LevelModule is present.

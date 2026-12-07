@@ -220,7 +220,7 @@ within Interaction Range. A Player never aims at their own Avatar.
 _Avoid_: target, focus (Focus is the typing state), crosshair (the crosshair only shows the Aim), hover
 
 **Use**:
-What a Player does to the Part they aim at by pressing E: enter Focus on a Keyboard, or open or close a Door. It works
+What a Player does to the Part they aim at by pressing E: enter Focus on a Keyboard, open or close a Door, or press a Button. It works
 in any mode, and only within Interaction Range.
 _Avoid_: interact, activate, toggle
 

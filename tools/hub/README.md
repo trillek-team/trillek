@@ -82,6 +82,14 @@ Writes the hub's Doors to `assets/models/parts/`: `door_2x3`, `door_4x3` and `do
   prints its panels' colors and open offsets, which the prefab's `material` and `door_panel` copy, and the hub box it
   came from.
 
+## `export_button.py`
+
+    python tools/hub/export_button.py
+
+Writes the Button's plate, `button.glb`, to `assets/models/parts/`: a box 0.4 m square and 4 cm thick, centered on the
+Cell's back face (+Z) with its back flush against it. It reads none of the hub's art, so it needs nothing above. The mesh
+carries no color: the prefab draws it light green.
+
 ## `export_railings.py`
 
     python tools/hub/export_railings.py

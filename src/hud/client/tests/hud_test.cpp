@@ -386,7 +386,7 @@ TEST_F(Hud, tab_turns_the_page_wrapping_and_the_hotbar_shows_it) {
 	EXPECT_EQ(IndicatorText(client), "3/4");
 
 	Tap(client, KeyCode::Tab);
-	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 door_4x3", "2 door_6x4", "3 railing_1", "4 railing_5", "5 railing_corner", "6 drive", ""})) << "the last page's empty slot is hidden";
+	EXPECT_EQ(HotbarLabels(client), (std::vector<std::string>{"1 door_4x3", "2 door_6x4", "3 railing_1", "4 railing_5", "5 railing_corner", "6 drive", "7 button"}));
 	EXPECT_EQ(IndicatorText(client), "4/4");
 
 	Tap(client, KeyCode::Tab);
@@ -415,7 +415,7 @@ TEST_F(Hud, tab_keeps_the_slot_or_takes_the_last_filled_one) {
 	Tap(client, KeyCode::Tab);
 	EXPECT_EQ(Build(client).selected, 20U) << "slot 7 of page 3";
 	Tap(client, KeyCode::Tab);
-	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 7 is empty on page 4: its last filled slot";
+	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "slot 7 of page 4";
 }
 
 TEST_F(Hud, tab_does_nothing_outside_build_mode) {
@@ -455,7 +455,7 @@ TEST_F(Hud, the_number_keys_pick_within_the_page_and_an_empty_slot_does_nothing)
 	Tap(client, KeyCode::Key6);
 	EXPECT_EQ(Build(client).selected, 26U) << "drive";
 	Tap(client, KeyCode::Key7);
-	EXPECT_EQ(Build(client).selected, 26U) << "slot 7 is empty";
+	EXPECT_EQ(Build(client).selected, 27U) << "button";
 
 	Tap(client, KeyCode::Tab);
 	Tap(client, KeyCode::Key2);
