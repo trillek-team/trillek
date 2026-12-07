@@ -26,6 +26,9 @@ struct WireMode {
 // - Left click on an aimed Part: with no end picked, a wireable Part becomes the first end; with one picked, the same
 //   Part does nothing, and another Part sends RemoveWire when the two are wired and CheckRemoveWire accepts, otherwise
 //   PlaceWire when CheckPlaceWire accepts. The picked end clears after a send.
+// - A number key 0 to 9 (outside Focus; Build mode's hotbar has them otherwise): with an end picked and the aim on the other
+//   end of a Computer–Device pair, sends PlaceWire with that Slot; with nothing picked and the aim on a wired Device, sends
+//   MoveDeviceSlot. Each is sent only when its check accepts.
 // - Esc clears the picked end, or leaves the mode when there is none, and consumes the key press so it doesn't also
 //   open the Pause menu.
 // Its DrawWireLines system draws the Wires (WireLines).
@@ -45,6 +48,9 @@ void SetWireMode(const flecs::world& world, bool active);
 
 // Sends `command` for the own Avatar `avatar` if CheckPlaceWire accepts it, and says whether it did.
 bool SendPlaceWire(flecs::entity avatar, const PlaceWire& command);
+
+// Sends `command` for the own Avatar `avatar` if CheckMoveDeviceSlot accepts it, and says whether it did.
+bool SendMoveDeviceSlot(flecs::entity avatar, const MoveDeviceSlot& command);
 
 // Sends `command` for the own Avatar `avatar` if CheckRemoveWire accepts it, and says whether it did.
 bool SendRemoveWire(flecs::entity avatar, const RemoveWire& command);

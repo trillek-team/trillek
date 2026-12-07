@@ -98,7 +98,8 @@ flecs::entity FindFocusScreen(const flecs::entity keyboard) {
 				if (device.target<WiredTo>()) {
 					continue;
 				}
-				const auto slot = building::LowestFreeSlot(taken);
+				// The Slot the Wire carries, else (a Wire the Server hasn't given one yet) the lowest free.
+				const auto slot = wire.slot ? std::optional<std::uint32_t>{*wire.slot} : building::LowestFreeSlot(taken);
 				if (!slot) {
 					break;
 				}

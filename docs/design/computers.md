@@ -28,14 +28,25 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
 - Wire mode draws every Wire as a line between its Parts, hidden behind walls, with the aimed Part's Wires brighter.
   The first pick stays tinted with a line from the crosshair to it, and the second end is tinted green or red by
   whether the Wire would be allowed. Every Player sees every Wire.
-- Only a Wire between a Device and a Computer does anything: it plugs the Device into the Computer's lowest free slot.
+- Only a Wire between a Device and a Computer does anything: it plugs the Device into one of the Computer's Slots.
   Other Wires (Device to Device, Computer to Computer) are kept, saved and drawn, but carry nothing yet.
+- The Slot lives on the Wire. Every Device-to-Computer Wire says which Slot its Device sits in, the Server plugs the
+  Device into that Slot, and every Player sees the same Slots because the Slot travels with the Wire. A left click that
+  finishes a Wire gives it the lowest free Slot. A Slot a bundled Device holds (the Vidstand's or `computer_small`'s
+  Screen and Keyboard) is never handed out and can't be chosen.
+- In Wire mode a number key, 0 to 9, picks a Slot. Aimed at a wired Device with nothing picked, it moves the Device to
+  that Slot, and a Device already there takes the first one's old Slot (a swap). With an end picked and the aim on the
+  other end of a Computer and Device pair, it finishes the Wire into that Slot: a Device already in that Slot is
+  unplugged, its Wire gone. A key that no Slot rule allows does nothing, and in Focus the number keys go to the
+  Keyboard, and in Build mode to the hotbar. Slots 10 to 31 are only reached by a left click's lowest free Slot.
+- A save from before Slots has Wires without one. They take the lowest free Slots in the Wire list's order when the
+  Structure loads, so each Device stays where it was.
 - Limits: both ends on one Structure, at most one Wire per pair of Parts, a Device wired to at most one Computer, and
-  32 slots per Computer. Plain blocks can't be wired. Only the second end has to be within Interaction Range, so a
-  Player can walk between picks.
-- Plugging a Device in reboots its Computer, because the Boot ROM and the programs look for Devices only at start.
-  Unplugging, whether by removing a Wire or the Device, never reboots, and the Computer keeps running with an empty
-  slot.
+  32 Slots per Computer. Plain blocks can't be wired. Only the second end has to be within Interaction Range, so a
+  Player can walk between picks. Moving a Device needs it within Interaction Range.
+- Plugging a Device in or moving one reboots its Computer, because the Boot ROM and the programs look for Devices only
+  at start. A swap, or several changes in one Tick, reboots it once. Unplugging, whether by removing a Wire or the
+  Device, never reboots, and the Computer keeps running with an empty Slot.
 - Removing a Computer leaves its Devices in place, blank and inert, ready to wire to another.
 
 ### Boot ROM, Drives and Disks

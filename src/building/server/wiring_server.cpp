@@ -69,43 +69,61 @@ std::set<std::uint32_t> SlotsTaken(const flecs::world& world, const flecs::entit
 	return taken;
 }
 
-// The slots handed out in one reconcile pass, by Computer. A Device just given a slot may not show in SlotsTaken until the
-// pass ends, so a pass that plugs several (a loaded save) would otherwise hand them all the same one.
+// The Slots a Computer's Wires and bundled Devices hold, by Computer entity.
 using ClaimedSlots = std::map<flecs::entity_t, std::set<std::uint32_t>>;
 
+// Plugs `devicePart`'s Devices into `computerPart`'s Computer: the first into the Wire's Slot, a Part's others (none today)
+// into the lowest Slot nothing else wants. A Device already plugged there stays; one in another Slot of the same Computer
+// moves to the Wire's. Either reboots a Computer that has booted, which plugs every Device in when it boots again.
 void PlugWire(
 	const flecs::world& world,
 	const flecs::entity computerPart,
 	const flecs::entity devicePart,
+	const WireEntry& wire,
 	ClaimedSlots& claimed
 ) {
 	const flecs::entity computer = ComputerOf(computerPart);
-	if (!computer) {
+	if (!computer || !wire.slot) {
 		return;
 	}
+	bool first = true;
 	for (const flecs::entity device : DevicesOf(devicePart)) {
+		const bool wireSlot = first;
+		first = false;
+		if (const auto* held = device.try_get<computers::DeviceSlot>(); wireSlot && held != nullptr &&
+			device.target<computers::WiredTo>() == computer) {
+			if (held->slot != *wire.slot) {
+				device.set<computers::DeviceSlot>({*wire.slot});
+				computer.remove<computers::ComputerRuntime>();
+			}
+			continue;
+		}
 		if (device.target<computers::WiredTo>()) {
 			continue;
 		}
-		std::set<std::uint32_t> taken = SlotsTaken(world, computer);
-		taken.insert(claimed[computer.id()].begin(), claimed[computer.id()].end());
-		const auto slot = LowestFreeSlot(taken);
-		if (!slot) {
-			engine::ecs::Log(world).error(
-				"[Building] '{}' has no free slot for '{}'", computers::EntityPath(computer), computers::EntityPath(device)
-			);
-			continue;
+		std::uint32_t slot = *wire.slot;
+		if (!wireSlot) {
+			std::set<std::uint32_t> taken = SlotsTaken(world, computer);
+			taken.insert(claimed[computer.id()].begin(), claimed[computer.id()].end());
+			const auto free = LowestFreeSlot(taken);
+			if (!free) {
+				engine::ecs::Log(world).error(
+					"[Building] '{}' has no free slot for '{}'", computers::EntityPath(computer), computers::EntityPath(device)
+				);
+				continue;
+			}
+			slot = *free;
+			claimed[computer.id()].insert(slot);
 		}
-		claimed[computer.id()].insert(*slot);
-		device.set<computers::DeviceSlot>({*slot});
+		device.set<computers::DeviceSlot>({slot});
 		device.add<computers::WiredTo>(computer);
 		device.add<PluggedByWire>();
-		// A Computer that has booted starts over, with fresh RAM and CPU, and plugs every Device in when it boots again.
 		computer.remove<computers::ComputerRuntime>();
 	}
 }
 
 void ReconcileStructure(const flecs::world& world, const flecs::entity structure, ClaimedSlots& claimed) {
+	AssignWireSlots(structure);
 	const WireList list = structure.get<WireList>();
 	for (const WireEntry& wire : list.wires) {
 		const flecs::entity x = FindPart(structure, wire.a);
@@ -116,10 +134,10 @@ void ReconcileStructure(const flecs::world& world, const flecs::entity structure
 		const WireKind kx = WireKindOf(x);
 		const WireKind ky = WireKindOf(y);
 		if (kx == WireKind::Computer && ky == WireKind::Device) {
-			PlugWire(world, x, y, claimed);
+			PlugWire(world, x, y, wire, claimed);
 		}
 		else if (ky == WireKind::Computer && kx == WireKind::Device) {
-			PlugWire(world, y, x, claimed);
+			PlugWire(world, y, x, wire, claimed);
 		}
 	}
 }
@@ -143,6 +161,13 @@ void PlugWiredDevices(const flecs::world& world, const flecs::query<>& plugged, 
 
 } // namespace
 
+void AssignWireSlots(const flecs::entity structure) {
+	WireList list = structure.get<WireList>();
+	if (AssignSlots(list.wires, ComputerWiresOf(structure))) {
+		structure.set<WireList>(std::move(list));
+	}
+}
+
 void RegisterWiringServer(flecs::world& world) {
 	world.component<PluggedByWire>();
 
@@ -162,8 +187,35 @@ void RegisterWiringServer(flecs::world& world) {
 		}
 		const flecs::entity structure = FindStructure(stage, command.a.structure);
 		WireList list = structure.get<WireList>();
-		list.wires.push_back(*checked);
+		if (checked->slot) {
+			list.wires = WiresWithPlaced(list.wires, *checked, ComputerWiresOf(structure));
+		}
+		else {
+			list.wires.push_back(*checked);
+		}
 		structure.set<WireList>(std::move(list));
+		AssignWireSlots(structure);
+	});
+
+	netcode::HandleCommand<MoveDeviceSlot>(world, [](const flecs::entity avatar, const MoveDeviceSlot& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckMoveDeviceSlot(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} moving {} of Structure {} to Slot {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				command.slot,
+				checked.error()
+			);
+			return;
+		}
+		const flecs::entity structure = FindStructure(stage, command.structure);
+		WireList list = structure.get<WireList>();
+		if (auto moved = WiresWithMoved(list.wires, command.anchor, command.slot, ComputerWiresOf(structure))) {
+			list.wires = std::move(*moved);
+			structure.set<WireList>(std::move(list));
+		}
 	});
 
 	netcode::HandleCommand<RemoveWire>(world, [](const flecs::entity avatar, const RemoveWire& command) {

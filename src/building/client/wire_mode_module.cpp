@@ -1,5 +1,7 @@
 #include "building/client/wire_mode_module.hpp"
 
+#include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -67,6 +69,37 @@ void Pick(const flecs::entity avatar, WireMode& mode) {
 	}
 }
 
+constexpr std::array<int, 10> kSlotKeys{
+	KeyCode::Key0, KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4,
+	KeyCode::Key5, KeyCode::Key6, KeyCode::Key7, KeyCode::Key8, KeyCode::Key9,
+};
+
+// The Slot of the number key pressed this Frame, the lowest when several were.
+std::optional<std::uint8_t> PressedSlot(const InputState& input) {
+	for (std::size_t i = 0; i < kSlotKeys.size(); ++i) {
+		if (input.WasKeyPressed(kSlotKeys[i])) {
+			return static_cast<std::uint8_t>(i);
+		}
+	}
+	return std::nullopt;
+}
+
+// A number key with an end in hand finishes the Wire into that Slot of the aimed end; with nothing in hand it moves the aimed
+// wired Device there. Sent only when the check passes, so a refused pair does nothing.
+void PressSlot(const flecs::entity avatar, WireMode& mode, const std::uint8_t slot) {
+	const auto aimed = AimedWireEnd(avatar.world());
+	if (!aimed) {
+		return;
+	}
+	if (mode.first) {
+		if (*aimed != *mode.first && SendPlaceWire(avatar, PlaceWire{.a = *mode.first, .b = *aimed, .slot = slot})) {
+			mode.first.reset();
+		}
+		return;
+	}
+	SendMoveDeviceSlot(avatar, MoveDeviceSlot{.structure = aimed->structure, .anchor = aimed->anchor, .slot = slot});
+}
+
 void UpdateWireMode(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
 	if (avatar.has<computers::Focus>(flecs::Wildcard) || movement::GameplayInputClosed(world)) {
@@ -96,6 +129,10 @@ void UpdateWireMode(const flecs::entity avatar) {
 		else {
 			mode.active = false;
 		}
+		return;
+	}
+	if (const auto slot = PressedSlot(input)) {
+		PressSlot(avatar, mode, *slot);
 		return;
 	}
 	if (input.mouse.left.pressed) {
@@ -161,6 +198,16 @@ bool SendPlaceWire(const flecs::entity avatar, const PlaceWire& command) {
 	const flecs::world world = avatar.world();
 	if (const auto checked = CheckPlaceWire(avatar, command); !checked) {
 		engine::ecs::Log(world).debug("[Building] Not wiring: {}", checked.error());
+		return false;
+	}
+	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);
+	return true;
+}
+
+bool SendMoveDeviceSlot(const flecs::entity avatar, const MoveDeviceSlot& command) {
+	const flecs::world world = avatar.world();
+	if (const auto checked = CheckMoveDeviceSlot(avatar, command); !checked) {
+		engine::ecs::Log(world).debug("[Building] Not moving: {}", checked.error());
 		return false;
 	}
 	netcode::QueueActionCommand(world, world.get<engine::fixed_step::FixedStepState>().tick, command);

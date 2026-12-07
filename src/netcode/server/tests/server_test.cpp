@@ -20,6 +20,7 @@
 #include "building/part_state.hpp"
 #include "building/server/building_server_module.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/screen.hpp"
 #include "avatar/avatar_module.hpp"
@@ -362,4 +363,82 @@ TEST_F(ServerSeed, a_drives_disk_survives_a_save_and_restart_and_its_working_cop
 	EXPECT_EQ(image.substr(0, 3), "VCD");
 	EXPECT_EQ(image[5], 1) << "the working copy isn't write-protected";
 	EXPECT_EQ(image.substr(0x20, binary.size()), binary);
+}
+
+namespace {
+
+// A Structure of a Root Part with a Computer, a Screen and a Keyboard on it, wired by `wires`.
+void StartAComputerStructure(flecs::world& world, trillek::building::WireList wires) {
+	trillek::building::PartList parts;
+	parts.parts.push_back({.type = std::string(trillek::building::kRootPartType), .anchor = {0, 0, 0}});
+	parts.parts.push_back({.type = "screen", .anchor = {0, 0, 1}});
+	parts.parts.push_back({.type = "keyboard", .anchor = {0, 1, 0}});
+	parts.parts.push_back({.type = "computer", .anchor = {1, 0, 0}});
+	trillek::building::StartStructure(world, {.origin = {1.0F, 5.0F, 0.0F}}, std::move(parts), std::move(wires));
+}
+
+// The Wire joining the Parts at `a` and `b` in the only Structure of `world`, as loaded.
+std::optional<trillek::building::WireEntry> WireIn(flecs::world& world, const trillek::building::Cell& a, const trillek::building::Cell& b) {
+	std::optional<trillek::building::WireEntry> found;
+	const auto wanted = trillek::building::MakeWire(a, b);
+	world.query_builder<const trillek::building::WireList>().build().each([&](const trillek::building::WireList& list) {
+		for (const auto& wire : list.wires) {
+			if (wire.a == wanted.a && wire.b == wanted.b) {
+				found = wire;
+			}
+		}
+	});
+	return found;
+}
+
+constexpr trillek::building::Cell kScreenAt{0, 0, 1};
+constexpr trillek::building::Cell kKeyboardAt{0, 1, 0};
+constexpr trillek::building::Cell kComputerAt{1, 0, 0};
+
+} // namespace
+
+TEST_F(ServerSeed, a_wires_slot_survives_a_save_and_restart) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		auto screen = trillek::building::MakeWire(kComputerAt, kScreenAt);
+		auto keyboard = trillek::building::MakeWire(kComputerAt, kKeyboardAt);
+		screen.slot = 7;
+		keyboard.slot = 2;
+		StartAComputerStructure(maker.World(), {.wires = {screen, keyboard}});
+		maker.Step(kTick);
+		maker.Save();
+	}
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+	server.Step(kTick);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(WireIn(server.World(), kComputerAt, kScreenAt)->slot, 7U);
+	EXPECT_EQ(WireIn(server.World(), kComputerAt, kKeyboardAt)->slot, 2U);
+}
+
+TEST_F(ServerSeed, a_save_whose_wires_have_no_slot_loads_with_the_lowest_free_slots_in_list_order) {
+	{
+		Server maker(TRILLEK_ASSET_DIR, std::nullopt, save);
+		StartAComputerStructure(
+			maker.World(),
+			{.wires = {trillek::building::MakeWire(kComputerAt, kKeyboardAt), trillek::building::MakeWire(kComputerAt, kScreenAt)}}
+		);
+		maker.Save();
+	}
+	// An old save has no "slot" in its Wires.
+	auto document = nlohmann::json::parse(ReadFile(save));
+	for (auto& structure : document["structures"]) {
+		for (auto& wire : structure["wires"]["wires"]) {
+			wire.erase("slot");
+		}
+	}
+	WriteText(save, document.dump());
+
+	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
+	StepForASecond(server);
+
+	EXPECT_FALSE(server.LoadError());
+	EXPECT_EQ(WireIn(server.World(), kComputerAt, kKeyboardAt)->slot, 0U);
+	EXPECT_EQ(WireIn(server.World(), kComputerAt, kScreenAt)->slot, 1U);
 }

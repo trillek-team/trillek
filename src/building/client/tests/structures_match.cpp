@@ -41,11 +41,12 @@ std::vector<std::tuple<std::string, Cell, std::uint32_t>> SortedParts(const flec
 	return parts;
 }
 
-std::vector<std::pair<Cell, Cell>> SortedWires(const flecs::entity structure) {
-	std::vector<std::pair<Cell, Cell>> wires;
+// Each Wire as its ends and its Slot (-1 for none), so a Slot that differs shows.
+std::vector<std::tuple<Cell, Cell, int>> SortedWires(const flecs::entity structure) {
+	std::vector<std::tuple<Cell, Cell, int>> wires;
 	if (const auto* list = structure.try_get<WireList>()) {
-		for (const auto& [a, b] : list->wires) {
-			wires.emplace_back(a, b);
+		for (const WireEntry& wire : list->wires) {
+			wires.emplace_back(wire.a, wire.b, wire.slot ? *wire.slot : -1);
 		}
 	}
 	std::ranges::sort(wires);
