@@ -40,12 +40,25 @@ jobs:
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
         uses: $/.github/actions/save-vcpkg-cache
 
-      # Upload artifacts for desktop builds
-      - name: Upload Desktop Build Artifact
+      # The Linux binaries link their dependencies statically and keep their symbol tables; stripping saves about a fifth.
+      - name: Strip Linux binaries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          strip build/desktop-test/apps/client/Release/trillek_client
+          strip build/desktop-test/apps/dedicated_server/Release/trillek_server
+
+      # One download per Game, each with its own DLLs and assets beside it, so it runs on its own.
+      - name: Upload Client
         uses: actions/upload-artifact@v7
         with:
-          name: sandbox-${{ matrix.os }}-release
-          path: |
-            build/desktop-test/apps/dedicated_server/Release/
-            build/desktop-test/apps/client/Release/
-          if-no-files-found: warn
+          name: trillek-client-${{ runner.os }}
+          path: build/desktop-test/apps/client/Release/
+          if-no-files-found: error
+
+      - name: Upload Dedicated Server
+        uses: actions/upload-artifact@v7
+        with:
+          name: trillek-server-${{ runner.os }}
+          path: build/desktop-test/apps/dedicated_server/Release/
+          if-no-files-found: error
