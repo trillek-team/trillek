@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <span>
 
 #include "building/building_module.hpp"
 #include "building/button.hpp"
@@ -10,6 +11,7 @@
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/placing.hpp"
+#include "building/server/door_server.hpp"
 #include "building/server/drive_server.hpp"
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
@@ -124,21 +126,6 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 	}
 }
 
-// Sets the entry of the Door `command` names, which CheckSetDoor accepted, to the state it asks for. The state it
-// already has changes nothing, so nothing is sent.
-void SetDoorState(const flecs::world& world, const SetDoor& command) {
-	const flecs::entity structure = FindStructure(world, command.structure);
-	PartStates states = structure.get<PartStates>();
-	PartStateEntry* entry = FindStateEntry(states.entries, command.anchor);
-	// Every stateful Part has exactly one entry, and CheckSetDoor accepted a Door.
-	assert(entry != nullptr && "a Door has a state entry");
-	if (ParseDoor(entry->payload) == command.open) {
-		return;
-	}
-	entry->payload = DoorPayload(command.open);
-	structure.set<PartStates>(std::move(states));
-}
-
 } // namespace
 
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
@@ -217,7 +204,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			);
 			return;
 		}
-		SetDoorState(stage, command);
+		const DoorRequest request{.anchor = command.anchor, .open = command.open};
+		SetDoorStates(FindStructure(stage, command.structure), std::span{&request, 1});
 	});
 
 	// No Prediction: a press is a fact only the Server holds, in the Button's Device. A Button no Computer has wired, or
@@ -258,6 +246,7 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 
 	RegisterWiringServer(world);
 	RegisterDriveServer(world);
+	RegisterDoorServer(world);
 
 	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
 	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {

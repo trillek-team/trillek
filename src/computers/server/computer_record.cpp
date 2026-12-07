@@ -23,6 +23,7 @@
 
 #include "computers/computer_module.hpp"
 #include "computers/server/button_device.hpp"
+#include "computers/server/door_controller_device.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
@@ -89,7 +90,7 @@ std::string CaptureDcpu16n(const computer::VComputer& vc) {
 	return netcode::Base64Encode({reinterpret_cast<const std::uint8_t*>(&state), sizeof(state)});
 }
 
-// Each plugged-in Screen's, Keyboard's, Button's and Drive's state, by slot. A Button's is its count and message. A Drive's is empty, since the library gives it
+// Each plugged-in Screen's, Keyboard's, Button's, Drive's and Door controller's state, by slot. A Button's is its count and message. A Drive's and a Door controller's are empty, since the library gives it
 // no state: the Disk it holds is its Part's Part state, which a load inserts again. A library device of another type
 // saves nothing.
 json CaptureDevices(computer::VComputer& vc) {
@@ -134,6 +135,9 @@ json CaptureDevices(computer::VComputer& vc) {
 		}
 		else if (dynamic_cast<const computer::m5fdd::M5FDD*>(device.get()) != nullptr) {
 			devices.push_back({{"slot", slot}, {"type", "drive"}});
+		}
+		else if (dynamic_cast<const DoorControllerDevice*>(device.get()) != nullptr) {
+			devices.push_back({{"slot", slot}, {"type", "door_controller"}});
 		}
 	}
 	return devices;

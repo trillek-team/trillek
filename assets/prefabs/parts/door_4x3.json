@@ -62,6 +62,13 @@
 				"material": {"color": [158, 158, 158, 255], "unlit": false},
 				"door_panel": {"open_offset": [1.481, 0, 0]}
 			}
+		},
+		{
+			"name": "controller",
+			"components": {
+				"transform": {},
+				"door_controller": {}
+			}
 		}
 	]
 }

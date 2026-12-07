@@ -9,6 +9,7 @@
 #include "building/part_state.hpp"
 #include "building/placing.hpp"
 #include "building/structure.hpp"
+#include "building/wiring.hpp"
 #include "netcode/commands.hpp"
 
 namespace trillek::building {
@@ -93,7 +94,16 @@ std::expected<void, std::string> CheckSetDoor(const flecs::entity user, const Se
 	if (!box) {
 		return std::unexpected(std::format("{}/{} has no box", structure.name().c_str(), part.name().c_str()));
 	}
+	if (IsRunByComputer(structure, command.anchor)) {
+		return std::unexpected(std::string(kRunByComputer));
+	}
 	return CheckRange(user, *box);
+}
+
+bool IsRunByComputerPart(const flecs::entity aimedPart) {
+	const auto entry = EntryOf(aimedPart);
+	const auto* type = entry ? aimedPart.try_get<PartType>() : nullptr;
+	return type != nullptr && type->state == kDoorState && IsRunByComputer(aimedPart.parent(), entry->anchor);
 }
 
 std::optional<SetDoor> DoorUseFor(const flecs::entity aimedPart, const flecs::entity user) {

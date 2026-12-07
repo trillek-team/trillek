@@ -65,9 +65,12 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 // by the Tick they carry, so two in one Tick (E and Esc in two Frames before it runs) would read as one.
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
+// The aimed Part is a Door a Computer runs: E does nothing, and the hint says why.
+struct RunByComputer {};
+
 // What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door or press a
-// Button.
-using Use = std::variant<std::monostate, flecs::entity, building::SetDoor, building::PressButton>;
+// Button; or RunByComputer, which is shown but does nothing.
+using Use = std::variant<std::monostate, flecs::entity, building::SetDoor, building::PressButton, RunByComputer>;
 
 // For a lambda per alternative of a Use, which is how E and the hint read one.
 template<typename... Ts>
@@ -86,6 +89,9 @@ Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
 	}
 	if (const auto door = building::DoorUseFor(aim::AimedEntity(world), avatar)) {
 		return *door;
+	}
+	if (building::IsRunByComputerPart(aim::AimedEntity(world))) {
+		return RunByComputer{};
 	}
 	if (const auto button = building::ButtonUseFor(aim::AimedEntity(world), avatar)) {
 		return *button;
@@ -116,6 +122,7 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 					[&](const building::PressButton& button) {
 						netcode::QueueActionCommand(world, CommandTick(world), button);
 					},
+					[](RunByComputer) {},
 				},
 				AimedUse(world, avatar)
 			);
@@ -175,6 +182,7 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 			[](flecs::entity) -> std::string { return "E: use"; },
 			[](const building::SetDoor& door) -> std::string { return door.open ? "E: open" : "E: close"; },
 			[](const building::PressButton&) -> std::string { return "E: press"; },
+			[](RunByComputer) -> std::string { return std::string(building::kRunByComputer); },
 		},
 		AimedUse(world, avatar)
 	);
@@ -327,7 +335,8 @@ FocusModule::FocusModule(flecs::world& world) {
 		.write<aim::Highlights>()
 		.each([](flecs::iter& it, const size_t i) {
 			const flecs::world world = it.world();
-			if (!std::holds_alternative<std::monostate>(AimedUse(world, it.entity(i)))) {
+			const Use use = AimedUse(world, it.entity(i));
+			if (!std::holds_alternative<std::monostate>(use) && !std::holds_alternative<RunByComputer>(use)) {
 				for (const flecs::entity mesh : building::PartMeshes(aim::AimedEntity(world))) {
 					aim::Highlight(world, mesh, kUsableTint);
 				}

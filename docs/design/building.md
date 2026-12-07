@@ -93,6 +93,10 @@ optional state kind), so adding one is a JSON file and a mesh.
 - A Player Uses a Button (E) the same way, within Interaction Range and in any mode: the HUD shows "E: press" and the
   Button is tinted. A press is a command the Server checks (the Part is a Button, in reach) and applies to the Button's
   Device, never a state: a Button has no Part state, and pressing it changes nothing in its Structure.
+- A Door whose Part has a Wire to a Computer is Run by a Computer: no Player can Use it, `set_door` is refused on the
+  Client and the Server with "Run by a Computer", and the HUD shows that text with no tint. It holds while the Computer
+  is off or faulted. Cutting the Wire frees the Door, which keeps the state it had. A Door is wired like any Device,
+  through its Door controller ([Computers](computers.md#door-controllers)).
 - Closing a Door on an Avatar isn't refused. The character body pushes the Avatar clear, as checked at runtime.
 
 ## Open

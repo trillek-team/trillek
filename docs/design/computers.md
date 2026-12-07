@@ -15,7 +15,7 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   placeholder until a Computer first drives it.
 - A Computer steps at its CPU's clock as a fixed number of cycles per Tick, on the Server only. Clients receive the
   Screen's contents as Stream Replication deltas.
-- Four Device types exist: the Screen (output), the Keyboard, the Drive and the Button (input). A new Device type can be
+- Five Device types exist: the Screen (output), the Keyboard, the Drive, the Button (input) and the Door controller. A new Device type can be
   added without changing the Computer or the existing Devices.
 - Some Part types bundle a Computer with its Devices, prewired and never rewired: the `vidstand` (Computer, Screen
   and Keyboard) and `computer_small` (Computer and Screen). Their Computers still take more Devices by Wire.
@@ -76,6 +76,19 @@ that emulates a real CPU through the team's vcomputer library, and its Devices a
   the CPU takes it. The Computer booting clears the count and the message.
 - The Computer's record saves each Button's count and message by slot, so a running program's Button carries on across a
   restart. A Wire between a Button and a Door does nothing.
+
+### Door controllers
+
+- Every Door holds a Door controller, a Device wired to a Computer like any other. The Door is then Run by a Computer:
+  its program opens and closes it, and no Player can Use it (see [Building](building.md#part-state-and-doors)). A Door
+  nobody wired works as it always did.
+- The Device is Trillek's own: type 0x12, subtype 0, device 1, vendor 0x7E11E600. Register A reads 0 closed or 1 open,
+  refreshed from the Door's Part state every Tick; a write to A is ignored. Command 1 opens and command 2 closes, and
+  either sets A at once; other commands do nothing. There is no interrupt and no moving state: a program that wants to
+  know the Door arrived reads A on a later Tick.
+- A command is only a request. After each Tick's Computer step the Server applies it to the Door's Part state, the way
+  a Player's `set_door` does, so every world slides the panels from the replicated state.
+- The Computer's record saves an empty state for a Door controller. The Door's state is its Part state.
 
 ### Focus
 

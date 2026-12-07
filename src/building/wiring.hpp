@@ -40,7 +40,7 @@ struct WireList {
 // Whether `list` holds the Wire `wire`, which is normalized (MakeWire).
 [[nodiscard]] bool HasWire(const WireList& list, const WireEntry& wire);
 
-// Whether `entity` is a Device: it has a Screen, a Keyboard or a Drive.
+// Whether `entity` is a Device: it has a Screen, a Keyboard, a Drive, a Button or a Door controller.
 [[nodiscard]] bool IsDeviceEntity(flecs::entity entity);
 
 // One end of a Wire as a Command names it: a Part, by its Structure's Network Id and its anchor Cell.
@@ -71,6 +71,11 @@ enum class WireKind { None, Computer, Device };
 
 // The Part's child with `computers::Computer`, or a null entity.
 [[nodiscard]] flecs::entity ComputerOf(flecs::entity part);
+
+// Whether the Part anchored at `anchor` in `structure` is Run by a Computer: a Wire in the Structure's WireList joins it
+// to a Computer end. Read from the Wire list alone, so it holds while the Computer is off or faulted, and a Client
+// answers it as the Server does.
+[[nodiscard]] bool IsRunByComputer(flecs::entity structure, const Cell& anchor);
 
 // The lowest slot not in `taken`, or none when all kComputerSlots are taken.
 [[nodiscard]] std::optional<std::uint32_t> LowestFreeSlot(const std::set<std::uint32_t>& taken);

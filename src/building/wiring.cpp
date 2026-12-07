@@ -7,6 +7,7 @@
 #include "building/structure.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/button.hpp"
+#include "computers/door_controller.hpp"
 #include "computers/drive.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
@@ -106,7 +107,7 @@ bool HasWire(const WireList& list, const WireEntry& wire) {
 
 bool IsDeviceEntity(const flecs::entity entity) {
 	return entity.has<computers::Screen>() || entity.has<computers::Keyboard>() || entity.has<computers::Drive>() ||
-		   entity.has<computers::Button>();
+		   entity.has<computers::Button>() || entity.has<computers::DoorController>();
 }
 
 flecs::entity ComputerOf(const flecs::entity part) {
@@ -124,6 +125,20 @@ WireKind WireKindOf(const flecs::entity part) {
 		return WireKind::Computer;
 	}
 	return DeviceChildren(part) > 0 ? WireKind::Device : WireKind::None;
+}
+
+bool IsRunByComputer(const flecs::entity structure, const Cell& anchor) {
+	const auto* list = structure.try_get<WireList>();
+	if (list == nullptr) {
+		return false;
+	}
+	return std::ranges::any_of(list->wires, [&](const WireEntry& wire) {
+		if (wire.a != anchor && wire.b != anchor) {
+			return false;
+		}
+		const flecs::entity other = FindPart(structure, wire.a == anchor ? wire.b : wire.a);
+		return other && WireKindOf(other) == WireKind::Computer;
+	});
 }
 
 std::optional<std::uint32_t> LowestFreeSlot(const std::set<std::uint32_t>& taken) {
@@ -144,7 +159,7 @@ std::expected<WireEntry, std::string> CheckPlaceWire(const flecs::entity placer,
 	const WireKind kindA = WireKindOf(ends->partA);
 	const WireKind kindB = WireKindOf(ends->partB);
 	if (kindA == WireKind::None || kindB == WireKind::None) {
-		return std::unexpected("only Computers, Screens, Keyboards, Drives and Buttons can be wired");
+		return std::unexpected("only Computers, Screens, Keyboards, Drives, Buttons and Doors can be wired");
 	}
 	const WireEntry wire = MakeWire(command.a.anchor, command.b.anchor);
 	const auto& list = ends->structure.get<WireList>();

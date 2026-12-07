@@ -54,14 +54,20 @@ struct SetDoor {
 	bool open{false};
 };
 
+// Why CheckSetDoor refuses a Door a Computer runs, and what the hint says on one.
+inline constexpr std::string_view kRunByComputer = "Run by a Computer";
+
 // Whether the Avatar `user` may set the Door `command` names, or why not, checked in order: the Structure and the Part
-// exist, the Part is a Door, and its box is within `user`'s Interaction Range (CheckRange). Asking for the state the
+// exist, the Part is a Door, no Wire joins it to a Computer (IsRunByComputer), and its box is within `user`'s Interaction Range (CheckRange). Asking for the state the
 // Door already has passes.
 [[nodiscard]] std::expected<void, std::string> CheckSetDoor(flecs::entity user, const SetDoor& command);
 
 // The SetDoor `user` would send for the aimed Part `aimedPart` (a null entity for none): when it is a Door Part whose
 // state has arrived and CheckSetDoor passes for the opposite of that state, the command asking for it. None otherwise.
 [[nodiscard]] std::optional<SetDoor> DoorUseFor(flecs::entity aimedPart, flecs::entity user);
+
+// Whether `aimedPart` is a Door that is Run by a Computer, which no Player can Use: the Client's hint says so.
+[[nodiscard]] bool IsRunByComputerPart(flecs::entity aimedPart);
 
 // Registers DoorType and DoorPanel and their "door" and "door_panel" level loaders, the `door` state kind and SetDoor. Called by BuildingModule, before
 // any Part prefab is defined.

@@ -6,6 +6,7 @@
 
 #include "aim/aim.hpp"
 #include "computers/button.hpp"
+#include "computers/door_controller.hpp"
 #include "computers/drive.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
@@ -122,6 +123,7 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	RegisterKeyboard(world);
 	RegisterDrive(world);
 	RegisterButton(world);
+	RegisterDoorController(world);
 	// After the Keyboard, whose keystrokes the Type Command carries.
 	RegisterFocus(world);
 }
