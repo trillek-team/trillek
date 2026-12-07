@@ -2,10 +2,10 @@
 
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
-#include <devices/m5fdd.hpp>
 #include <devices/media.hpp>
 
 #include "building/drive.hpp"
@@ -14,6 +14,7 @@
 #include "computers/computer_module.hpp"
 #include "computers/drive.hpp"
 #include "computers/server/computer_server_module.hpp"
+#include "computers/server/drive_device.hpp"
 #include "computers/server/working_copy.hpp"
 #include "engine/engine.hpp"
 
@@ -21,19 +22,25 @@ namespace trillek::building {
 
 namespace {
 
-using computer::m5fdd::M5FDD;
+using computers::DriveDevice;
+
+// How long a Drive stays empty between a Disk and the next, so a program polling the Drive's status every 50 ms sees
+// NO_MEDIA at least once. The library raises no event a polling program could count on.
+constexpr double kEjectedSeconds = 0.1;
 
 // Server-local component on a Drive's Device: the Disk its Part state asks it to hold, until ApplyDriveDisks inserts
 // it. The `drive` kind's apply can't do that itself: a Part's Devices get their library devices after the Part spawns.
+// `ejectedTicks` is empty until the Drive has been emptied, then the Ticks it has stayed so.
 struct DriveRequest {
 	std::string disk;
+	std::optional<std::uint32_t> ejectedTicks;
 };
 
 // Server-local component on a Drive's Device: the file its Disk is a working copy in, and the library device holding
 // it, so the file goes when the Drive does.
 struct DriveWorkingCopy {
 	std::filesystem::path path;
-	std::weak_ptr<M5FDD> drive;
+	std::weak_ptr<DriveDevice> drive;
 };
 
 flecs::entity DeviceOf(const flecs::entity part) {
@@ -57,27 +64,51 @@ void RequestDisk(const flecs::entity part, const std::string_view payload) {
 		engine::ecs::Log(part.world()).error("[Building] {} is no Drive that can hold a Disk", part.path().c_str());
 		return;
 	}
-	device.set<DriveRequest>({*disk});
+	device.set<DriveRequest>({.disk = *disk});
 }
 
-// Ejects what the Drive `device` holds, writes its working copy of the Disk `request` names and inserts it. A Disk that
-// doesn't ship, or won't wrap, leaves the Drive ejected, with a warning, and its name in the Part state.
-void InsertDisk(const flecs::entity device, const DriveRequest& request, const computers::DeviceRuntime& runtime) {
-	const flecs::world world = device.world();
+// The Drive `device`'s library device and the Part's Structure key, or none (logged) for something that is no Drive.
+struct DriveParts {
+	std::shared_ptr<DriveDevice> drive;
+	SaveKey key;
+	Cell anchor;
+};
+
+std::optional<DriveParts> PartsOf(const flecs::entity device, const computers::DeviceRuntime& runtime) {
 	const flecs::entity part = device.parent();
 	const auto entry = EntryOf(part);
 	const auto* key = part.parent().try_get<SaveKey>();
-	const auto drive = std::dynamic_pointer_cast<M5FDD>(runtime.device);
+	auto drive = std::dynamic_pointer_cast<DriveDevice>(runtime.device);
 	if (!entry || key == nullptr || !drive) {
-		engine::ecs::Log(world).error("[Building] {} is no Drive that can hold a Disk", part.path().c_str());
+		engine::ecs::Log(device.world()).error("[Building] {} is no Drive that can hold a Disk", part.path().c_str());
+		return std::nullopt;
+	}
+	return DriveParts{.drive = std::move(drive), .key = *key, .anchor = entry->anchor};
+}
+
+// Empties the Drive `device`, before its working copy is rewritten, which the library holds open while it is in.
+void EjectDisk(const flecs::entity device, const computers::DeviceRuntime& runtime) {
+	const auto parts = PartsOf(device, runtime);
+	if (!parts) {
+		return;
+	}
+	const std::filesystem::path path =
+		WorkingCopyPath(device.world().get<DriveFiles>().directory, parts->key.key, parts->anchor);
+	parts->drive->ejectFloppy();
+	device.set<DriveWorkingCopy>({.path = path, .drive = parts->drive});
+}
+
+// Writes the Drive `device`'s working copy of the Disk `request` names and inserts it. A Disk that doesn't ship, or won't
+// wrap, leaves the Drive empty, with a warning, and its name in the Part state.
+void InsertDisk(const flecs::entity device, const DriveRequest& request, const computers::DeviceRuntime& runtime) {
+	const flecs::world world = device.world();
+	const flecs::entity part = device.parent();
+	const auto parts = PartsOf(device, runtime);
+	if (!parts) {
 		return;
 	}
 
-	const std::filesystem::path path = WorkingCopyPath(world.get<DriveFiles>().directory, key->key, entry->anchor);
-	// Out before the file is rewritten, which the library holds open while it is in.
-	drive->ejectFloppy();
-	device.set<DriveWorkingCopy>({.path = path, .drive = drive});
-
+	const std::filesystem::path path = WorkingCopyPath(world.get<DriveFiles>().directory, parts->key.key, parts->anchor);
 	const std::filesystem::path binary =
 		engine::assets::ResolveAsset(world, std::format("disks/{}.bin", request.disk));
 	if (!std::filesystem::exists(binary)) {
@@ -101,7 +132,7 @@ void InsertDisk(const flecs::entity device, const DriveRequest& request, const c
 		);
 		return;
 	}
-	drive->insertFloppy(std::move(media));
+	parts->drive->insertFloppy(std::move(media));
 }
 
 } // namespace
@@ -118,9 +149,21 @@ void RegisterDriveServer(flecs::world& world) {
 	RegisterPartStateKind(world, std::string(kDriveState), DriveStateKind(RequestDisk));
 
 	// Once the Drive's library device exists, which is after its Part spawns.
-	world.system<const DriveRequest, const computers::DeviceRuntime>("ApplyDriveDisks")
+	// A Drive is emptied at its first Tick with a request, stays empty for kEjectedSeconds of Ticks, then gets the Disk.
+	world.system<DriveRequest, const computers::DeviceRuntime>("ApplyDriveDisks")
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::entity device, const DriveRequest& request, const computers::DeviceRuntime& runtime) {
+		.each([](flecs::iter& it, const size_t row, DriveRequest& request, const computers::DeviceRuntime& runtime) {
+			const flecs::entity device = it.entity(row);
+			if (!request.ejectedTicks) {
+				EjectDisk(device, runtime);
+				request.ejectedTicks = 0;
+				return;
+			}
+			const double rate = it.world().get<engine::fixed_step::FixedStepConfig>().tick_rate;
+			// A little under, so six Ticks at 60 Hz count as 0.1 s despite rounding.
+			if (static_cast<double>(++*request.ejectedTicks) < rate * kEjectedSeconds - 1e-6) {
+				return;
+			}
 			InsertDisk(device, request, runtime);
 			device.remove<DriveRequest>();
 		})

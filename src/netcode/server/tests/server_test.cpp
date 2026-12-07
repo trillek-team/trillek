@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <optional>
 #include <string>
@@ -22,9 +23,11 @@
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
+#include "computers/drive.hpp"
 #include "computers/screen.hpp"
 #include "avatar/avatar_module.hpp"
 #include "computers/server/computer_server_module.hpp"
+#include "computers/server/drive_device.hpp"
 #include "engine/engine.hpp"
 #include "netcode/server/server.hpp"
 
@@ -165,8 +168,9 @@ TEST_F(ServerSeed, no_seed_path_and_no_save_starts_empty) {
 
 namespace {
 
-// The Door's state in the only Structure of `world`, or none.
-std::optional<std::string> DoorPayloadIn(flecs::world& world) {
+// The state of the first Part with one in the only Structure of `world`, or none: a Door's or a Drive's, whichever the
+// test built.
+std::optional<std::string> PartPayloadIn(flecs::world& world) {
 	std::optional<std::string> payload;
 	world.query_builder<const trillek::building::PartStates>().build().each(
 		[&](const trillek::building::PartStates& states) {
@@ -202,7 +206,7 @@ TEST_F(ServerSeed, a_door_opened_then_saved_and_restarted_is_open) {
 	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
 
 	EXPECT_FALSE(server.LoadError());
-	EXPECT_EQ(DoorPayloadIn(server.World()), trillek::building::DoorPayload(true));
+	EXPECT_EQ(PartPayloadIn(server.World()), trillek::building::DoorPayload(true));
 }
 
 TEST_F(ServerSeed, a_save_with_no_part_states_loads_every_door_closed) {
@@ -220,7 +224,7 @@ TEST_F(ServerSeed, a_save_with_no_part_states_loads_every_door_closed) {
 	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
 
 	EXPECT_FALSE(server.LoadError());
-	EXPECT_EQ(DoorPayloadIn(server.World()), trillek::building::DoorPayload(false));
+	EXPECT_EQ(PartPayloadIn(server.World()), trillek::building::DoorPayload(false));
 }
 
 TEST_F(ServerSeed, a_door_state_its_kind_cant_parse_stops_the_load_and_nothing_is_written) {
@@ -328,6 +332,25 @@ TEST(AvatarPrefab, an_avatar_collides_with_the_world_but_not_another_avatar) {
 	EXPECT_EQ(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Player), 0U);
 	EXPECT_NE(body.collision_mask & engine::physics::LayerBit(engine::physics::CollisionLayer::Default), 0U);
 }
+namespace {
+
+// The library device of the first Drive Device in `world`, or none before it has one.
+std::shared_ptr<trillek::computers::DriveDevice> DriveDeviceIn(flecs::world& world) {
+	std::shared_ptr<trillek::computers::DriveDevice> found;
+	world.query_builder<const trillek::computers::Drive, const trillek::computers::DeviceRuntime>().build().each(
+		[&](const trillek::computers::Drive&, const trillek::computers::DeviceRuntime& runtime) {
+			found = std::dynamic_pointer_cast<trillek::computers::DriveDevice>(runtime.device);
+		}
+	);
+	return found;
+}
+
+bool AnyComputerRuns(flecs::world& world) {
+	return world.query_builder<const ComputerRuntime>().build().count() > 0;
+}
+
+} // namespace
+
 TEST_F(ServerSeed, a_drives_disk_survives_a_save_and_restart_and_its_working_copy_is_rewritten_on_load) {
 	using trillek::building::DrivePayload;
 	const std::filesystem::path copy = std::filesystem::path(save.string() + ".d") / "drives" / "1_0_1_0.vcd";
@@ -336,25 +359,37 @@ TEST_F(ServerSeed, a_drives_disk_survives_a_save_and_restart_and_its_working_cop
 		trillek::building::PartList parts;
 		parts.parts.push_back({.type = std::string(trillek::building::kRootPartType), .anchor = {0, 0, 0}});
 		parts.parts.push_back({.type = "drive", .anchor = {0, 1, 0}});
+		parts.parts.push_back({.type = "computer", .anchor = {1, 0, 0}});
 		trillek::building::StartStructure(
 			maker.World(),
 			{.origin = {1.0F, 5.0F, 0.0F}},
 			std::move(parts),
-			{},
+			{.wires = {trillek::building::MakeWire({1, 0, 0}, {0, 1, 0})}},
 			std::nullopt,
 			{.entries = {{.anchor = {0, 1, 0}, .payload = DrivePayload("type1")}}}
 		);
-		maker.Step(kTick);
+		// Past the Disk going in, which the program answers by setting its own message, then a message of the test's.
+		StepForASecond(maker);
+		const auto drive = DriveDeviceIn(maker.World());
+		ASSERT_TRUE(drive);
+		drive->SetMessage(7);
+		ASSERT_EQ(drive->Message(), 7U) << "the Drive isn't plugged into the Computer";
 		maker.Save();
 		ASSERT_TRUE(std::filesystem::exists(copy)) << "placing the Drive wrote no working copy";
 	}
 	std::filesystem::remove(copy);
 
 	Server server(TRILLEK_ASSET_DIR, std::nullopt, save);
-	server.Step(kTick);
+	// Until the Computer is back, before its restored Drive gets its Disk and the program answers.
+	for (int tick = 0; tick < 5 && !AnyComputerRuns(server.World()); ++tick) {
+		server.Step(kTick);
+	}
 
 	EXPECT_FALSE(server.LoadError());
-	EXPECT_EQ(DoorPayloadIn(server.World()), DrivePayload("type1")) << "the Disk the Drive names didn't survive";
+	ASSERT_TRUE(DriveDeviceIn(server.World()));
+	EXPECT_EQ(DriveDeviceIn(server.World())->Message(), 7U) << "the Drive's interrupt message didn't survive";
+	StepForASecond(server);
+	EXPECT_EQ(PartPayloadIn(server.World()), DrivePayload("type1")) << "the Disk the Drive names didn't survive";
 	ASSERT_TRUE(std::filesystem::exists(copy)) << "loading didn't rewrite the working copy";
 	// A VCD image: the "VCD" magic, write-protect set (byte 5), and the Disk's binary from the first sector (0x20).
 	const std::string image = ReadFile(copy);
