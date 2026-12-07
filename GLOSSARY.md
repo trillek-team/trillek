@@ -176,9 +176,9 @@ walkway and two ramps down, for Players to build on (`tools/hub/plan_platforms.p
 _Avoid_: pad, deck (the hub's own floors), yard
 
 **Door**:
-A Part that is open or closed, which any Player can Use to change it. Closed, it blocks Avatars; open, it lets them
-through. Its Part type gives its shape and how it moves between the two.
-_Avoid_: hatch, gate, airlock (an airlock is more than a Door)
+A Part that is open or closed, which any Player can Use to change it unless it is Run by a Computer. Closed, it blocks
+Avatars; open, it lets them through. Its Part type gives its shape and how it moves between the two.
+_Avoid_: hatch, gate, airlock (an Airlock is two Doors and a Computer)
 
 **Part state**:
 What a Part remembers beyond its type, anchor and orientation, such as whether a Door is open. Only Part types that
@@ -271,6 +271,11 @@ A Part that a Computer can drive or read, once a Player connects it to the Compu
 device (the Computer writes) or an input device (the Computer reads).
 _Avoid_: peripheral, component
 
+**Slot**:
+One of a Computer's 32 numbered places a Device is plugged into. A program tells its Devices apart by their Slots. A
+Device keeps its Slot until a Player moves it or takes its Wire away.
+_Avoid_: port, socket, address
+
 **Screen**:
 An output Device: the in-world surface that shows a connected Computer's output, and a placeholder image while nothing
 drives it.
@@ -280,6 +285,38 @@ _Avoid_: monitor, display, screen device
 An input Device that a Computer reads keystrokes from. It takes the Player's typing only while the Player has Focus on
 it.
 _Avoid_: terminal, input device
+
+**Button**:
+A Part a Player presses. Wired to a Computer, it is an input Device that tells the Computer how many times it has been
+pressed.
+_Avoid_: switch, lever
+
+**Disk**:
+Something that holds a program, which can move from one Drive to another. Disks ship with the game, and later Players
+may make them in-game.
+_Avoid_: floppy, media, cartridge, image
+
+**Drive**:
+An input Device that holds at most one Disk and lets its Computer read it.
+_Avoid_: floppy drive, disk drive, M5FDD
+
+**Boot ROM**:
+The ROM a Computer runs when it powers on, which loads the program from the Disk in its Drive and runs it.
+_Avoid_: ROM (for a Computer that loads its program from a Disk), BIOS, bootloader
+
+**Door controller**:
+The Device every Door holds, through which a Computer wired to the Door opens and closes it.
+_Avoid_: door device, actuator
+
+**Run by a Computer**:
+The state of a Door wired to a Computer: only that Computer's program opens and closes it, and Players can't Use it,
+even while the Computer is off.
+_Avoid_: locked, controlled, automated
+
+**Airlock**:
+A chamber between two Doors Run by one Computer whose program never lets both be open at once, so that one day it can
+hold air in. It is an arrangement of Parts a Player can build, not a Part type. It holds no air yet.
+_Avoid_: hatch, lock, cycler
 
 **Wire**:
 A link a Player makes between two Parts of one Structure that each hold a Device or a Computer. A Wire between a
