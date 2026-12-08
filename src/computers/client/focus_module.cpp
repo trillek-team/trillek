@@ -240,9 +240,10 @@ void UpdateFraming(const flecs::entity avatar, const float deltaSeconds) {
 			constexpr float kAspect = 16.0F / 9.0F;
 			const CameraPose pose = FrameScreen(screenWorld->matrix, screen.get<Screen>(), fov, kAspect);
 			framing.position = glm::vec3(glm::inverse(avatarWorld->matrix) * glm::vec4(pose.position, 1.0F));
+			// The Avatar's yaw, from where its +Z points: Euler angles read back from a quaternion fold past a quarter turn.
+			const float avatarYaw = glm::atan(avatarWorld->matrix[2].x, avatarWorld->matrix[2].z);
 			// Relative to the Avatar's facing, wrapped so the camera turns the short way round.
-			framing.yaw =
-				glm::atan(glm::sin(pose.yaw - avatarWorld->rotation.y), glm::cos(pose.yaw - avatarWorld->rotation.y));
+			framing.yaw = glm::atan(glm::sin(pose.yaw - avatarYaw), glm::cos(pose.yaw - avatarYaw));
 			framing.pitch = pose.pitch;
 			framing.engaged = true;
 		}

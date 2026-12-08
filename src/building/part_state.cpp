@@ -1,4 +1,5 @@
 #include "building/part_state.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 
 #include <algorithm>
 #include <map>
@@ -117,7 +118,7 @@ void RegisterPartStates(flecs::world& world) {
 	world.component<PartStateEntry>()
 		.member("anchor", &PartStateEntry::anchor)
 		.member("payload", &PartStateEntry::payload);
-	netcode::RegisterVector<PartStateEntry>(world);
+	engine::ecs::RegisterVector<PartStateEntry>(world);
 	world.component<PartStates>().member("entries", &PartStates::entries);
 	netcode::MarkReplicated<PartStates, netcode::Stream>(world);
 	netcode::MarkStreamList<PartStates, PartStateEntry, &PartStates::entries>(world);

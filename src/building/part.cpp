@@ -1,4 +1,5 @@
 #include "building/part.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 
 #include <format>
 #include <map>
@@ -96,7 +97,7 @@ void RegisterPartTypes(flecs::world& world) {
 	world.component<ConnectionPoint>()
 		.member("position", &ConnectionPoint::position)
 		.member("direction", &ConnectionPoint::direction);
-	netcode::RegisterVector<ConnectionPoint>(world);
+	engine::ecs::RegisterVector<ConnectionPoint>(world);
 	// Shared through the prefab: a Part type's data is the same for every Part of it.
 	world.component<PartType>()
 		.member("footprint", &PartType::footprint)

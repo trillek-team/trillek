@@ -8,7 +8,7 @@ description: >
 
 # Flecs in Trillek
 
-Adapted from the Framework's `flecs-systems` skill at v0.13.0. When the Framework is bumped, port what changed
+Adapted from the Framework's `flecs-systems` skill. When the Framework is bumped, port what changed
 (`docs/guides/build-system.md`, "The Framework").
 
 Trillek pins Flecs **4.1.0** (`overrides` in `vcpkg.json`, matching the Framework); 4.2 drops APIs this skill relies
@@ -21,8 +21,8 @@ Upstream reference: [Systems](https://www.flecs.dev/flecs/md_docs_2Systems.html)
 
 ## Registration comes first
 
-The build defines `FLECS_CPP_NO_AUTO_REGISTRATION`: any C++ call that names a type the world hasn't registered
-(`set`, `add`, `has`, `try_get`, `get`, a `system<T>` / `observer<T>` / `query<T>`, `with<T>`) panics with
+The build defines `FLECS_CPP_NO_AUTO_REGISTRATION`: any C++ call that names a type the world hasn't registered (`set`,
+`add`, `has`, `try_get`, `get`, a `system<T>` / `observer<T>` / `query<T>`, `with<T>`) panics with
 `component 'T' must be registered before use`. Test builds keep the assert in Release (`FLECS_KEEP_ASSERT`); shipping
 builds compile it out, where a missed registration is undefined behavior. So a type's `world.component<T>()` runs
 before **anything** can reach it, tags, singletons and event-only types included.
@@ -90,27 +90,27 @@ world.system<engine::spatial::Transform, const movement::ViewAngles>("TiltAvatar
 A system gets exactly one `.kind(phase)`; a second silently replaces the first. Within a phase, systems run in
 registration order, so a comment above a system says what it must run after or before.
 
-| Phase | Use |
-| --- | --- |
-| `flecs::PostLoad` | Client Frame work that reacts to input and mode changes before gameplay and rendering |
-| `flecs::PreUpdate` | input sampling, UI layout |
-| `flecs::OnUpdate` | gameplay, AI, physics, UI interaction, debug panels |
-| `flecs::PostUpdate` | per-Frame cleanup |
-| `flecs::PreStore` | last changes to what is drawn (highlights) |
-| `flecs::OnStore` | 3D rendering |
-| `engine::ecs::OnUI` (`.kind<engine::ecs::OnUI>()`) | 2D overlays and HUD; depends on `OnStore` |
-| `engine::ecs::OnDebugUI` | the debug UI; depends on `OnUI` |
-| `flecs::PostFrame` | end-of-Frame bookkeeping (stats emitters, physics debug draw) |
+| Phase                                              | Use                                                                                   |
+|----------------------------------------------------|---------------------------------------------------------------------------------------|
+| `flecs::PostLoad`                                  | Client Frame work that reacts to input and mode changes before gameplay and rendering |
+| `flecs::PreUpdate`                                 | input sampling, UI layout                                                             |
+| `flecs::OnUpdate`                                  | gameplay, AI, physics, UI interaction, debug panels                                   |
+| `flecs::PostUpdate`                                | per-Frame cleanup                                                                     |
+| `flecs::PreStore`                                  | last changes to what is drawn (highlights)                                            |
+| `flecs::OnStore`                                   | 3D rendering                                                                          |
+| `engine::ecs::OnUI` (`.kind<engine::ecs::OnUI>()`) | 2D overlays and HUD; depends on `OnStore`                                             |
+| `engine::ecs::OnDebugUI`                           | the debug UI; depends on `OnUI`                                                       |
+| `flecs::PostFrame`                                 | end-of-Frame bookkeeping (stats emitters, physics debug draw)                         |
 
 Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp`):
 
-| Tag | Meaning |
-| --- | --- |
-| `engine::ecs::Pausable` | Per-Frame simulation; the paused pipeline drops it (Framework ADR 0004). Input, render, UI, audio, debug omit it. |
-| `engine::ecs::FixedStep` | Runs on the Tick, not per Frame (Framework ADR 0008). No `Pausable`: pause stops the whole fixed step. |
-| `engine::ecs::FrameSample` | Samples input once per Frame before the Ticks, so the Frame's Ticks see this Frame's intent. |
-| `engine::scene::GameScene` / `MenuScene` | Module-registered system that runs in every gameplay / every menu scene. |
-| `.child_of(sceneRoot)` | System a scene's `Load()` creates; runs in that scene only and dies with its root. |
+| Tag                                      | Meaning                                                                                                           |
+|------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| `engine::ecs::Pausable`                  | Per-Frame simulation; the paused pipeline drops it (Framework ADR 0004). Input, render, UI, audio, debug omit it. |
+| `engine::ecs::FixedStep`                 | Runs on the Tick, not per Frame (Framework ADR 0008). No `Pausable`: pause stops the whole fixed step.            |
+| `engine::ecs::FrameSample`               | Samples input once per Frame before the Ticks, so the Frame's Ticks see this Frame's intent.                      |
+| `engine::scene::GameScene` / `MenuScene` | Module-registered system that runs in every gameplay / every menu scene.                                          |
+| `.child_of(sceneRoot)`                   | System a scene's `Load()` creates; runs in that scene only and dies with its root.                                |
 
 An untagged, unparented system runs in every scene. A scene's identity tag (`HangarSceneTag`) never goes on a system.
 Code that drives a world calls `engine::fixed_step::RunFrame`; `world.progress()` alone runs no Tick.
@@ -127,6 +127,9 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   with `T` default-constructed, before `v` lands. `OnRemove` handles teardown.
 - **Tolerate component order.** Level JSON applies components alphabetically, so a sibling the observer reads may not
   exist yet; the sibling's own `OnSet` covers the late case.
+- **A term that must not trigger takes `.filter()`.** A plain `with<T>()` counts as read/write access in Flecs 4 C++,
+  so the observer also fires on a set of `T`, and a system with `detect_changes()` counts a change to `T`. Write
+  `.with<T>().filter()` for a term that only narrows the match.
 - **`modified<T>()` on a Framework component fires its Module's `OnSet`**, which may rebuild meshes or restart
   streaming. Mutate in place without it unless the rebuild is the point.
 

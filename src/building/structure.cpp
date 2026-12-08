@@ -1,4 +1,5 @@
 #include "building/structure.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -268,7 +269,7 @@ void RegisterStructures(flecs::world& world) {
 		.member("type", &PartEntry::type)
 		.member("anchor", &PartEntry::anchor)
 		.member("orientation", &PartEntry::orientation);
-	netcode::RegisterVector<PartEntry>(world);
+	engine::ecs::RegisterVector<PartEntry>(world);
 	world.component<PartList>().member("parts", &PartList::parts);
 	world.component<CellMap>();
 	netcode::MarkReplicated<StructurePose, netcode::Stream>(world);

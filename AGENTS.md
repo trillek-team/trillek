@@ -45,7 +45,12 @@ which links `trillek_game`. The Dedicated Server links only `trillek_game`. Each
 cmake --preset desktop-test                    # configure with tests
 cmake --build --preset desktop-test-release    # build
 ctest --preset desktop-test-release            # run tests
+git clang-format --diff origin/main            # formatting of the lines the branch changed
 ```
+
+The format check passes when it prints `no modified files to format` or `clang-format did not modify any files`;
+`git clang-format origin/main` applies the fix. Where `python3` isn't on `PATH` (Windows), run the script through
+`python`: `python "<LLVM>/bin/git-clang-format" --diff origin/main`.
 
 Bumping the Framework, a cold-cache or stale-checkout configure, vcpkg, the vcomputer pin and local source overrides:
 `docs/guides/build-system.md`.

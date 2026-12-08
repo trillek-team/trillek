@@ -1,4 +1,5 @@
 #include "computers/focus.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 
 #include "building/cell.hpp"
 #include "engine/engine.hpp"
@@ -16,7 +17,7 @@ void RegisterFocus(flecs::world& world) {
 
 	building::RegisterCell(world);
 	world.component<EnterFocus>().member("structure", &EnterFocus::structure).member("anchor", &EnterFocus::anchor);
-	netcode::RegisterVector<Keystroke>(world);
+	engine::ecs::RegisterVector<Keystroke>(world);
 	world.component<Type>().member("keystrokes", &Type::keystrokes);
 	netcode::RegisterCommand<EnterFocus>(world, "enter_focus", netcode::CommandKind::Action);
 	netcode::RegisterCommand<LeaveFocus>(world, "leave_focus", netcode::CommandKind::Action);
