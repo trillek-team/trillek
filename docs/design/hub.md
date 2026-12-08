@@ -29,23 +29,30 @@ is one Structure, made of Parts, that Players stand in and change like anything 
 - **Lamps** light the hub, placed from the art's light fixtures, each with its back on the shell, and its top too
   where the shell has a corner.
 - **Doors**: a closed Door fills each of the hub's 14 door openings, in its three sizes (2×3, 4×3, 6×4).
-- **Airlocks**: the west and east ends of the south wing's cross corridor are Airlocks. Each is two closed octagonal
-  Doors (`door_3x3`), the outer one in the corridor's opening and the inner one 5 Cells in, so the corridor's last
-  4 Cells, walled, ceiled and lit already, are the chamber. Four Buttons sit 2 m up on the corridor's side wall toward
-  the hub's middle (z = 36): outside the outer Door on the wall's end face, above the walkway's railing, and beside
-  each Door on its chamber side and the inner Door's hub side. By the inner Door on the hub side, a Computer stands in
-  that wall at floor level, and a Drive holding the `airlock` Disk on the floor against it, under the hub-side Button.
-  Two Lamps light the chamber from the ceiling corner across from the Buttons, fewer than the rest of the corridor.
-  The Computer's Wires carry the Slots the airlock program expects: the Drive 0, the outer Door 1, the inner Door 2,
-  then the Buttons 3 to 6 from outside in. A Player presses a Button to cycle through; the Doors, Run by the Computer,
-  can't be Used. The hub's other Doors are unwired and work as before.
-- **Build platforms**: outside each of the south wing's three airlocks (the cross corridor's two ends and the south
-  corridor's end), a 14 m walkway runs out level with the airlock's floor, as wide as its wall frame and railed on
-  both edges. Two rows of `hub_ramp`s then take it 2 m down onto a 50 x 50 m floor centered on it. The floor is
-  railed all around except where the ramps come in. The south corridor's raised walk ends 1 m above its airlock's
-  floor, and a row of ramps takes that step. Each platform railing has a Lamp every 4 m, as the walkways do. The
-  platforms stand 4 m apart and clear of the hub. Together they are most of the Seed's Parts, about 8,000 of its
-  13,700.
+- **Airlocks**: the hub's three ways out, the west and east ends of the south wing's cross corridor and the south
+  corridor's end, are Airlocks of one shape: two closed octagonal Doors (`door_3x3`) with a 4 Cell chamber between
+  them.
+  - West and east use the cross corridor's last Cells: the outer Door is in the corridor's opening and the inner one
+    5 Cells in. South is a 3-wide tube of hub blocks out of a wall that closes the corridor's 6 × 5 end: the inner
+    Door is in that wall, at the level of the corridor's raised walk, which now runs up to it, and the outer Door is
+    5 Cells out.
+  - Four Buttons sit 2 m up on the passage's side wall toward the hub's middle (z = 36 for west and east, the tube's
+    x = -1 wall for south): outside the outer Door on the wall's end face, above the walkway's railing, and beside
+    each Door on its chamber side and the inner Door's hub side.
+  - By the inner Door on the hub side stand a Computer, in the wall at floor level, and a Drive holding the `airlock`
+    Disk on the floor against it, under the hub-side Button. West and east use the corridor's side wall; south uses
+    the wall across the corridor's end, so its hub-side Button is on that wall too.
+  - Two Lamps light each chamber from the ceiling corner across from the Buttons.
+  - The Computer's Wires carry the Slots the airlock program expects: the Drive 0, the outer Door 1, the inner Door 2,
+    then the Buttons 3 to 6 from outside in. A Player presses a Button to cycle through; the Doors, Run by the
+    Computer, can't be Used, so every way out of the hub is closed until a Player presses one. The hub's other Doors
+    are unwired and work as before.
+- **Build platforms**: outside each Airlock's outer Door, a 14 m walkway runs out level with the Airlock's floor, as
+  wide as its wall frame and railed on both edges. Two rows of `hub_ramp`s then take it 2 m down onto a 50 x 50 m
+  floor centered on it. The floor is railed all around except where the ramps come in. Each platform railing has a
+  Lamp every 4 m, as the walkways do. The south walkway starts past the tube, at z = 47, and its platform spans z = 61 to
+  110, 2 m below the south corridor's raised walk. The platforms stand 4 m apart and clear of the hub.
+  Together they are most of the Seed's Parts, about 8,000 of its 13,700.
 - **Spawn Points** are on the main deck beside the LVL0 room, facing it. Bob, the hub's NPC, stands in the room.
 - Players build with the same hub blocks from the hotbar's second page.
 
@@ -60,8 +67,6 @@ middle.
 
 ## Open
 
-- [Airlocks](../../.scratch/backlog/issues/47-airlocks.md): the art's three airlocks aren't Doors and have no Part
-  type.
 - [Improved lighting](../../.scratch/backlog/issues/15-improved-lighting.md): what's left is Framework work.
 - [Seeded solar system generation](../../.scratch/backlog/issues/36-seeded-solar-system-generation.md): the brief's
   world from a seed. The hub's Seed is a save document, not that seed.

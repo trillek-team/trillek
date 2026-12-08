@@ -1,4 +1,4 @@
-"""Plans the three build platforms outside the south wing's airlocks: a walkway out of each airlock, two ramps down,
+"""Plans the three build platforms outside the hub's Airlocks: a walkway out of each one's outer Door, two ramps down,
 and a railed, lit floor.
 
     python tools/hub/plan_platforms.py
@@ -6,8 +6,9 @@ and a railed, lit floor.
 Writes `platforms.json` beside this file, the Parts `build_hub.js` puts in the Seed with `decor.json`'s. It reads the
 Seed for what is already there and stops when a Part would land in a filled Cell. See README.md beside this file.
 
-The south wing's cross corridor ends in an airlock's hole at each end (x = -14 and x = 15), and the south corridor in a
-wider opening (z = 41) toward the art's third airlock, past the unbuilt docking bay. From each:
+The south wing's cross corridor ends in an Airlock's outer Door at each end (x = -14 and x = 15), and the south
+corridor's Airlock tube in a third (z = 46), toward the art's third airlock, past the unbuilt docking bay. The south
+one's end is read from the Seed: its outer Door is the `door_3x3` furthest along +z. From each:
 
 - **The walkway** runs WALKWAY Cells straight out, as wide as the airlock's wall frame and level with its floor, with a
   railing along each edge row, so the lanes between them are as wide as the airlock.
@@ -23,6 +24,7 @@ The runs between corners are `railing_5`s, and `railing_1`s for what is left.
 """
 
 import json
+import math
 
 from plan_hub import load_part_type, oriented
 from export_blocks import REPO
@@ -36,16 +38,23 @@ SIZE = 50
 LAMP_EVERY = 4
 RAMP_RUN = 2  # a hub_ramp goes down 1 m over 2 Cells
 
-# Each airlock: where its opening is along the way out (the wall's Cells), the way out, its wall frame's Cells across
-# (the edge rows are the frame's own walls, the rest its lanes), and the y of its floor. Then the lanes across of a
-# step 1 m down to that floor inside the opening, if there is one, which a hub_ramp over the opening's Cell and the one
-# before takes.
+# Each Airlock: where its outer Door is along the way out, the way out, its wall frame's Cells across (the edge rows
+# are the frame's own walls, the rest its lanes), and the y of its floor.
 AIRLOCKS = [
-    ("west", -14, (-1, 0, 0), range(36, 41), 1, None),
-    ("east", 15, (1, 0, 0), range(36, 41), 1, None),
-    # The south corridor's raised walk (y = 1) ends a Cell before the opening's floor (y = 0).
-    ("south", 41, (0, 0, 1), range(-3, 5), 0, range(-1, 3)),
+    ("west", -14, (-1, 0, 0), range(36, 41), 1),
+    ("east", 15, (1, 0, 0), range(36, 41), 1),
 ]
+
+
+def south_airlock(seeded):
+    """The south Airlock as AIRLOCKS has the others, from its outer Door in the Seed: the door_3x3 furthest along +z."""
+    doors = [p for p in seeded if p["type"] == "door_3x3" and p["orientation"] == 0]
+    if not doors:
+        raise SystemExit("the Seed has no south Airlock; run plan_airlocks.py and build_hub.js --decor first")
+    door = max(doors, key=lambda p: p["anchor"]["z"])
+    x, y, z = (door["anchor"][axis] for axis in "xyz")
+    # The Door's 3 lanes, and a wall on each side of them.
+    return ("south", z, (0, 0, 1), range(x - 1, x + 4), y - 1)
 
 # A railing's own frame: it runs along +x, and its braces lean toward +z, over the drop. A corner's arms run to -x and
 # -z, with the drops to +x and +z. A lamp is long along its own x with flat back (+z) and top (+y) faces, so upside down
@@ -140,7 +149,7 @@ def ring_order(corner_low, corner_high, y):
     return ring
 
 
-def plan_airlock(opening, out, frame, floor_y, step_lanes):
+def plan_airlock(opening, out, frame, floor_y):
     parts = []
     across = (0, 0, 1) if out[0] else (1, 0, 0)
     sign = out[0] + out[2]
@@ -166,7 +175,7 @@ def plan_airlock(opening, out, frame, floor_y, step_lanes):
     platform_y = floor_y - DROP
     near = WALKWAY + 1
     middle = (frame[0] + frame[-1]) / 2
-    across_low = int(middle - SIZE / 2 + 0.5)
+    across_low = math.floor(middle - SIZE / 2 + 0.5)
     across_cells = range(across_low, across_low + SIZE)
     for d in range(near, near + SIZE):
         for a in across_cells:
@@ -174,10 +183,6 @@ def plan_airlock(opening, out, frame, floor_y, step_lanes):
 
     # The ramps, a hub_ramp a Cell down in every lane, each rising toward the hub; the higher ones stand on blocks.
     ramp_orientation = spin_taking([((0, 0, 1), neg(out))])
-    # Inside the opening, down the step from the hub's floor to the airlock's, on the opening's floor.
-    for a in step_lanes or ():
-        ends = [cell(-1, a, floor_y + 1), cell(0, a, floor_y + 1)]
-        parts.append(("hub_ramp", tuple(min(c[i] for c in ends) for i in range(3)), ramp_orientation))
     taken = set()
     for step in range(DROP):
         y = floor_y - step
@@ -251,8 +256,8 @@ def main():
         filled |= {(anchor[0] + dx, anchor[1] + dy, anchor[2] + dz)
                    for dx in range(size[0]) for dy in range(size[1]) for dz in range(size[2])}
     parts = []
-    for _name, opening, out, frame, floor_y, step_lanes in AIRLOCKS:
-        parts += plan_airlock(opening, out, list(frame), floor_y, step_lanes)
+    for _name, opening, out, frame, floor_y in [*AIRLOCKS, south_airlock(seeded)]:
+        parts += plan_airlock(opening, out, list(frame), floor_y)
     cells = {}
     for part_type, anchor, orientation in parts:
         size = footprint(part_type, orientation)

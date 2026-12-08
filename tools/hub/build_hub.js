@@ -4,7 +4,8 @@
  *   node tools/hub/build_hub.js [--watch] [--minutes <n>] [--config Release|Debug]
  *   node tools/hub/build_hub.js --decor
  *
- * --decor takes no game: it puts decor.json's and the other plans' Parts and Wires into the Seed that is already there.
+ * --decor takes no game: it puts decor.json's and the other plans' Parts and Wires on the recording's shell, under the
+ * Seed's pose, and writes the Seed again.
  *
  * It starts a Client on an empty world, flies its Avatar (gravity off) from stand to stand and places every Part of
  * hub_build.json through the game's own Commands, over the Flecs REST API. Once every Part is there it ends the game
@@ -375,8 +376,7 @@ function applyDecor(structure) {
 		const at = [part.anchor.x, part.anchor.y, part.anchor.z];
 		return at.every((c, i) => from[i] <= c && c <= to[i]);
 	});
-	// A lamp the plan no longer has goes too, so a changed plan doesn't leave the old ones.
-	const parts = structure.parts.parts.filter((part) => part.type !== "lamp" && !taken.has(cellKey(part.anchor)) && !inBox(part));
+	const parts = structure.parts.parts.filter((part) => !taken.has(cellKey(part.anchor)) && !inBox(part));
 	structure.parts.parts = parts.concat(added);
 	// Where the Structure stands, when the decor reaches below the shell's lowest Cell: its lowest Cell rests on the ground.
 	if (decor.origin_y !== undefined) structure.pose.origin.y = decor.origin_y;
@@ -424,8 +424,15 @@ ${parts}
 async function main() {
 	const options = parseArguments(process.argv.slice(2));
 	if (options.decor) {
-		// Only decor.json changed: write the Seed again from itself, with no game.
-		writeSeed(JSON.parse(fs.readFileSync(SEED, "utf8")));
+		// Only the plans changed: write the Seed again with no game, from the recording's shell, which is what a build's
+		// save holds, so a Part a plan no longer has goes too.
+		const seed = JSON.parse(fs.readFileSync(SEED, "utf8"));
+		const steps = JSON.parse(fs.readFileSync(RECORDING, "utf8"));
+		seed.structures[0].parts.parts = [
+			{anchor: {x: 0, y: 0, z: 0}, orientation: 0, type: "root"},
+			...steps.filter((step) => step.type).map(({at: [x, y, z], orientation, type}) => ({anchor: {x, y, z}, orientation, type})),
+		];
+		writeSeed(seed);
 		console.log(`Wrote ${path.relative(REPO, SEED)}`);
 		return;
 	}

@@ -157,10 +157,11 @@ Writes `lights.json`: a `lamp` Part for each spot of the hub that wants a light.
 of its `Lights` material, joined where they share a vertex), more than a Seed should light, so the script keeps a
 fixture only when none already kept is within 2 m, the biggest first. Each kept fixture's lamp goes in the empty Cell
 nearest it that touches a Part of the shell and is outside every Door's Cells (`decor.json`'s and `airlocks.json`'s) and every Airlock's chamber, so it joins the Structure; a fixture with no such Cell within 1.6 Cells
-(the docking bay, past the shell) is skipped. The lamp's orientation sets its back against the shell, and its top too
+(the docking bay, past the shell) is skipped. The Airlocks' own blocks (the south tube) don't count as shell, since an
+Airlock lights itself and the tube reaches out toward the docking bay. The lamp's orientation sets its back against the shell, and its top too
 where the shell has a corner (a wall under a ceiling), else upright, then its back toward the fixture and its length
-along the fixture's. It reads the Seed with its lamps and the build platforms' Parts left out, so the same hub gives
-the same file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
+along the fixture's. It reads the Seed with its lamps left out, and the build platforms' Parts as Cells a lamp can't take but not as
+shell, so the same hub gives the same file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
 
 ## `plan_airlocks.py`
 
@@ -168,7 +169,7 @@ the same file. A lamp is one point light, so nearby lamps' light overlaps rather
 
 Writes `airlocks.json`: the Parts of the hub's Airlocks (`AIRLOCKS`), the Wires that join each one's Devices to its
 Computer, each with its Slot, and each Drive's Part state naming the `airlock` Disk. The west and east Airlocks are the
-cross corridor's last Cells, which are walled, ceiled and lit already:
+cross corridor's last Cells, which are walled and ceiled already, and the south one is a tube of its own (below):
 
 - **Two `door_3x3`s**, the outer one in the opening's Cell (x = -14 and 15) and the inner one 5 Cells in (x = -9 and
   10), so the 4 Cells between are the chamber.
@@ -183,24 +184,36 @@ cross corridor's last Cells, which are walled, ceiled and lit already:
 - **Two `lamp`s** in the chamber, one at each end in the ceiling corner across from the Buttons. `airlocks.json` lists
   each chamber's Cells (`chambers`), and `plan_lights.py` puts no lamp of its own there.
 
+**The south Airlock** is the same shape out of the south corridor's end (z = 41), a 6 x 5 opening above the corridor's
+raised walk. A `tube` Airlock is walled, floored and ceiled with `hub_wall`s from the chamber's first Cell to the outer
+Door's, 3 lanes wide (x = 0 to 2, the chamber z = 42 to 45, the outer Door at z = 46). Its `end_wall` of `hub_wall`s
+fills the rest of the opening around the inner Door, and its `raised_walk` of `hub_floor_marked` runs the corridor's
+raised walk up to that wall, where `plan_platforms.py` used to step it down. Its Buttons are on the tube's x = -1 wall,
+and its Computer, Drive and hub-side Button against the end wall rather than the side wall, since the corridor beyond
+it is wider than the tube.
+
 It reads the Seed and stops if a Part would land in a filled Cell, but for the `hub_wall` a Computer replaces, and
-leaves out lamps and its own last plan, so the same Seed gives the same file. `build_hub.js` puts the result in the Seed, and
-`plan_lights.py` keeps lamps out of its Doors' and chambers' Cells. After a change here, run it,
-`build_hub.js --decor`, then `plan_lights.py` and `build_hub.js --decor` again.
+leaves out its own last plan and what is planned after it (lamps and the build platforms), so the same Seed gives the
+same file. `build_hub.js` puts the result in the Seed, `plan_platforms.py` reads the south Airlock's end from it, and
+`plan_lights.py` keeps lamps out of its Doors' and chambers' Cells. After a change here, each step reading what the one
+before wrote into the Seed:
+
+    python tools/hub/plan_airlocks.py && node tools/hub/build_hub.js --decor
+    python tools/hub/plan_platforms.py && node tools/hub/build_hub.js --decor
+    python tools/hub/plan_lights.py && node tools/hub/build_hub.js --decor
 
 ## `plan_platforms.py`
 
     python tools/hub/plan_platforms.py
 
-Writes `platforms.json`: the three build platforms outside the south wing's airlocks. Those are the cross corridor's
-3 x 3 holes at x = -14 and x = 15, and the south corridor's open end at z = 41, toward the art's third airlock past the
-unbuilt docking bay. From each it lays a 14 Cell walkway of `hub_floor`, level with the airlock's floor and as wide as
-its wall frame, with Railings along both edges. It then puts a `hub_ramp` a Cell down in every lane, twice, the higher
+Writes `platforms.json`: the three build platforms outside the hub's Airlocks. Those are the cross corridor's outer
+Doors at x = -14 and x = 15, and the south Airlock's at the end of its tube, toward the art's third airlock past the
+unbuilt docking bay, which it reads from the Seed (the `door_3x3` furthest along +z). From each it lays a 14 Cell
+walkway of `hub_floor`, level with the Airlock's floor and as wide as its wall frame, with Railings along both edges. It then puts a `hub_ramp` a Cell down in every lane, twice, the higher
 one on blocks, at the near edge of a 50 x 50 floor centered on the walkway. A ring of Railings goes around the floor,
 `railing_5`s with `railing_1`s for what's left and a `railing_corner` at each corner, broken only where the ramps come
 in. Every 4 Cells along a Railing, a Lamp lies on the floor inside it, its back to the Railing, in the corner
-between the two, but at the floor's corners and where a ramp is in the way. Where the hub's floor inside an opening is a Cell above the airlock's, as
-the south corridor's raised walk is, a row of `hub_ramp`s over the opening's two Cells takes the step. Each Railing's braces lean out over the drop. The sizes are constants at
+between the two, but at the floor's corners and where a ramp is in the way. Each Railing's braces lean out over the drop. The sizes are constants at
 the top of the script. It reads the Seed and stops if a Part would land in a filled Cell, and leaves out its own last
 plan, so the same Seed gives the same file.
 
@@ -220,8 +233,9 @@ the Structure from the game's save. As fast as it goes, that is about six minute
 it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps and `platforms.json`'s Parts go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
 hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together, and the hub's 14 Doors (`door_2x3`, `door_4x3`, `door_6x4`, each in its wall's hole, oriented 0 or 1 so its way through crosses the wall), with `hub_wall` in the x = 7 hole above and below its Door, as `fill_boxes`. The build
 applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
-is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it to the Seed that is there, with no game, which is all a change
-to `decor.json` needs; applying it twice changes nothing.
+is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it with no game, to the shell the recording places (what a build's save
+holds) under the Seed's pose, which is all a change to `decor.json` or a plan needs; a Part a plan no longer has
+goes, and applying it twice changes nothing.
 
 **`airlocks.json`**'s Parts go in the same way, its Wires, each with its Slot, join `decor.json`'s, and its Part states
 are the Seed's `part_states`, the only ones it has.

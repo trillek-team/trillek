@@ -508,7 +508,7 @@
 			"anchor": {
 				"x": -2,
 				"y": 5,
-				"z": 41
+				"z": 40
 			},
 			"orientation": 3,
 			"type": "lamp"
@@ -715,7 +715,7 @@
 			"anchor": {
 				"x": 3,
 				"y": 5,
-				"z": 41
+				"z": 40
 			},
 			"orientation": 1,
 			"type": "lamp"

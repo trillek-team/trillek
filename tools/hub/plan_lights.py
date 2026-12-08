@@ -20,6 +20,7 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from plan_hub import oriented  # noqa: E402  the grid's 24 orientations, as the game has them
+from plan_platforms import cells_of  # noqa: E402
 OBJ = REPO / "assets" / "models" / "hub" / "hub.obj"
 SEED = REPO / "assets" / "seeds" / "hub.json"
 DECOR = REPO / "tools" / "hub" / "decor.json"
@@ -141,16 +142,21 @@ def main():
     seed = json.loads(SEED.read_text())
     anchor = lambda p: (p["anchor"]["x"], p["anchor"]["y"], p["anchor"]["z"])  # noqa: E731
     # The build platforms are outside the hub, and would otherwise draw the unbuilt docking bay's fixtures onto them.
-    platforms = {anchor(p) for p in json.loads(PLATFORMS.read_text())["parts"]}
-    parts = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp" and anchor(p) not in platforms]
+    # The Airlocks light themselves, and the south one's tube reaches out toward the docking bay too. Their Cells are
+    # still filled.
+    platform_parts = json.loads(PLATFORMS.read_text())["parts"]
+    platforms = {anchor(p) for p in platform_parts}
+    airlocks = {anchor(p) for p in json.loads(AIRLOCKS.read_text())["parts"]}
+    seeded = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp"]
+    parts = [p for p in seeded if anchor(p) not in platforms]
     # What a lamp can hang on: a Part of one Cell with a Connection Point on every face. A Part of more Cells (a ramp,
     # the supercomputer) may have its anchor beside a lamp without touching it, so its Cells, as far as they can reach
     # from the anchor in any turn, are off limits instead.
-    solid = {anchor(p) for p in parts if p["type"] in SOLID}
+    solid = {anchor(p) for p in parts if p["type"] in SOLID and anchor(p) not in airlocks}
     filled = solid | {
         (x + dx, y + dy, z + dz)
         for p in parts
-        if p["type"] not in SOLID
+        if p["type"] not in SOLID or anchor(p) in airlocks
         for x, y, z in [anchor(p)]
         for fx, fy, fz in [FOOTPRINTS.get(p["type"], (1, 1, 1))]
         # A turned Part can reach either way along an axis, so a ramp's box is the same on both sides; the rest are
@@ -161,6 +167,7 @@ def main():
         for dz in range(low, fz)
     }
     filled |= door_cells() | chamber_cells()
+    filled |= {c for p in platform_parts for c in cells_of(p["type"], anchor(p), p["orientation"])}
     kept = []
     for _, center, long_axis in sorted(read_fixtures(), key=lambda f: (-f[0], f[1])):
         if all(math.dist(center, other[0]) >= SPACING for other in kept):
