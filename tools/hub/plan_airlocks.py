@@ -20,7 +20,7 @@ along its way out:
   Drive** stands on the floor against it, under the hub-side Button, holding the `airlock` Disk. Where an end wall
   closes the opening, they and the hub-side Button are against that wall instead.
 - **The Slots**: the Drive 0, the outer Door 1, the inner Door 2, then the Buttons in the order above, 3 to 6.
-- **Two lamps** light the chamber, one at each end in the ceiling corner of the wall across from the Buttons, so the
+- **Two Lamps** light the chamber, one at each end in the ceiling corner of the wall across from the Buttons, so the
   Buttons' wall stays clear. `plan_lights.py` puts none of its own in a chamber, which `airlocks.json` lists.
 """
 

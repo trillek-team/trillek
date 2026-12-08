@@ -86,6 +86,19 @@ protected:
 		return prefab ? &prefab.get<PartType>() : nullptr;
 	}
 
+	// The type of the Part filling `cell`, or empty when none does.
+	[[nodiscard]] std::string_view TypeAt(const Cell& cell) const {
+		const auto found = cells.find(cell);
+		return found == cells.end() ? std::string_view{} : std::string_view{found->second.front().type};
+	}
+
+	// How many of the hub's Wires have an end at `part`.
+	[[nodiscard]] static std::ptrdiff_t WiresAt(const Cell& part) {
+		return std::ranges::count_if(hub.get<building::WireList>().wires, [&](const building::WireEntry& wire) {
+			return wire.a == part || wire.b == part;
+		});
+	}
+
 	// Whether a floor block fills `cell`.
 	[[nodiscard]] bool IsFloor(const Cell& cell) const {
 		const auto found = cells.find(cell);
@@ -189,19 +202,18 @@ TEST_F(HubSeed, its_lowest_part_stands_on_the_ground) {
 }
 
 TEST_F(HubSeed, a_wide_screen_hangs_over_the_upper_balcony_wired_with_a_keyboard_to_a_computer_in_the_wall) {
-	const auto typeAt = [&](const Cell& anchor) { return cells.at(anchor).front().type; };
 	constexpr Cell kScreen{-2, 6, 6};
 	constexpr Cell kComputer{-1, 8, 11};
 	constexpr Cell kKeyboard{-2, 8, 10};
-	EXPECT_EQ(typeAt(kScreen), "wide_screen");
-	EXPECT_EQ(typeAt(kComputer), "computer");
-	EXPECT_EQ(typeAt(kKeyboard), "keyboard");
-	EXPECT_EQ(typeAt(kComputer + Cell{1, 0, 0}), "hub_wall") << "the wall goes on beside the Computer";
-	EXPECT_EQ(typeAt(kKeyboard + Cell{0, 0, 1}), "hub_wall") << "the Keyboard stands against the wall, not in it";
-	EXPECT_EQ(typeAt(kKeyboard + Cell{0, -1, 0}), "hub_floor") << "on the balcony's floor";
+	EXPECT_EQ(TypeAt(kScreen), "wide_screen");
+	EXPECT_EQ(TypeAt(kComputer), "computer");
+	EXPECT_EQ(TypeAt(kKeyboard), "keyboard");
+	EXPECT_EQ(TypeAt(kComputer + Cell{1, 0, 0}), "hub_wall") << "the wall goes on beside the Computer";
+	EXPECT_EQ(TypeAt(kKeyboard + Cell{0, 0, 1}), "hub_wall") << "the Keyboard stands against the wall, not in it";
+	EXPECT_EQ(TypeAt(kKeyboard + Cell{0, -1, 0}), "hub_floor") << "on the balcony's floor";
 
 	const auto& wires = hub.get<building::WireList>();
-	EXPECT_EQ(std::ranges::count_if(wires.wires, [&](const auto& wire) { return wire.a == kComputer || wire.b == kComputer; }), 2);
+	EXPECT_EQ(WiresAt(kComputer), 2);
 	EXPECT_TRUE(building::HasWire(wires, building::MakeWire(kScreen, kComputer)));
 	EXPECT_TRUE(building::HasWire(wires, building::MakeWire(kKeyboard, kComputer)));
 }
@@ -315,7 +327,7 @@ TEST_F(HubSeed, each_of_the_14_openings_holds_a_closed_door_with_no_lamp_in_it) 
 	for (const PartEntry& entry : Parts()) {
 		doors += entry.type.starts_with("door_") && entry.type != "door_3x3" ? 1 : 0;
 	}
-	EXPECT_EQ(doors, 14) << "no Door but the openings' and the Airlocks'";
+	EXPECT_EQ(doors, 14) << "no Door but the openings', besides the Airlocks' door_3x3s";
 	for (const PartEntry& entry : Parts()) {
 		if (entry.type == "lamp") {
 			EXPECT_FALSE(doorCells.contains(entry.anchor)) << building::PartName(entry.anchor) << " is in a Door";
@@ -330,12 +342,12 @@ TEST_F(HubSeed, each_of_the_14_openings_holds_a_closed_door_with_no_lamp_in_it) 
 	}
 }
 
-// Each of the hub's three Airlocks: two closed octagonal Doors with a 4 Cell chamber between them, a Button beside each
-// Door on each side, a Computer by the inner Door on the hub side with a Drive holding the airlock Disk against it, each
-// wired in the Slot the airlock program expects, and two lamps in the chamber's ceiling corner across from the Buttons.
-// West and east are the cross corridor's last Cells, their Buttons on its side wall at z = 36 and their Computer in that
-// wall; east is west mirrored about x = 0.5. South is a walled tube out of the south corridor, its Buttons on the tube's
-// x = -1 wall, its Computer in the wall that closes the corridor's end.
+// Each of the hub's three Airlocks: two closed octagonal Doors with a 4 Cell chamber between them, a Button beside
+// each Door on each side, a Computer by the inner Door on the hub side with a Drive holding the airlock Disk against
+// it, each wired in the Slot the airlock program expects, and two Lamps in the chamber's ceiling corner across from
+// the Buttons. West and east are the cross corridor's last Cells, their Buttons on its side wall at z = 36 and their
+// Computer in that wall; east is west mirrored about x = 0.5. South is a walled tube out of the south corridor, its
+// Buttons on the tube's x = -1 wall, its Computer in the wall that closes the corridor's end.
 TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_drive_wired_in_slot_order) {
 	struct Layout {
 		std::string_view name;
@@ -354,7 +366,8 @@ TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_d
 	const auto east = [](const Cell& west) { return Cell{1 - west.x, west.y, west.z}; };
 	const Layout west{
 		"west", {-14, 2, 37}, {-9, 2, 37}, 1, {-8, 2, 36}, {-8, 2, 37},
-		{{{-15, 3, 36}, {-13, 3, 37}, {-10, 3, 37}, {-8, 3, 37}}}, {-13, 2, 37}, {-10, 4, 39}, {{{-13, 4, 39}, {-10, 4, 39}}},
+		{{{-15, 3, 36}, {-13, 3, 37}, {-10, 3, 37}, {-8, 3, 37}}},
+		{-13, 2, 37}, {-10, 4, 39}, {{{-13, 4, 39}, {-10, 4, 39}}},
 	};
 	const Layout layouts[]{
 		west,
@@ -367,10 +380,6 @@ TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_d
 			"south", {0, 2, 46}, {0, 2, 41}, 0, {-1, 2, 41}, {-1, 2, 40},
 			{{{-1, 3, 47}, {0, 3, 45}, {0, 3, 42}, {-1, 3, 40}}}, {0, 2, 42}, {2, 4, 45}, {{{2, 4, 45}, {2, 4, 42}}},
 		},
-	};
-	const auto typeAt = [&](const Cell& cell) -> std::string_view {
-		const auto found = cells.find(cell);
-		return found == cells.end() ? std::string_view{} : std::string_view{found->second.front().type};
 	};
 	int airlockDoors = 0;
 	for (const PartEntry& entry : Parts()) {
@@ -386,7 +395,8 @@ TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_d
 			const PartEntry& entry = cells.at(door).front();
 			EXPECT_EQ(entry.type, "door_3x3") << building::PartName(door);
 			EXPECT_EQ(entry.anchor, door) << building::PartName(door);
-			EXPECT_EQ(entry.orientation, airlock.orientation) << building::PartName(door) << " so its way through runs out";
+			EXPECT_EQ(entry.orientation, airlock.orientation)
+				<< building::PartName(door) << " so its way through runs out";
 			const auto state = building::FindPartState(hub, door);
 			ASSERT_TRUE(state) << building::PartName(door);
 			EXPECT_EQ(state->payload, building::DoorPayload(false)) << building::PartName(door) << " is closed";
@@ -398,35 +408,41 @@ TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_d
 		}
 		for (const auto& [cell, filling] : cells) {
 			for (const PartEntry& entry : filling) {
-				EXPECT_FALSE(entry.type == "lamp" && doorCells.contains(cell)) << building::PartName(cell) << " is in a Door";
+				EXPECT_FALSE(entry.type == "lamp" && doorCells.contains(cell))
+					<< building::PartName(cell) << " is in a Door";
 			}
 		}
 
-		// The chamber, 4 Cells long, holds only the Buttons and the two lamps under its ceiling.
+		// The chamber, 4 Cells long, holds only the Buttons and the two Lamps under its ceiling.
 		std::set<Cell> chamberLamps;
 		const Cell& low = airlock.chamberLow;
 		const Cell& high = airlock.chamberHigh;
 		const Cell size{high.x - low.x + 1, high.y - low.y + 1, high.z - low.z + 1};
 		EXPECT_EQ(std::max(size.x, size.z), 4) << "the chamber's length";
 		building::ForEachCell(low, size, [&](const Cell& cell) {
-			const std::string_view type = typeAt(cell);
-			if (type == "lamp") chamberLamps.insert(cell);
-			EXPECT_TRUE(type.empty() || type == "lamp" || type == "button") << building::PartName(cell) << " holds " << type;
+			const std::string_view type = TypeAt(cell);
+			if (type == "lamp") {
+				chamberLamps.insert(cell);
+			}
+			EXPECT_TRUE(type.empty() || type == "lamp" || type == "button")
+				<< building::PartName(cell) << " holds " << type;
 		});
 		EXPECT_EQ(chamberLamps, (std::set<Cell>{airlock.lamps[0], airlock.lamps[1]}));
 
 		for (const Cell& button : airlock.buttons) {
-			ASSERT_EQ(typeAt(button), "button") << building::PartName(button);
+			ASSERT_EQ(TypeAt(button), "button") << building::PartName(button);
 			// Its plate is on its back face, against a wall block.
-			const glm::vec3 back = building::OrientationMatrix(cells.at(button).front().orientation) * glm::vec3(0, 0, 1);
-			const Cell behind = button + Cell{static_cast<int>(back.x), static_cast<int>(back.y), static_cast<int>(back.z)};
-			EXPECT_EQ(typeAt(behind), "hub_wall") << building::PartName(button) << " is on a wall";
+			const std::uint32_t orientation = cells.at(button).front().orientation;
+			const glm::vec3 back = building::OrientationMatrix(orientation) * glm::vec3(0, 0, 1);
+			const Cell behind =
+				button + Cell{static_cast<int>(back.x), static_cast<int>(back.y), static_cast<int>(back.z)};
+			EXPECT_EQ(TypeAt(behind), "hub_wall") << building::PartName(button) << " is on a wall";
 		}
-		EXPECT_EQ(typeAt(airlock.computer), "computer");
-		EXPECT_EQ(typeAt(airlock.drive), "drive");
-		EXPECT_TRUE(IsFloor(airlock.drive + Cell{0, -1, 0}) || typeAt(airlock.drive + Cell{0, -1, 0}) == "hub_wall")
+		EXPECT_EQ(TypeAt(airlock.computer), "computer");
+		EXPECT_EQ(TypeAt(airlock.drive), "drive");
+		EXPECT_TRUE(IsFloor(airlock.drive + Cell{0, -1, 0}) || TypeAt(airlock.drive + Cell{0, -1, 0}) == "hub_wall")
 			<< "the Drive stands on the floor";
-		EXPECT_EQ(typeAt(airlock.drive + Cell{0, 1, 0}), "button") << "the hub-side Button is above the Drive";
+		EXPECT_EQ(TypeAt(airlock.drive + Cell{0, 1, 0}), "button") << "the hub-side Button is above the Drive";
 		const auto driveState = building::FindPartState(hub, airlock.drive);
 		ASSERT_TRUE(driveState);
 		EXPECT_EQ(driveState->payload, building::DrivePayload("airlock"));
@@ -441,27 +457,20 @@ TEST_F(HubSeed, each_airlock_is_two_closed_doors_four_buttons_a_computer_and_a_d
 			ASSERT_NE(wire, wires.wires.end()) << building::PartName(devices[slot]) << " is wired to the Computer";
 			EXPECT_EQ(wire->slot, slot) << building::PartName(devices[slot]);
 		}
-		EXPECT_EQ(
-			std::ranges::count_if(wires.wires, [&](const auto& wire) { return wire.a == airlock.computer || wire.b == airlock.computer; }),
-			std::ssize(devices)
-		) << "and nothing else is";
+		EXPECT_EQ(WiresAt(airlock.computer), std::ssize(devices)) << "and nothing else is";
 	}
 }
 
 // The south Airlock's inner Door stands in a wall that closes the south corridor's end, and a walled, ceiled tube of
 // hub_walls leads from it to the outer Door. The corridor's raised walk runs up to the wall.
 TEST_F(HubSeed, the_south_airlock_is_a_walled_tube_out_of_a_wall_across_the_south_corridor) {
-	const auto typeAt = [&](const Cell& cell) -> std::string_view {
-		const auto found = cells.find(cell);
-		return found == cells.end() ? std::string_view{} : std::string_view{found->second.front().type};
-	};
 	// The wall across the corridor's 6 x 5 end, but the 3 x 3 hole the inner Door fills and the Computer.
 	for (int x = -2; x <= 3; ++x) {
 		for (int y = 1; y <= 5; ++y) {
 			const Cell cell{x, y, 41};
 			const bool hole = x >= 0 && x <= 2 && y >= 2 && y <= 4;
 			if (hole || cell == Cell{-1, 2, 41}) continue;
-			EXPECT_EQ(typeAt(cell), "hub_wall") << building::PartName(cell);
+			EXPECT_EQ(TypeAt(cell), "hub_wall") << building::PartName(cell);
 		}
 	}
 	for (int x = -1; x <= 2; ++x) {
@@ -472,7 +481,7 @@ TEST_F(HubSeed, the_south_airlock_is_a_walled_tube_out_of_a_wall_across_the_sout
 		for (int x = -1; x <= 3; ++x) {
 			for (int y = 1; y <= 5; ++y) {
 				if (x != -1 && x != 3 && y != 1 && y != 5) continue;
-				EXPECT_EQ(typeAt(Cell{x, y, z}), "hub_wall") << building::PartName(Cell{x, y, z});
+				EXPECT_EQ(TypeAt(Cell{x, y, z}), "hub_wall") << building::PartName(Cell{x, y, z});
 			}
 		}
 	}
@@ -495,9 +504,9 @@ TEST_F(HubSeed, each_stairwell_climbs_from_the_basement_floor_to_the_doorway_by_
 	}
 }
 
-// Outside each of the hub's three Airlocks' outer Door, a walkway runs out level with its floor, two ramps go down, and a
-// 50 x 50 platform spreads, railed all around but where the ramps come in. Lamps lie on the floor against the railings,
-// on the inside, about every 4 m.
+// Outside each of the hub's three Airlocks' outer Doors, a walkway runs out level with its floor, two ramps go down,
+// and a 50 x 50 platform spreads, railed all around but where the ramps come in. Lamps lie on the floor against the
+// railings, on the inside, about every 4 m.
 TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_lit_platform) {
 	struct Airlock {
 		std::string_view name;
@@ -514,10 +523,6 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 	};
 	constexpr int kWalkway = 14;
 	constexpr int kSize = 50;
-	const auto typeAt = [&](const Cell& cell) -> std::string_view {
-		const auto found = cells.find(cell);
-		return found == cells.end() ? std::string_view{} : std::string_view{found->second.front().type};
-	};
 	for (const Airlock& airlock : airlocks) {
 		const int sign = airlock.out.x + airlock.out.z;
 		const auto at = [&](const int out, const int across, const int y) {
@@ -528,19 +533,19 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 		SCOPED_TRACE(airlock.name);
 		// Each lane: the walkway, a ramp down a Cell and another, then the platform, clear to walk onto.
 		for (int lane = airlock.frameLow + 1; lane < airlock.frameHigh; ++lane) {
-			EXPECT_EQ(typeAt(at(0, lane, airlock.floorY + 2)), "door_3x3") << "the airlock's outer Door";
+			EXPECT_EQ(TypeAt(at(0, lane, airlock.floorY + 2)), "door_3x3") << "the airlock's outer Door";
 			const bool besideRailing = lane == airlock.frameLow + 1 || lane == airlock.frameHigh - 1;
 			for (int out = 1; out <= kWalkway; ++out) {
 				EXPECT_TRUE(IsFloor(at(out, lane, airlock.floorY))) << building::PartName(at(out, lane, airlock.floorY));
-				const std::string_view on = typeAt(at(out, lane, airlock.floorY + 1));
+				const std::string_view on = TypeAt(at(out, lane, airlock.floorY + 1));
 				EXPECT_TRUE(on.empty() || (besideRailing && on == "lamp")) << on << " on the walkway";
 			}
 			for (const int out : {kWalkway + 1, kWalkway + 2}) {
-				EXPECT_EQ(typeAt(at(out, lane, airlock.floorY)), "hub_ramp");
+				EXPECT_EQ(TypeAt(at(out, lane, airlock.floorY)), "hub_ramp");
 				EXPECT_TRUE(IsFloor(at(out, lane, airlock.floorY - 1))) << "it stands on blocks";
 			}
 			for (const int out : {kWalkway + 3, kWalkway + 4}) {
-				EXPECT_EQ(typeAt(at(out, lane, airlock.floorY - 1)), "hub_ramp");
+				EXPECT_EQ(TypeAt(at(out, lane, airlock.floorY - 1)), "hub_ramp");
 				EXPECT_TRUE(IsFloor(at(out, lane, platformY))) << "on the platform";
 			}
 			EXPECT_TRUE(IsFloor(at(kWalkway + 5, lane, platformY)));
@@ -549,7 +554,7 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 		// The walkway's edges are railed.
 		for (int out = 1; out <= kWalkway; ++out) {
 			for (const int edge : {airlock.frameLow, airlock.frameHigh}) {
-				EXPECT_TRUE(typeAt(at(out, edge, airlock.floorY + 1)).starts_with("railing_"));
+				EXPECT_TRUE(TypeAt(at(out, edge, airlock.floorY + 1)).starts_with("railing_"));
 			}
 		}
 		// The platform, centered across on the walkway, railed around its edge but for the ramps' blocks.
@@ -563,12 +568,12 @@ TEST_F(HubSeed, each_south_wing_airlock_opens_onto_a_walkway_down_to_a_railed_li
 				                  across == acrossLow + kSize - 1;
 				if (!edge) continue;
 				const Cell above = at(out, across, platformY + 1);
-				if (typeAt(above).starts_with("railing_")) {
+				if (TypeAt(above).starts_with("railing_")) {
 					++railed;
 					// Inside the railing: toward the platform's middle, along whichever edge it is on.
 					const int inOut = out == kWalkway + 1 ? 1 : out == kWalkway + kSize ? -1 : 0;
 					const int inAcross = inOut != 0 ? 0 : across == acrossLow ? 1 : -1;
-					lamps += typeAt(at(out + inOut, across + inAcross, platformY + 1)) == "lamp" ? 1 : 0;
+					lamps += TypeAt(at(out + inOut, across + inAcross, platformY + 1)) == "lamp" ? 1 : 0;
 				} else {
 					const bool lane = out == kWalkway + 1 && across > airlock.frameLow && across < airlock.frameHigh;
 					EXPECT_TRUE(lane) << building::PartName(above) << " is a gap in the railing";

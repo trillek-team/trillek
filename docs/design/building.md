@@ -105,7 +105,6 @@ optional state kind), so adding one is a JSON file and a mesh.
   that move.
 - [Aim at a Part's Cells, not its collider](../../.scratch/backlog/issues/45-aim-at-a-parts-cells.md)
 - [Place on a Part's second Connection Point of one face](../../.scratch/backlog/issues/42-place-on-the-ramps-second-bottom.md)
-- [Airlocks](../../.scratch/backlog/issues/47-airlocks.md)
 - [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): the building keys are bound
   directly for now.
 - Part icons on the hotbar, which need art, and categories in place of pages.

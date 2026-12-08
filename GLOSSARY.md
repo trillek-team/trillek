@@ -264,8 +264,8 @@ and a `railing_corner`, since the braces make it one-handed. A Lamp can sit on t
 _Avoid_: rail, fence, balustrade, guardrail
 
 **Build platform**:
-One of the hub's three railed, lit floors of 50 x 50 Cells, each reached from one of the south wing's airlocks by a
-walkway and two ramps down, for Players to build on (`tools/hub/plan_platforms.py`).
+One of the hub's three railed, lit floors of 50 x 50 Cells, each reached from one of the hub's Airlocks' outer Doors
+by a walkway and two ramps down, for Players to build on (`tools/hub/plan_platforms.py`).
 _Avoid_: pad, deck (the hub's own floors), yard
 
 **Door**:
