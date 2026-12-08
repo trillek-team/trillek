@@ -139,6 +139,27 @@ TEST_F(Interpolation, a_walking_avatar_moves_every_frame_a_snapshot_delay_behind
 	}
 }
 
+TEST_F(Interpolation, an_entity_that_stands_still_is_not_marked_modified) {
+	const glm::vec3 place{1.0F, 2.0F, 3.0F};
+	Send(serverTick, place);
+	Frames(2, false);
+	ASSERT_EQ(Remote().get<Transform>().position, place);
+
+	int sets = 0;
+	World().observer<const Transform>().event(flecs::OnSet).each([&](const flecs::entity entity, const Transform&) {
+		sets += entity == Remote() ? 1 : 0;
+	});
+	// Blended between equal states, then past the newest one, then snapped back to it.
+	for (int i = 0; i < 60; ++i) {
+		if (i < 20 && serverTick % kSendInterval == 0) {
+			Send(serverTick, place);
+		}
+		Frame(false);
+	}
+
+	EXPECT_EQ(sets, 0);
+}
+
 TEST_F(Interpolation, a_teleport_jumps_rather_than_slides) {
 	Frames(40);
 	const float before = WalkedTo(serverTick).x;

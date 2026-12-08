@@ -40,7 +40,13 @@ bool IsTeleport(const flecs::world& world, const InterpolationSample& from, cons
 	return a && b && glm::distance(a->position, b->position) > world.get<InterpolationConfig>().teleportDistance;
 }
 
+// Writes `value` onto `entity`'s `component`, unless it already holds it. Every replicated Transform is interpolated, a
+// Structure's too, and marking an unchanged one modified each Frame makes the Framework revisit all of its children.
 void WriteBytes(const flecs::entity entity, const flecs::id_t component, const std::vector<std::byte>& value) {
+	const void* current = entity.try_get(component);
+	if (current != nullptr && std::memcmp(current, value.data(), value.size()) == 0) {
+		return;
+	}
 	std::memcpy(entity.ensure(component), value.data(), value.size());
 	entity.modified(component);
 }
@@ -60,7 +66,8 @@ void WriteBlend(
 	for (const auto& [component, value] : from.values) {
 		const auto* next = FindValue(to, component);
 		const auto* trait = world.entity(component).try_get<Interpolated>();
-		if (next == nullptr || trait == nullptr || trait->blend == nullptr) {
+		// Equal states aren't blended: rounding could make the result differ from them each Frame.
+		if (next == nullptr || *next == value || trait == nullptr || trait->blend == nullptr) {
 			WriteBytes(entity, component, value);
 			continue;
 		}
@@ -73,7 +80,7 @@ void WriteBlend(
 void WriteExtrapolated(const flecs::entity entity, const InterpolationSample& newest, const float seconds) {
 	WriteSample(entity, newest);
 	const auto* velocity = entity.try_get<movement::AvatarVelocity>();
-	if (velocity == nullptr || !entity.has<Transform>()) {
+	if (velocity == nullptr || velocity->velocity == glm::vec3{0.0F} || !entity.has<Transform>()) {
 		return;
 	}
 	entity.get_mut<Transform>().position += velocity->velocity * seconds;
