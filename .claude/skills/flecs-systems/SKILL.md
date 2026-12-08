@@ -182,5 +182,8 @@ Each of these has crashed, corrupted or broken the build of a real run.
 - **Naming a child.** `world.entity("lamp").child_of(owner)` looks the name up in the root scope, so a second owner's
   `"lamp"` resolves to the first one's entity. Create, parent, then name:
   `world.entity().child_of(owner).set_name("lamp")`.
+- **An optional term on a query variable walks the whole world.** `const T*` with `.src("$other")` makes Flecs visit
+  every entity to bind `$other` before the pair that names it, in milliseconds rather than microseconds. Keep that term
+  required, or look the other entity up in the callback (`e.target<Pair>()`).
 - **Adding components inside a query's `each`** (outside a system) moves the entity's table mid-iteration. Collect the
   matches first, then mutate.

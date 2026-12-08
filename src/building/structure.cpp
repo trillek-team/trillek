@@ -148,7 +148,6 @@ void Build(const flecs::entity structure, const StructurePose& pose, const PartL
 	}
 }
 
-// The first entry of `structure`'s Part list that `match` accepts, or none.
 // The anchor Cell a Part child is named by (PartName), or none when `name` is no such name.
 std::optional<Cell> AnchorNamed(const std::string_view name) {
 	Cell anchor;
@@ -234,6 +233,13 @@ flecs::entity FindStructure(const flecs::world& stage, const netcode::NetworkId 
 }
 
 std::optional<PartEntry> FindEntry(const flecs::entity structure, const Cell& anchor) {
+	// The CellMap indexes the built Parts by anchor, so only a Part that isn't built costs a pass over the list: a
+	// Structure can hold thousands of Parts, and some systems look one up every Tick.
+	if (const auto* cells = structure ? structure.try_get<CellMap>() : nullptr) {
+		if (const auto found = cells->built.find(anchor); found != cells->built.end()) {
+			return PartEntry{.type = found->second.type, .anchor = anchor, .orientation = found->second.orientation};
+		}
+	}
 	const auto* list = structure ? structure.try_get<PartList>() : nullptr;
 	if (list == nullptr) {
 		return std::nullopt;
