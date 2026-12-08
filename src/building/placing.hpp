@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -115,6 +116,17 @@ struct RemoveMemo {
 
 // Whether `box` is within `placer`'s Interaction Range of its eye, or why not.
 [[nodiscard]] std::expected<void, std::string> CheckRange(flecs::entity placer, const aim::Box& box);
+
+// The checks every Command on one Part shares, in this order: the Structure the Command names exists, it has a Part at
+// `anchor`, `kindCheck` accepts the two (the Part is the right kind, and anything else about it the Command needs), the
+// Part has a box, and that box is within `user`'s Interaction Range (CheckRange). `kindCheck` gets the Structure and the
+// Part, and may be empty.
+[[nodiscard]] std::expected<void, std::string> CheckPartInRange(
+	flecs::entity user,
+	netcode::NetworkId structure,
+	const Cell& anchor,
+	const std::function<std::expected<void, std::string>(flecs::entity structure, flecs::entity part)>& kindCheck
+);
 
 // The face of the Part `entry`, in the Structure posed at `pose`, that the world-space point `hit` is on: the dominant
 // axis of `hit` in the Part's box along the grid, so a point on a wedge's slope gives the box face nearest it.

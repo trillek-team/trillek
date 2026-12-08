@@ -1,6 +1,8 @@
 #include "netcode/server/server.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <format>
 #include <span>
 #include <utility>
@@ -10,6 +12,7 @@
 #include "building/building_module.hpp"
 #include "building/clearance.hpp"
 #include "building/server/building_server_module.hpp"
+#include "building/server/drive_server.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "computers/server/focus_server_module.hpp"
@@ -49,7 +52,20 @@ void StandClearOfParts(const flecs::entity avatar) {
 	}
 }
 
+// A directory of its own under the system's temporary one for the Server `server`, named so two Servers in a process or
+// a stale one from a crashed run never share it.
+std::filesystem::path ScratchDirectoryPath(const Server* const server) {
+	const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+	return std::filesystem::temp_directory_path()
+		/ std::format("trillek_drives_{:x}_{:x}", reinterpret_cast<std::uintptr_t>(server), stamp);
+}
+
 } // namespace
+
+Server::ScratchDirectory::~ScratchDirectory() {
+	std::error_code ignored;
+	std::filesystem::remove_all(path, ignored);
+}
 
 Server::Server(
 	std::string assetDirectory,
@@ -105,6 +121,18 @@ Server::Server(
 	world.set<ReplicationRef>({replication_.get()});
 	spawner_ = std::make_unique<avatar::AvatarSpawner>(world);
 	records_ = std::make_unique<PlayerRecords>(world);
+
+	// The Drives' working copies go beside the save, or, with none, in a directory of their own that goes with the
+	// Server.
+	std::filesystem::path drives;
+	if (savePath_) {
+		drives = saving::DrivesDirectory(*savePath_);
+	}
+	else {
+		drives = ScratchDirectoryPath(this);
+		driveScratch_.emplace(drives);
+	}
+	world.set<building::DriveFiles>({.directory = std::move(drives)});
 
 	// Before any transport exists, so nobody connects to a half-built world. The save if there is one, else the Seed.
 	LoadStart();

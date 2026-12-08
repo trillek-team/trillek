@@ -8,8 +8,10 @@
 
 #include "aim/client/aim_client_module.hpp"
 #include "aim/client/highlight.hpp"
+#include "building/button.hpp"
 #include "building/client/build_mode_module.hpp"
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/structure.hpp"
@@ -32,10 +34,12 @@ namespace KeyCode = engine::input::KeyCode;
 
 using OwnAvatarQuery = flecs::query<>;
 
-// Gap between the hint label and the bottom of the window, in pixels.
-constexpr float kHintBottomMargin = 48.0F;
+// Distance from the top of the hint label to the bottom of the window, in pixels. The Label draws from its top, so a hint
+// of two lines grows downward from here and never reaches the HUD's hints line, which sits just above.
+constexpr float kHintTopFromBottom = 80.0F;
 
-// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, or set its Door).
+// The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door, press its Button or
+// swap its Drive's Disk).
 constexpr engine::core::Rgba kUsableTint{.r = 120, .g = 200, .b = 255, .a = 255};
 
 // The Keyboard E would enter Focus on: the one the Aim is on, or inside it (a Device inside a body), once the Server
@@ -64,8 +68,18 @@ std::uint64_t CommandTick(const flecs::world& world) { return world.get<engine::
 // by the Tick they carry, so two in one Tick (E and Esc in two Frames before it runs) would read as one.
 bool FocusCommandFree(const flecs::world& world) { return world.get<LastFocusCommand>().tick != CommandTick(world); }
 
-// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door.
-using Use = std::variant<std::monostate, flecs::entity, building::SetDoor>;
+// The aimed Part is a Door a Computer runs: E does nothing, and the hint says why.
+struct RunByComputer {};
+
+// What E would do to the aimed Part: nothing, enter Focus on a Keyboard, or ask the Server to set a Door, press a
+// Button or swap a Drive's Disk; or RunByComputer, which is shown but does nothing.
+using Use = std::variant<
+	std::monostate,
+	flecs::entity,
+	building::SetDoor,
+	building::PressButton,
+	RunByComputer,
+	building::DriveUse>;
 
 // For a lambda per alternative of a Use, which is how E and the hint read one.
 template<typename... Ts>
@@ -74,7 +88,8 @@ struct Overloaded : Ts... {
 };
 
 // What E would do for `avatar` now, while it is out of Focus and the Input gate is open (no Pause menu, no pause): on
-// the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Keyboard, enter Focus on it
+// the aimed Door, set it to the opposite of its state (building::DoorUseFor); on the aimed Button, press it
+// (building::ButtonUseFor); on the aimed Drive, swap in the next Disk (building::DriveUseFor); on the aimed Keyboard, enter Focus on it
 // once a Focus Command may go. E, the hint and the tint all ask this, so what the Player is shown always matches what
 // E does.
 Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
@@ -83,6 +98,15 @@ Use AimedUse(const flecs::world& world, const flecs::entity avatar) {
 	}
 	if (const auto door = building::DoorUseFor(aim::AimedEntity(world), avatar)) {
 		return *door;
+	}
+	if (building::IsRunByComputerPart(aim::AimedEntity(world), avatar)) {
+		return RunByComputer{};
+	}
+	if (const auto button = building::ButtonUseFor(aim::AimedEntity(world), avatar)) {
+		return *button;
+	}
+	if (auto drive = building::DriveUseFor(aim::AimedEntity(world), avatar)) {
+		return std::move(*drive);
 	}
 	if (FocusCommandFree(world)) {
 		if (const flecs::entity keyboard = AimedKeyboard(world)) {
@@ -106,6 +130,13 @@ void UpdateAvatarFocus(const flecs::world& world, const flecs::entity avatar) {
 					[&](const flecs::entity keyboard) { PredictEnterFocus(avatar, keyboard); },
 					[&](const building::SetDoor& door) {
 						netcode::QueueActionCommand(world, CommandTick(world), door);
+					},
+					[&](const building::PressButton& button) {
+						netcode::QueueActionCommand(world, CommandTick(world), button);
+					},
+					[](RunByComputer) {},
+					[&](const building::DriveUse& drive) {
+						netcode::QueueActionCommand(world, CommandTick(world), drive.command);
 					},
 				},
 				AimedUse(world, avatar)
@@ -165,6 +196,9 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 			[](std::monostate) -> std::string { return {}; },
 			[](flecs::entity) -> std::string { return "E: use"; },
 			[](const building::SetDoor& door) -> std::string { return door.open ? "E: open" : "E: close"; },
+			[](const building::PressButton&) -> std::string { return "E: press"; },
+			[](RunByComputer) -> std::string { return std::string(building::kRunByComputer); },
+			[](const building::DriveUse& drive) -> std::string { return building::DriveHint(drive); },
 		},
 		AimedUse(world, avatar)
 	);
@@ -172,7 +206,7 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 
 void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platform& platform) {
 	rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;
-	rect.rect.y = static_cast<float>(platform.Height()) - rect.rect.h - kHintBottomMargin;
+	rect.rect.y = static_cast<float>(platform.Height()) - kHintTopFromBottom;
 }
 
 // Seconds the camera takes to ease to the framing, and back.
@@ -309,7 +343,8 @@ FocusModule::FocusModule(flecs::world& world) {
 		.each([](flecs::iter& it, const size_t i) { UpdateFraming(it.entity(i), it.delta_time()); })
 		.add<engine::ecs::FrameSample>();
 
-	// What the Aim is on is tinted while E would act on it (enter Focus on its Keyboard, or set its Door), before ApplyHighlights (PreStore).
+	// What the Aim is on is tinted while E would act on it (enter Focus on its Keyboard, set its Door, press its Button or
+	// swap its Drive's Disk; a Door a Computer runs isn't tinted), before ApplyHighlights (PreStore).
 	world.system("HighlightUsablePart")
 		.kind(flecs::PostLoad)
 		.with<movement::OwnAvatar>()
@@ -317,7 +352,8 @@ FocusModule::FocusModule(flecs::world& world) {
 		.write<aim::Highlights>()
 		.each([](flecs::iter& it, const size_t i) {
 			const flecs::world world = it.world();
-			if (!std::holds_alternative<std::monostate>(AimedUse(world, it.entity(i)))) {
+			const Use use = AimedUse(world, it.entity(i));
+			if (!std::holds_alternative<std::monostate>(use) && !std::holds_alternative<RunByComputer>(use)) {
 				for (const flecs::entity mesh : building::PartMeshes(aim::AimedEntity(world))) {
 					aim::Highlight(world, mesh, kUsableTint);
 				}

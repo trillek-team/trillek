@@ -1,0 +1,513 @@
+Sections:
+00: "org0001:0" (0-36C)
+
+
+Source: "airlock.asm"
+                            	     1: ; airlock.asm - the `airlock` Disk: runs an Airlock of two Doors and four Buttons so that the Doors are never open
+                            	     2: ; together.
+                            	     3: ;
+                            	     4: ; Devices are paired by order within each type, by Slot: the first Door controller is Door 1, the second Door 2; Button
+                            	     5: ; 1 and 2 ask for Door 1, Buttons 3 and 4 for Door 2. Extra Devices are ignored. With fewer than two Doors it closes th
+                            	     6: ; one it found and does nothing more.
+                            	     7: ;
+                            	     8: ; On start it asks the Drive to interrupt when its Disk changes, closes the Doors, clears every Button and gives it an
+                            	     9: ; interrupt message, and starts the timer. Then it sleeps. A wake is a Button's interrupt, the timer's (every
+                            	    10: ; POLL_TICKS, 50 ms) or the Drive's, and every wake polls everything: vcomputer's interrupts are lossy, so the Buttons'
+                            	    11: ; counts and the Drive's status are read each time and an interrupt only makes the wake sooner.
+                            	    12: ;
+                            	    13: ; A Button pressed for a closed Door starts a swap: close the other Door if it is open, open the asked-for Door once th
+                            	    14: ; other has been closed for SWAP_WAIT_TICKS (1 s, by timer 1, from its last close command, which the start counts as on
+                            	    15: ; then clear every Button. So a press when the other Door has long been closed opens at once. A Button pressed for an o
+                            	    16: ; Door is cleared and nothing else happens. The Door last opened stays open. When the Drive's status changes the progra
+                            	    17: 
+                            	    18: 	.include "trillek.inc"
+
+Source: "trillek.inc"
+                            	     1: ; trillek.inc - what every Trillek TR3200 program includes: Trillek's Device IDs, the Boot ROM's warm-reboot entry,
+                            	     2: ; the memory map the shipped programs share and the Drive's interrupt message.
+                            	     3: ;
+                            	     4: ; RULE: jump and call to labels only with rjmp and rcall, never jmp or call. vasm's absolute jmp/call to a label stores
+                            	     5: ; the address undivided where the TR3200 spec (and vcomputer) divide it by 4, so the jump lands at four times the
+                            	     6: ; address (ADR 0013). A jump to an address held in a register (mov %r0, BOOT_WARM, then jmp %r0) is fine. vcomputer
+                            	     7: ; also shifts a 32-bit jmp/call literal, which the spec says not to, so avoid that form too.
+                            	     8: ;
+                            	     9: ; Programs are built with tools/assemble-programs.sh. Disk programs are built for RAM 0 (.org 0) and the Boot ROM for
+                            	    10: ; 0x100000, one .org each.
+                            	    11: 
+                            	    12: ; --- Devices, found by scanning the 32 slots' enumeration blocks (0x110000 + slot * 0x100) ---
+                            	    13: DEVICE_BLOCKS      .equ 0x110000        ; slot 0's block
+                            	    14: DEVICE_BLOCKS_END  .equ 0x112000        ; one past slot 31's
+                            	    15: DEVICE_BLOCK_SIZE  .equ 0x100
+                            	    16: ; A block: byte 0 is 0xFF when a Device is plugged in, then its type, subtype and ID bytes, its vendor ID as a
+                            	    17: ; double word, and the command and registers as words.
+                            	    18: DEV_PRESENT        .equ 0x00
+                            	    19: DEV_TYPE           .equ 0x01
+                            	    20: DEV_SUBTYPE        .equ 0x02
+                            	    21: DEV_ID             .equ 0x03
+                            	    22: DEV_VENDOR         .equ 0x04
+                            	    23: DEV_CMD            .equ 0x08
+                            	    24: DEV_A              .equ 0x0A
+                            	    25: DEV_B              .equ 0x0C
+                            	    26: DEV_C              .equ 0x0E
+                            	    27: DEV_D              .equ 0x10
+                            	    28: DEV_E              .equ 0x12
+                            	    29: 
+                            	    30: ; vcomputer's Text Display Adapter (the Screen): graphics type, TDA subtype. Command 0 points its text buffer at B:A.
+                            	    31: TDA_TYPE           .equ 0x0E
+                            	    32: TDA_SUBTYPE        .equ 0x01
+                            	    33: TDA_CMD_TEXT       .equ 0x00
+                            	    34: 
+                            	    35: ; vcomputer's M5FDD (the Drive): mass storage type, floppy subtype, ID 0x01, vendor 0x1EB37E91.
+                            	    36: M5FDD_TYPE         .equ 0x08
+                            	    37: M5FDD_SUBTYPE      .equ 0x01
+                            	    38: M5FDD_ID           .equ 0x01
+                            	    39: M5FDD_VENDOR       .equ 0x1EB37E91
+                            	    40: M5FDD_SET_INT      .equ 0x00            ; A = interrupt message; 0 means none
+                            	    41: M5FDD_READ_SECTOR  .equ 0x01            ; A, B = DMA address low and high words; C = head << 15 | track << 8 | sector
+                            	    42: M5FDD_SECTORS_PER_TRACK .equ 8          ; sectors count from 1, and the library refuses the 8th: 1 to 7 work
+                            	    43: M5FDD_NO_MEDIA     .equ 0               ; status (D)
+                            	    44: M5FDD_READY        .equ 1
+                            	    45: M5FDD_READY_WP     .equ 2
+                            	    46: M5FDD_BUSY         .equ 3
+                            	    47: 
+                            	    48: ; vcomputer's generic keyboard: HID type, Western/Latin subtype. Command 1 moves the oldest key event's keycode into A,
+                            	    49: ; and E counts the events waiting.
+                            	    50: GKEYB_TYPE         .equ 0x03
+                            	    51: GKEYB_SUBTYPE      .equ 0x01
+                            	    52: GKEYB_CMD_PULL     .equ 0x01
+                            	    53: 
+                            	    54: ; Trillek's own Devices: vendor 0x7E11E600, ID 0x01.
+                            	    55: TRILLEK_VENDOR     .equ 0x7E11E600
+                            	    56: BUTTON_TYPE        .equ 0x10            ; Ship Sensors, binary input array
+                            	    57: BUTTON_SUBTYPE     .equ 0x00
+                            	    58: DOOR_TYPE          .equ 0x12            ; Hydraulic/Pneumatic Actuators, generic door controller
+                            	    59: DOOR_SUBTYPE       .equ 0x00
+                            	    60: BUTTON_CMD_MESSAGE .equ 0               ; takes the interrupt message from the value last written to A; writing 0 to A 
+                            	    61: DOOR_CMD_OPEN      .equ 1               ; A reads 1 open, 0 closed; the commands set A at once
+                            	    62: DOOR_CMD_CLOSE     .equ 2
+                            	    63: 
+                            	    64: ; vcomputer's built-in timer (the PIT), at fixed addresses, counting down at 100 kHz. Timer 0 reloads from RE0 and, wit
+                            	    65: ; its interrupt on, raises TIMER_INT_MSG each time it runs out; timer 1 only counts. CFG: bit 0 runs timer 0, bit 1 its
+                            	    66: ; interrupt, bit 3 runs timer 1.
+                            	    67: TIMER_TMR0         .equ 0x11E000
+                            	    68: TIMER_RE0          .equ 0x11E004
+                            	    69: TIMER_TMR1         .equ 0x11E008
+                            	    70: TIMER_CFG          .equ 0x11E010
+                            	    71: TIMER_INT_MSG      .equ 1
+                            	    72: TIMER_HZ           .equ 100000
+                            	    73: 
+                            	    74: ; --- Memory ---
+                            	    75: STACK_TOP          .equ 0x020000        ; the end of a Computer's 128 KiB of RAM
+                            	    76: VECTOR_TABLE       .equ 0x010000        ; interrupt vector table: message m's handler address is at VECTOR_TABLE + m * 
+                            	    77: SCREEN_BUFFER      .equ 0x002000        ; where the shipped programs point the Screen's 40 x 30 text buffer (2400 bytes
+                            	    78: SCREEN_BYTES       .equ 2400
+                            	    79: PROGRAM_VARS       .equ 0x003000        ; a Disk program's variables
+                            	    80: DISK_SECTORS       .equ 16              ; the Boot ROM loads 16 sectors (8 KiB) of the Disk to RAM 0 and jumps to 0
+                            	    81: 
+                            	    82: ; --- The Boot ROM ---
+                            	    83: ; Where a program jumps (through a register, see the rule above) to run the Boot ROM again, scan and load again,
+                            	    84: ; without a power cycle.
+                            	    85: BOOT_WARM          .equ 0x100000
+                            	    86: ; The message every shipped program asks its Drive to interrupt with, so a swapped Disk wakes the Boot ROM and makes a
+                            	    87: ; running program jump to BOOT_WARM. Its handler sits at VECTOR_TABLE + DRIVE_INT_MSG * 4.
+                            	    88: DRIVE_INT_MSG      .equ 2
+                            	    89: ; The message the airlock program asks its Buttons to interrupt with.
+                            	    90: BUTTON_INT_MSG     .equ 3
+                            	    91: 
+
+Source: "airlock.asm"
+                            	    19: 
+                            	    20: POLL_TICKS      .equ TIMER_HZ / 20      ; timer 0's reload: 50 ms
+                            	    21: SWAP_WAIT_TICKS .equ TIMER_HZ           ; 1 s between closing one Door and opening the other
+                            	    22: 
+                            	    23: ; Variables, in RAM above the code (zeroed at start).
+                            	    24: DOORS           .equ PROGRAM_VARS       ; 2 double words: the Door controllers' blocks, or 0
+                            	    25: BUTTONS         .equ PROGRAM_VARS + 8   ; 4 double words: the Buttons' blocks, or 0
+                            	    26: DRIVE           .equ PROGRAM_VARS + 24  ; double word: the Drive's block, or 0
+                            	    27: DRIVE_STATUS    .equ PROGRAM_VARS + 28  ; word: its status at start; another one means the Disk changed
+                            	    28: SWAP_DOOR       .equ PROGRAM_VARS + 32  ; double word: 0 for no swap, else the Door being opened, 1 or 2
+                            	    29: CLOSED_AT       .equ PROGRAM_VARS + 36  ; 2 double words: timer 1 at each Door's last close command
+                            	    30: VARS_END        .equ PROGRAM_VARS + 44
+                            	    31: 
+                            	    32: 	.org 0
+                            	    33: 
+                            	    34: start:
+00:00000000 0000F44000000200	    35: 	mov %sp, STACK_TOP
+00:00000008 0000BC40        	    36: 	mov %r15, 0
+00:0000000C 0000B940        	    37: 	mov %ia, VECTOR_TABLE
+00:00000010 B0028040        	    38: 	mov %r0, wake_int
+00:00000014 04008440        	    39: 	mov %r1, TIMER_INT_MSG * 4
+00:00000018 0040C09600000100	    40: 	store %r1, VECTOR_TABLE, %r0
+00:00000020 0C008440        	    41: 	mov %r1, BUTTON_INT_MSG * 4
+00:00000024 0040C09600000100	    42: 	store %r1, VECTOR_TABLE, %r0
+00:0000002C B4028040        	    43: 	mov %r0, drive_int
+00:00000030 08008440        	    44: 	mov %r1, DRIVE_INT_MSG * 4
+00:00000034 0040C09600000100	    45: 	store %r1, VECTOR_TABLE, %r0
+                            	    46: 
+                            	    47: 	; Clear the variables.
+00:0000003C 00308040        	    48: 	mov %r0, PROGRAM_VARS
+00:00000040 00008440        	    49: 	mov %r1, 0
+                            	    50: clear_vars:
+00:00000044 00000448        	    51: 	store %r0, %r1
+00:00000048 04008084        	    52: 	add %r0, %r0, 4
+00:0000004C 2C308072        	    53: 	ifl %r0, VARS_END
+00:00000050 FCFFBF27        	    54: 		rjmp clear_vars
+                            	    55: 
+                            	    56: 	; Find the Devices, in Slot order.
+00:00000054 12008040        	    57: 	mov %r0, DOOR_TYPE
+00:00000058 00008440        	    58: 	mov %r1, DOOR_SUBTYPE
+00:0000005C 00308840        	    59: 	mov %r2, DOORS
+00:00000060 02008C40        	    60: 	mov %r3, 2
+00:00000064 AC008028        	    61: 	rcall collect
+00:00000068 10008040        	    62: 	mov %r0, BUTTON_TYPE
+00:0000006C 00008440        	    63: 	mov %r1, BUTTON_SUBTYPE
+00:00000070 08308840        	    64: 	mov %r2, BUTTONS
+00:00000074 04008C40        	    65: 	mov %r3, 4
+00:00000078 A7008028        	    66: 	rcall collect
+00:0000007C 08008040        	    67: 	mov %r0, M5FDD_TYPE
+00:00000080 01008440        	    68: 	mov %r1, M5FDD_SUBTYPE
+00:00000084 18308840        	    69: 	mov %r2, DRIVE
+00:00000088 01008C40        	    70: 	mov %r3, 1
+00:0000008C A2008028        	    71: 	rcall collect
+                            	    72: 
+                            	    73: 	; Ask the Drive to interrupt when a Disk goes in or out, and remember its status.
+00:00000090 18309045        	    74: 	load %r4, DRIVE
+00:00000094 00009070        	    75: 	ifeq %r4, 0
+00:00000098 06008027        	    76: 		rjmp close_doors
+00:0000009C 02008440        	    77: 	mov %r1, DRIVE_INT_MSG
+00:000000A0 0A008597        	    78: 	storew %r4, DEV_A, %r1
+00:000000A4 00008440        	    79: 	mov %r1, M5FDD_SET_INT
+00:000000A8 08008597        	    80: 	storew %r4, DEV_CMD, %r1
+00:000000AC 10008594        	    81: 	loadw %r1, %r4, DEV_D
+00:000000B0 1C308449        	    82: 	storew DRIVE_STATUS, %r1
+                            	    83: 
+                            	    84: close_doors:
+00:000000B4 00308045        	    85: 	load %r0, DOORS
+00:000000B8 02008440        	    86: 	mov %r1, DOOR_CMD_CLOSE
+00:000000BC 92008028        	    87: 	rcall door_cmd
+00:000000C0 04308045        	    88: 	load %r0, DOORS + 4
+00:000000C4 02008440        	    89: 	mov %r1, DOOR_CMD_CLOSE
+00:000000C8 8F008028        	    90: 	rcall door_cmd
+                            	    91: 
+                            	    92: 	; Clear every Button and give it its interrupt message.
+00:000000CC 08309840        	    93: 	mov %r6, BUTTONS
+                            	    94: init_buttons:
+00:000000D0 06000045        	    95: 	load %r0, %r6
+00:000000D4 00008070        	    96: 	ifeq %r0, 0
+00:000000D8 06008027        	    97: 		rjmp init_next
+00:000000DC 00008440        	    98: 	mov %r1, 0
+00:000000E0 0A008497        	    99: 	storew %r0, DEV_A, %r1
+00:000000E4 03008440        	   100: 	mov %r1, BUTTON_INT_MSG
+00:000000E8 0A008497        	   101: 	storew %r0, DEV_A, %r1
+00:000000EC 00008440        	   102: 	mov %r1, BUTTON_CMD_MESSAGE
+00:000000F0 08008497        	   103: 	storew %r0, DEV_CMD, %r1
+                            	   104: init_next:
+00:000000F4 04809984        	   105: 	add %r6, %r6, 4
+00:000000F8 18309872        	   106: 	ifl %r6, BUTTONS + 16
+00:000000FC F4FFBF27        	   107: 		rjmp init_buttons
+                            	   108: 
+                            	   109: 	; Timer 0 wakes the program every POLL_TICKS; timer 1 counts down for the swap's wait.
+00:00000100 88138440        	   110: 	mov %r1, POLL_TICKS
+00:00000104 0000C44804E01100	   111: 	store TIMER_RE0, %r1
+00:0000010C 0000C44800E01100	   112: 	store TIMER_TMR0, %r1
+00:00000114 0000C440FFFFFF7F	   113: 	mov %r1, 0x7FFFFFFF
+00:0000011C 0000C44808E01100	   114: 	store TIMER_TMR1, %r1
+00:00000124 0B008440        	   115: 	mov %r1, 0x0B                       ; timer 0 on with its interrupt, timer 1 on
+00:00000128 0000C44A10E01100	   116: 	storeb TIMER_CFG, %r1
+00:00000130 0000C44508E01100	   117: 	load %r1, TIMER_TMR1                ; the close above is each Door's last close command so far
+00:00000138 24308448        	   118: 	store CLOSED_AT, %r1
+00:0000013C 28308448        	   119: 	store CLOSED_AT + 4, %r1
+00:00000140 0001BC40        	   120: 	mov %r15, 0x100                     ; interrupts on
+                            	   121: 
+                            	   122: ;******************************************************************************
+                            	   123: main_loop:
+00:00000144 00000000        	   124: 	sleep
+00:00000148 5B008028        	   125: 	rcall check_drive
+00:0000014C 04308045        	   126: 	load %r0, DOORS + 4
+00:00000150 00008070        	   127: 	ifeq %r0, 0
+00:00000154 FBFFBF27        	   128: 		rjmp main_loop                  ; fewer than two Doors: nothing more to do
+00:00000158 20308045        	   129: 	load %r0, SWAP_DOOR
+00:0000015C 00008071        	   130: 	ifneq %r0, 0
+00:00000160 2A008027        	   131: 		rjmp swap_waiting
+                            	   132: 
+                            	   133: 	; No swap: look for a pressed Button. %r6 walks the Buttons' blocks, %r7 is its index.
+00:00000164 08309840        	   134: 	mov %r6, BUTTONS
+00:00000168 00009C40        	   135: 	mov %r7, 0
+                            	   136: scan_buttons:
+00:0000016C 06000045        	   137: 	load %r0, %r6
+00:00000170 00008070        	   138: 	ifeq %r0, 0
+00:00000174 20008027        	   139: 		rjmp scan_next
+00:00000178 0A008494        	   140: 	loadw %r1, %r0, DEV_A
+00:0000017C 00008470        	   141: 	ifeq %r1, 0
+00:00000180 1D008027        	   142: 		rjmp scan_next
+00:00000184 0000A040        	   143: 	mov %r8, 0                          ; the Door it asks for: index 0 for Buttons 1 and 2, 1 for 3 and 4
+00:00000188 02009C78        	   144: 	ifge %r7, 2
+00:0000018C 0100A040        	   145: 		mov %r8, 1
+00:00000190 0200A68A        	   146: 	lls %r9, %r8, 2
+00:00000194 0040E69300300000	   147: 	load %r9, %r9, DOORS
+00:0000019C 0A408694        	   148: 	loadw %r1, %r9, DEV_A
+00:000001A0 00008470        	   149: 	ifeq %r1, 0
+00:000001A4 03008027        	   150: 		rjmp start_swap
+00:000001A8 00008440        	   151: 	mov %r1, 0                          ; its Door is open already: clear the Button and nothing else
+00:000001AC 0A008497        	   152: 	storew %r0, DEV_A, %r1
+00:000001B0 11008027        	   153: 	rjmp scan_next
+                            	   154: 
+                            	   155: start_swap:
+00:000001B4 0100A840        	   156: 	mov %r10, 1
+00:000001B8 08802A86        	   157: 	sub %r10, %r10, %r8                 ; the other Door's index
+00:000001BC 0280AA8A        	   158: 	lls %r10, %r10, 2
+00:000001C0 0080C29300300000	   159: 	load %r0, %r10, DOORS
+00:000001C8 0A008494        	   160: 	loadw %r1, %r0, DEV_A
+00:000001CC 00008470        	   161: 	ifeq %r1, 0
+00:000001D0 06008027        	   162: 		rjmp swap_begin
+00:000001D4 02008440        	   163: 	mov %r1, DOOR_CMD_CLOSE
+00:000001D8 4B008028        	   164: 	rcall door_cmd
+00:000001DC 0000C44508E01100	   165: 	load %r1, TIMER_TMR1
+00:000001E4 0080C69624300000	   166: 	store %r10, CLOSED_AT, %r1
+                            	   167: swap_begin:
+00:000001EC 01008684        	   168: 	add %r1, %r8, 1
+00:000001F0 20308448        	   169: 	store SWAP_DOOR, %r1
+00:000001F4 D3FFBF27        	   170: 	rjmp main_loop
+                            	   171: 
+                            	   172: scan_next:
+00:000001F8 04809984        	   173: 	add %r6, %r6, 4
+00:000001FC 01C09D84        	   174: 	add %r7, %r7, 1
+00:00000200 04009C72        	   175: 	ifl %r7, 4
+00:00000204 D9FFBF27        	   176: 		rjmp scan_buttons
+00:00000208 CEFFBF27        	   177: 	rjmp main_loop
+                            	   178: 
+                            	   179: ; A swap is under way: once the other Door has been closed for the wait, and reads closed, open the asked-for Door.
+                            	   180: swap_waiting:
+00:0000020C 20308C45        	   181: 	load %r3, SWAP_DOOR
+00:00000210 02008440        	   182: 	mov %r1, 2
+00:00000214 03400486        	   183: 	sub %r1, %r1, %r3                   ; the other Door's index
+00:00000218 0240908A        	   184: 	lls %r4, %r1, 2
+00:0000021C 0000C99324300000	   185: 	load %r2, %r4, CLOSED_AT
+00:00000224 0000C44508E01100	   186: 	load %r1, TIMER_TMR1
+00:0000022C 01800886        	   187: 	sub %r2, %r2, %r1                   ; ticks since its last close command (the timer counts down)
+00:00000230 A0868972        	   188: 	ifl %r2, SWAP_WAIT_TICKS
+00:00000234 C3FFBF27        	   189: 		rjmp main_loop
+00:00000238 0000C19300300000	   190: 	load %r0, %r4, DOORS
+00:00000240 0A008494        	   191: 	loadw %r1, %r0, DEV_A
+00:00000244 00008470        	   192: 	ifeq %r1, 0
+00:00000248 07008027        	   193: 		rjmp open_door
+00:0000024C 02008440        	   194: 	mov %r1, DOOR_CMD_CLOSE             ; still open: ask again and wait again
+00:00000250 2D008028        	   195: 	rcall door_cmd
+00:00000254 0000C44508E01100	   196: 	load %r1, TIMER_TMR1
+00:0000025C 0000C59624300000	   197: 	store %r4, CLOSED_AT, %r1
+00:00000264 B7FFBF27        	   198: 	rjmp main_loop
+                            	   199: open_door:
+00:00000268 01C08486        	   200: 	sub %r1, %r3, 1
+00:0000026C 0240848A        	   201: 	lls %r1, %r1, 2
+00:00000270 0040C09300300000	   202: 	load %r0, %r1, DOORS
+00:00000278 01008440        	   203: 	mov %r1, DOOR_CMD_OPEN
+00:0000027C 22008028        	   204: 	rcall door_cmd
+00:00000280 08309840        	   205: 	mov %r6, BUTTONS
+                            	   206: clear_buttons:
+00:00000284 06000045        	   207: 	load %r0, %r6
+00:00000288 00008070        	   208: 	ifeq %r0, 0
+00:0000028C 02008027        	   209: 		rjmp clear_next
+00:00000290 00008440        	   210: 	mov %r1, 0
+00:00000294 0A008497        	   211: 	storew %r0, DEV_A, %r1
+                            	   212: clear_next:
+00:00000298 04809984        	   213: 	add %r6, %r6, 4
+00:0000029C 18309872        	   214: 	ifl %r6, BUTTONS + 16
+00:000002A0 F8FFBF27        	   215: 		rjmp clear_buttons
+00:000002A4 00008040        	   216: 	mov %r0, 0
+00:000002A8 20308048        	   217: 	store SWAP_DOOR, %r0
+00:000002AC A5FFBF27        	   218: 	rjmp main_loop
+                            	   219: 
+                            	   220: ;******************************************************************************
+                            	   221: ; Interrupts only wake the sleep; main_loop does the work.
+                            	   222: wake_int:
+00:000002B0 00000002        	   223: 	rfi
+                            	   224: 
+                            	   225: ; The Drive's interrupt: a Disk went in or out.
+                            	   226: drive_int:
+00:000002B4 08008027        	   227: 	rjmp reboot
+                            	   228: 
+                            	   229: ; Jumps to the Boot ROM when the Drive's status isn't what it was at start.
+                            	   230: check_drive:
+00:000002B8 18308045        	   231: 	load %r0, DRIVE
+00:000002BC 00008070        	   232: 	ifeq %r0, 0
+00:000002C0 00000001        	   233: 		ret
+00:000002C4 10008494        	   234: 	loadw %r1, %r0, DEV_D
+00:000002C8 1C308846        	   235: 	loadw %r2, DRIVE_STATUS
+00:000002CC 02000470        	   236: 	ifeq %r1, %r2
+00:000002D0 00000001        	   237: 		ret
+00:000002D4 00008027        	   238: 	rjmp reboot
+                            	   239: 
+                            	   240: ; Starts over from the Boot ROM. The timer stops and the Button and timer vectors go null first, so nothing left from
+                            	   241: ; this program (whose code the next Disk overwrites) is ever jumped to.
+                            	   242: reboot:
+00:000002D8 00008040        	   243: 	mov %r0, 0
+00:000002DC 0000C04A10E01100	   244: 	storeb TIMER_CFG, %r0
+00:000002E4 04008440        	   245: 	mov %r1, TIMER_INT_MSG * 4
+00:000002E8 0040C09600000100	   246: 	store %r1, VECTOR_TABLE, %r0
+00:000002F0 0C008440        	   247: 	mov %r1, BUTTON_INT_MSG * 4
+00:000002F4 0040C09600000100	   248: 	store %r1, VECTOR_TABLE, %r0
+00:000002FC 0000C04000001000	   249: 	mov %r0, BOOT_WARM
+00:00000304 00000025        	   250: 	jmp %r0                             ; a register, never a label: the vasm rule in trillek.inc
+                            	   251: 
+                            	   252: ;******************************************************************************
+                            	   253: ; Sends command %r1 to the Device whose block is %r0, if there is one.
+                            	   254: door_cmd:
+00:00000308 00008070        	   255: 	ifeq %r0, 0
+00:0000030C 00000001        	   256: 		ret
+00:00000310 08008497        	   257: 	storew %r0, DEV_CMD, %r1
+00:00000314 00000001        	   258: 	ret
+                            	   259: 
+                            	   260: ; Stores in order, at %r2 onwards as double words, the blocks of up to %r3 Devices of type %r0 and subtype %r1, scannin
+                            	   261: ; the slots from 0. Clobbers %r4 and %r5.
+                            	   262: collect:
+00:00000318 0000D04000001100	   263: 	mov %r4, DEVICE_BLOCKS
+                            	   264: collect_next:
+00:00000320 0000D07000201100	   265: 	ifeq %r4, DEVICE_BLOCKS_END
+00:00000328 00000001        	   266: 		ret
+00:0000032C 00009595        	   267: 	loadb %r5, %r4, DEV_PRESENT
+00:00000330 FF009471        	   268: 	ifneq %r5, 0xFF
+00:00000334 0B008027        	   269: 		rjmp collect_skip
+00:00000338 01009595        	   270: 	loadb %r5, %r4, DEV_TYPE
+00:0000033C 00001471        	   271: 	ifneq %r5, %r0
+00:00000340 08008027        	   272: 		rjmp collect_skip
+00:00000344 02009595        	   273: 	loadb %r5, %r4, DEV_SUBTYPE
+00:00000348 01001471        	   274: 	ifneq %r5, %r1
+00:0000034C 05008027        	   275: 		rjmp collect_skip
+00:00000350 02001048        	   276: 	store %r2, %r4
+00:00000354 04808884        	   277: 	add %r2, %r2, 4
+00:00000358 01C08C86        	   278: 	sub %r3, %r3, 1
+00:0000035C 00008C70        	   279: 	ifeq %r3, 0
+00:00000360 00000001        	   280: 		ret
+                            	   281: collect_skip:
+00:00000364 00019184        	   282: 	add %r4, %r4, DEVICE_BLOCK_SIZE
+00:00000368 EDFFBF27        	   283: 	rjmp collect_next
+                            	   284: 
+
+
+Symbols by name:
+BOOT_WARM                        E:00100000
+BUTTONS                          E:00003008
+BUTTON_CMD_MESSAGE               E:00000000
+BUTTON_INT_MSG                   E:00000003
+BUTTON_SUBTYPE                   E:00000000
+BUTTON_TYPE                      E:00000010
+CLOSED_AT                        E:00003024
+DEVICE_BLOCKS                    E:00110000
+DEVICE_BLOCKS_END                E:00112000
+DEVICE_BLOCK_SIZE                E:00000100
+DEV_A                            E:0000000A
+DEV_CMD                          E:00000008
+DEV_D                            E:00000010
+DEV_PRESENT                      E:00000000
+DEV_SUBTYPE                      E:00000002
+DEV_TYPE                         E:00000001
+DOORS                            E:00003000
+DOOR_CMD_CLOSE                   E:00000002
+DOOR_CMD_OPEN                    E:00000001
+DOOR_SUBTYPE                     E:00000000
+DOOR_TYPE                        E:00000012
+DRIVE                            E:00003018
+DRIVE_INT_MSG                    E:00000002
+DRIVE_STATUS                     E:0000301C
+M5FDD_SET_INT                    E:00000000
+M5FDD_SUBTYPE                    E:00000001
+M5FDD_TYPE                       E:00000008
+POLL_TICKS                       E:00001388
+PROGRAM_VARS                     E:00003000
+STACK_TOP                        E:00020000
+SWAP_DOOR                        E:00003020
+SWAP_WAIT_TICKS                  E:000186A0
+TIMER_CFG                        E:0011E010
+TIMER_HZ                         E:000186A0
+TIMER_INT_MSG                    E:00000001
+TIMER_RE0                        E:0011E004
+TIMER_TMR0                       E:0011E000
+TIMER_TMR1                       E:0011E008
+VARS_END                         E:0000302C
+VECTOR_TABLE                     E:00010000
+check_drive                      A:000002B8
+clear_buttons                    A:00000284
+clear_next                       A:00000298
+clear_vars                       A:00000044
+close_doors                      A:000000B4
+collect                          A:00000318
+collect_next                     A:00000320
+collect_skip                     A:00000364
+door_cmd                         A:00000308
+drive_int                        A:000002B4
+init_buttons                     A:000000D0
+init_next                        A:000000F4
+main_loop                        A:00000144
+open_door                        A:00000268
+reboot                           A:000002D8
+scan_buttons                     A:0000016C
+scan_next                        A:000001F8
+start                            A:00000000
+start_swap                       A:000001B4
+swap_begin                       A:000001EC
+swap_waiting                     A:0000020C
+wake_int                         A:000002B0
+
+Symbols by value:
+00000000 start
+00000000 BUTTON_CMD_MESSAGE
+00000000 DOOR_SUBTYPE
+00000000 BUTTON_SUBTYPE
+00000000 M5FDD_SET_INT
+00000000 DEV_PRESENT
+00000001 TIMER_INT_MSG
+00000001 M5FDD_SUBTYPE
+00000001 DOOR_CMD_OPEN
+00000001 DEV_TYPE
+00000002 DEV_SUBTYPE
+00000002 DRIVE_INT_MSG
+00000002 DOOR_CMD_CLOSE
+00000003 BUTTON_INT_MSG
+00000008 M5FDD_TYPE
+00000008 DEV_CMD
+0000000A DEV_A
+00000010 DEV_D
+00000010 BUTTON_TYPE
+00000012 DOOR_TYPE
+00000044 clear_vars
+000000B4 close_doors
+000000D0 init_buttons
+000000F4 init_next
+00000100 DEVICE_BLOCK_SIZE
+00000144 main_loop
+0000016C scan_buttons
+000001B4 start_swap
+000001EC swap_begin
+000001F8 scan_next
+0000020C swap_waiting
+00000268 open_door
+00000284 clear_buttons
+00000298 clear_next
+000002B0 wake_int
+000002B4 drive_int
+000002B8 check_drive
+000002D8 reboot
+00000308 door_cmd
+00000318 collect
+00000320 collect_next
+00000364 collect_skip
+00001388 POLL_TICKS
+00003000 PROGRAM_VARS
+00003000 DOORS
+00003008 BUTTONS
+00003018 DRIVE
+0000301C DRIVE_STATUS
+00003020 SWAP_DOOR
+00003024 CLOSED_AT
+0000302C VARS_END
+00010000 VECTOR_TABLE
+000186A0 TIMER_HZ
+000186A0 SWAP_WAIT_TICKS
+00020000 STACK_TOP
+00100000 BOOT_WARM
+00110000 DEVICE_BLOCKS
+00112000 DEVICE_BLOCKS_END
+0011E000 TIMER_TMR0
+0011E004 TIMER_RE0
+0011E008 TIMER_TMR1
+0011E010 TIMER_CFG

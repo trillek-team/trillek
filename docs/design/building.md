@@ -62,16 +62,17 @@ a Dedicated Server after one round trip, with the Ghost staying up until it arri
 
 ### Part types
 
-There are 26, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
+There are 29, picked from the hotbar ([Interface](interface.md#the-hud)) in this order:
 
 | Group | Types |
 |---|---|
 | Blocks | `root`, `cube`, `wedge` (a 45° ramp, walkable) |
-| Devices and Computers | `computer`, `screen`, `keyboard`, `vidstand` (Computer, Screen and Keyboard prewired) |
+| Devices and Computers | `computer`, `screen`, `keyboard`, `vidstand` (Computer, Screen and Keyboard prewired), `drive` |
 | Hub blocks | `hub_floor`, `hub_floor_marked`, `hub_wall`, `hub_ceiling`, `hub_ramp` (1 m up over 2 m) ([The hub](hub.md)) |
 | Hub screens and computers | `wide_screen` (6×2), `small_screen`, `tiny_screen`, `computer_small` (with its own Screen), `console`, `console_controls`, `supercomputer` (20×5×20) |
 | Lighting | `lamp`: a point light in the hub's wall light, which attaches by its back first, so on a wall it hangs at the top, along it; no collider, so an Avatar walks through it |
-| Doors | `door_2x3`, `door_4x3`, `door_6x4` |
+| Doors | `door_2x3`, `door_4x3`, `door_6x4`, `door_3x3` (the airlock's octagon: a 3 m square plate with an octagonal hole, one leaf that splits down the middle into two panels sliding sideways, and in its open state only the plate's four corners block, leaving the 1 m floor gap clear) |
+| Buttons | `button`: a light-green plate, 0.4 m square, on the back of its Cell, which attaches by its back only and has no state ([Computers](computers.md#buttons)) |
 | Railings | `railing_1`, `railing_5` (1 and 5 m), `railing_corner`: 1 m high along the middle of their Cells, a Lamp can sit on top |
 
 A Part type is one prefab file under `assets/prefabs/parts/` with a `part` component (footprint, Connection Points,
@@ -89,6 +90,13 @@ optional state kind), so adding one is a JSON file and a mesh.
   Avatar can walk through at once, while the panels are still sliding into the jambs (about 0.4 s, Presentation only).
   Standing alone, an open Door's panels show past its sides; in a wall, the wall hides them.
 - A placed Door starts closed. Removing a Door forgets its state. A Door joins only by its sides, top and bottom.
+- A Player Uses a Button (E) the same way, within Interaction Range and in any mode: the HUD shows "E: press" and the
+  Button is tinted. A press is a command the Server checks (the Part is a Button, in reach) and applies to the Button's
+  Device, never a state: a Button has no Part state, and pressing it changes nothing in its Structure.
+- A Door whose Part has a Wire to a Computer is Run by a Computer: no Player can Use it, `set_door` is refused on the
+  Client and the Server with "Run by a Computer", and the HUD shows that text with no tint. It holds while the Computer
+  is off or faulted. Cutting the Wire frees the Door, which keeps the state it had. A Door is wired like any Device,
+  through its Door controller ([Computers](computers.md#door-controllers)).
 - Closing a Door on an Avatar isn't refused. The character body pushes the Avatar clear, as checked at runtime.
 
 ## Open
@@ -97,7 +105,6 @@ optional state kind), so adding one is a JSON file and a mesh.
   that move.
 - [Aim at a Part's Cells, not its collider](../../.scratch/backlog/issues/45-aim-at-a-parts-cells.md)
 - [Place on a Part's second Connection Point of one face](../../.scratch/backlog/issues/42-place-on-the-ramps-second-bottom.md)
-- [Airlocks](../../.scratch/backlog/issues/47-airlocks.md)
 - [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): the building keys are bound
   directly for now.
 - Part icons on the hotbar, which need art, and categories in place of pages.

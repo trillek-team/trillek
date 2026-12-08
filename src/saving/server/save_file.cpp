@@ -292,6 +292,12 @@ std::expected<LoadedStructure, std::string> DecodeStructure(const flecs::world& 
 
 } // namespace
 
+std::filesystem::path DrivesDirectory(const std::filesystem::path& save) {
+	auto directory = save;
+	directory += ".d";
+	return directory / "drives";
+}
+
 std::expected<void, std::string>
 LoadSave(flecs::world& world, netcode::PlayerRecords& records, const std::filesystem::path& path) {
 	std::error_code error;

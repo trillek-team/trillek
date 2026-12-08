@@ -5,7 +5,7 @@ Run it from the repo root:  python tools/hub/plan_lights.py
 The hub's model has 611 light fixtures (the `Lights` material). It joins each fixture's faces, then keeps one whenever
 none kept is within SPACING m, the biggest first so a strip beats a bulb. Each kept fixture becomes a `lamp` Part in the
 empty Cell next to the Seed's shell that is nearest it, so it joins the Structure, and never in a Door's Cell
-(`decor.json`'s Doors). The lamp's mesh (`lamp.glb` and `lamp_housing.glb`, a wall light of the model's) is long
+(`decor.json`'s and `airlocks.json`'s Doors), nor in an Airlock's chamber, which `plan_airlocks.py` lights. The lamp's mesh (`lamp.glb` and `lamp_housing.glb`, a wall light of the model's) is long
 along its X with a flat back on its Cell's +Z face and a flat top on its +Y face, so the orientation puts the back
 against the shell, and the top too where the shell has a corner. It reads the Seed with its lamps left out, so running
 it again gives the same file. It leaves out `platforms.json`'s Parts too, which are outside the hub.
@@ -20,9 +20,11 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from plan_hub import oriented  # noqa: E402  the grid's 24 orientations, as the game has them
+from plan_platforms import cells_of  # noqa: E402
 OBJ = REPO / "assets" / "models" / "hub" / "hub.obj"
 SEED = REPO / "assets" / "seeds" / "hub.json"
 DECOR = REPO / "tools" / "hub" / "decor.json"
+AIRLOCKS = REPO / "tools" / "hub" / "airlocks.json"
 PLATFORMS = REPO / "tools" / "hub" / "platforms.json"
 OUT = REPO / "tools" / "hub" / "lights.json"
 
@@ -47,7 +49,7 @@ FOOTPRINTS = {
 }
 # A Door's footprint, before its orientation turns it. A Door is a Cell deep, and its Cells are where a lamp would be
 # in its way, so they are kept clear of lamps.
-DOORS = {"door_2x3": (2, 3, 1), "door_4x3": (4, 3, 1), "door_6x4": (6, 4, 1)}
+DOORS = {"door_2x3": (2, 3, 1), "door_3x3": (3, 3, 1), "door_4x3": (4, 3, 1), "door_6x4": (6, 4, 1)}
 
 FACE_STEPS = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
 
@@ -92,15 +94,24 @@ def read_fixtures():
 
 
 def door_cells():
-    """Every Cell a Door of decor.json's fills."""
+    """Every Cell a Door of decor.json's or airlocks.json's fills."""
     cells = set()
-    for part in json.loads(DECOR.read_text())["parts"]:
+    for part in json.loads(DECOR.read_text())["parts"] + json.loads(AIRLOCKS.read_text())["parts"]:
         if part["type"] not in DOORS:
             continue
         x, y, z = (part["anchor"][axis] for axis in "xyz")
         # The anchor is the low corner of the turned footprint.
         width, height, depth = (abs(e) for e in oriented(DOORS[part["type"]], part["orientation"]))
         cells |= {(x + i, y + j, z + k) for i in range(width) for j in range(height) for k in range(depth)}
+    return cells
+
+
+def chamber_cells():
+    """Every Cell of an Airlock's chamber, which airlocks.json lights itself."""
+    cells = set()
+    for chamber in json.loads(AIRLOCKS.read_text())["chambers"]:
+        (x0, y0, z0), (x1, y1, z1) = chamber["from"], chamber["to"]
+        cells |= {(x, y, z) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1) for z in range(z0, z1 + 1)}
     return cells
 
 
@@ -131,16 +142,21 @@ def main():
     seed = json.loads(SEED.read_text())
     anchor = lambda p: (p["anchor"]["x"], p["anchor"]["y"], p["anchor"]["z"])  # noqa: E731
     # The build platforms are outside the hub, and would otherwise draw the unbuilt docking bay's fixtures onto them.
-    platforms = {anchor(p) for p in json.loads(PLATFORMS.read_text())["parts"]}
-    parts = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp" and anchor(p) not in platforms]
+    # The Airlocks light themselves, and the south one's tube reaches out toward the docking bay too. Their Cells are
+    # still filled.
+    platform_parts = json.loads(PLATFORMS.read_text())["parts"]
+    platforms = {anchor(p) for p in platform_parts}
+    airlocks = {anchor(p) for p in json.loads(AIRLOCKS.read_text())["parts"]}
+    seeded = [p for p in seed["structures"][0]["parts"]["parts"] if p["type"] != "lamp"]
+    parts = [p for p in seeded if anchor(p) not in platforms]
     # What a lamp can hang on: a Part of one Cell with a Connection Point on every face. A Part of more Cells (a ramp,
     # the supercomputer) may have its anchor beside a lamp without touching it, so its Cells, as far as they can reach
     # from the anchor in any turn, are off limits instead.
-    solid = {anchor(p) for p in parts if p["type"] in SOLID}
+    solid = {anchor(p) for p in parts if p["type"] in SOLID and anchor(p) not in airlocks}
     filled = solid | {
         (x + dx, y + dy, z + dz)
         for p in parts
-        if p["type"] not in SOLID
+        if p["type"] not in SOLID or anchor(p) in airlocks
         for x, y, z in [anchor(p)]
         for fx, fy, fz in [FOOTPRINTS.get(p["type"], (1, 1, 1))]
         # A turned Part can reach either way along an axis, so a ramp's box is the same on both sides; the rest are
@@ -150,7 +166,8 @@ def main():
         for dy in range(low, fy)
         for dz in range(low, fz)
     }
-    filled |= door_cells()
+    filled |= door_cells() | chamber_cells()
+    filled |= {c for p in platform_parts for c in cells_of(p["type"], anchor(p), p["orientation"])}
     kept = []
     for _, center, long_axis in sorted(read_fixtures(), key=lambda f: (-f[0], f[1])):
         if all(math.dist(center, other[0]) >= SPACING for other in kept):

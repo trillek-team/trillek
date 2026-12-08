@@ -2,19 +2,27 @@
 
 #include <algorithm>
 #include <cassert>
+#include <span>
 
 #include "building/building_module.hpp"
+#include "building/button.hpp"
 #include "building/door.hpp"
+#include "building/drive.hpp"
 #include "building/ghost.hpp"
 #include "building/part.hpp"
 #include "building/part_state.hpp"
 #include "building/placing.hpp"
+#include "building/server/door_server.hpp"
+#include "building/server/drive_server.hpp"
+#include "building/server/part_state_server.hpp"
 #include "building/server/wiring_server.hpp"
 #include "building/structure.hpp"
 #include "building/wiring.hpp"
+#include "computers/button.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
+#include "computers/server/button_device.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/commands.hpp"
@@ -120,21 +128,6 @@ void ShrinkStructure(const flecs::world& world, const RemovePart& command) {
 	}
 }
 
-// Sets the entry of the Door `command` names, which CheckSetDoor accepted, to the state it asks for. The state it
-// already has changes nothing, so nothing is sent.
-void SetDoorState(const flecs::world& world, const SetDoor& command) {
-	const flecs::entity structure = FindStructure(world, command.structure);
-	PartStates states = structure.get<PartStates>();
-	PartStateEntry* entry = FindStateEntry(states.entries, command.anchor);
-	// Every stateful Part has exactly one entry, and CheckSetDoor accepted a Door.
-	assert(entry != nullptr && "a Door has a state entry");
-	if (ParseDoor(entry->payload) == command.open) {
-		return;
-	}
-	entry->payload = DoorPayload(command.open);
-	structure.set<PartStates>(std::move(states));
-}
-
 } // namespace
 
 BuildingServerModule::BuildingServerModule(flecs::world& world) {
@@ -213,7 +206,47 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 			);
 			return;
 		}
-		SetDoorState(stage, command);
+		const DoorRequest request{.anchor = command.anchor, .open = command.open};
+		SetDoorStates(FindStructure(stage, command.structure), std::span{&request, 1});
+	});
+
+	// No Prediction: the using Client follows the replicated Part state like every other Client. The Drive's apply
+	// (RegisterDriveServer) rewrites its working copy and inserts it.
+	netcode::HandleCommand<SetDriveDisk>(world, [](const flecs::entity avatar, const SetDriveDisk& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckSetDriveDisk(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} setting the Disk of {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		const PartPayload write{.anchor = command.anchor, .payload = DrivePayload(command.disk)};
+		SetPartPayloads(FindStructure(stage, command.structure), std::span{&write, 1});
+	});
+
+	// No Prediction: a press is a fact only the Server holds, in the Button's Device. A Button no Computer has wired, or
+	// whose Computer is off, takes the press and does nothing with it.
+	netcode::HandleCommand<PressButton>(world, [](const flecs::entity avatar, const PressButton& command) {
+		const flecs::world stage = avatar.world();
+		if (const auto checked = CheckPressButton(avatar, command); !checked) {
+			engine::ecs::Log(stage).info(
+				"[Building] Refused {} pressing {} of Structure {}: {}",
+				avatar.name().c_str(),
+				PartName(command.anchor),
+				command.structure.value,
+				checked.error()
+			);
+			return;
+		}
+		FindPart(FindStructure(stage, command.structure), command.anchor).children([](const flecs::entity child) {
+			if (child.has<computers::Button>()) {
+				computers::PressButtonDevice(child);
+			}
+		});
 	});
 
 	// A Part's Device children exist only after the Part list change that makes them is applied, so they are bound here
@@ -232,6 +265,8 @@ BuildingServerModule::BuildingServerModule(flecs::world& world) {
 		.add<engine::ecs::FixedStep>();
 
 	RegisterWiringServer(world);
+	RegisterDriveServer(world);
+	RegisterDoorServer(world);
 
 	// A Ghost is only a picture: all that is kept from it is a Part type that names a Part prefab.
 	netcode::HandleCommand<SetGhost>(world, [](const flecs::entity avatar, const SetGhost& command) {

@@ -18,6 +18,10 @@ namespace trillek::saving {
 
 inline constexpr int kSaveVersion = 1;
 
+// Where the Drives' working copies of the Disks they hold go: `<save>.d/drives/`, beside the Computer records. The
+// Server writes them (building/server/drive_server.hpp); the save never reads them back.
+[[nodiscard]] std::filesystem::path DrivesDirectory(const std::filesystem::path& save);
+
 // Loads the save at `path` into `world`, which has its level, Replication and Modules: every Structure is started
 // through building::StartStructure, its Computers given their records to apply when they boot, and `records` takes
 // the Player Records. A missing file loads nothing and is no error. The error says why a file that exists can't be used

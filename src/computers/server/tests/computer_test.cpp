@@ -13,14 +13,18 @@
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
 
+#include "computers/button.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
+#include "computers/server/button_device.hpp"
 #include "computers/server/computer_record.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
 
+using trillek::computers::Button;
+using trillek::computers::ButtonDevice;
 using trillek::computers::Computer;
 using trillek::computers::ComputerFault;
 using trillek::computers::ComputerRuntime;
@@ -553,4 +557,56 @@ TEST(ComputerRestore, a_restored_computer_carries_on_with_its_screen_and_keyboar
 
 	type(restarted, keyboard, Keystroke{.scancode = '1', .keycode = '!', .modifiers = 0x1});
 	EXPECT_EQ(TextAt(screen.get<ScreenOutput>(), 0, 0, 3), "hI!") << "and typing carries on after it";
+}
+
+// A Button is a library device free of the ECS: a program writes 0 to A to clear the count, and sets its interrupt message
+// by writing it to A and sending command 0.
+TEST(ButtonDeviceTest, writing_zero_clears_a_and_a_press_with_a_message_set_raises_that_interrupt) {
+	ButtonDevice button;
+	trillek::Word message = 0;
+	button.Press();
+	button.Press();
+	EXPECT_EQ(button.A(), 2U);
+	EXPECT_FALSE(button.DoesInterrupt(message)) << "no message is set";
+
+	button.A(0);
+	EXPECT_EQ(button.A(), 0U) << "writing 0 clears the count";
+	button.A(7);
+	EXPECT_EQ(button.A(), 0U) << "any other write leaves it alone";
+
+	button.A(7);
+	button.SendCMD(0);
+	EXPECT_FALSE(button.DoesInterrupt(message)) << "setting the message raises nothing";
+	button.Press();
+	EXPECT_EQ(button.A(), 1U);
+	ASSERT_TRUE(button.DoesInterrupt(message));
+	EXPECT_EQ(message, 7U);
+	EXPECT_TRUE(button.DoesInterrupt(message)) << "it stays pending until the CPU takes it";
+	button.IACK();
+	EXPECT_FALSE(button.DoesInterrupt(message));
+}
+
+TEST(ComputerRestore, a_buttons_count_and_message_survive_a_save_and_restart) {
+	const auto assetDir = CountAssets(1);
+	ComputerWorld running(assetDir.string());
+	const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
+	const auto originalButton = running.world.entity().add<Button>().set<DeviceSlot>({3}).add<WiredTo>(original);
+	running.Run(2);
+	auto& device = static_cast<ButtonDevice&>(*originalButton.get<trillek::computers::DeviceRuntime>().device);
+	device.A(9);
+	device.SendCMD(0);
+	ASSERT_TRUE(trillek::computers::PressButtonDevice(originalButton));
+	ASSERT_TRUE(trillek::computers::PressButtonDevice(originalButton));
+	const auto saved = RecordComputer(original);
+	ASSERT_TRUE(saved.has_value());
+
+	ComputerWorld restarted(assetDir.string());
+	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi");
+	restored.set<PendingComputerRecord>({*saved});
+	const auto button = restarted.world.entity().add<Button>().set<DeviceSlot>({3}).add<WiredTo>(restored);
+	restarted.Run(1);
+
+	const auto& after = static_cast<ButtonDevice&>(*button.get<trillek::computers::DeviceRuntime>().device).Snapshot();
+	EXPECT_EQ(after.count, 2U);
+	EXPECT_EQ(after.message, 9U);
 }

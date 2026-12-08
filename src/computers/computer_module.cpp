@@ -5,6 +5,9 @@
 #include <nlohmann/json.hpp>
 
 #include "aim/aim.hpp"
+#include "computers/button.hpp"
+#include "computers/door_controller.hpp"
+#include "computers/drive.hpp"
 #include "computers/focus.hpp"
 #include "computers/keyboard.hpp"
 #include "computers/screen.hpp"
@@ -118,6 +121,9 @@ ComputerModule::ComputerModule(flecs::world& world) {
 	// Device types. A new one is its own file and one line here, and one in ComputerServerModule for its library device.
 	RegisterScreen(world);
 	RegisterKeyboard(world);
+	RegisterDrive(world);
+	RegisterButton(world);
+	RegisterDoorController(world);
 	// After the Keyboard, whose keystrokes the Type Command carries.
 	RegisterFocus(world);
 }

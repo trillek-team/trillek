@@ -13,6 +13,9 @@
 #include "building/wiring.hpp"
 #include "computers/computer_module.hpp"
 #include "computers/server/computer_record.hpp"
+#include "computers/server/button_device.hpp"
+#include "computers/server/door_controller_device.hpp"
+#include "computers/server/drive_device.hpp"
 #include "computers/server/keyboard_device.hpp"
 #include "computers/server/screen_device.hpp"
 #include "engine/ecs/registration.hpp"
@@ -246,6 +249,9 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 	// Device types' library devices and per-tick systems. The Computer above never changes for a new one.
 	RegisterScreenDevice(world);
 	RegisterKeyboardDevice(world);
+	RegisterDriveDevice(world);
+	RegisterButtonDevice(world);
+	RegisterDoorControllerDevice(world);
 }
 
 } // namespace trillek::computers

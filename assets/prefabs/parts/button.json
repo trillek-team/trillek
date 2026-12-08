@@ -1,0 +1,32 @@
+{
+	"components": {
+		"part": {
+			"footprint": [1, 1, 1],
+			"connection_points": ["back"]
+		},
+		"rigid_body": {
+			"motion_type": "static"
+		},
+		"collision_shape": {
+			"type": "box",
+			"box_half_extents": [0.2, 0.2, 0.02],
+			"offset": [0, 0, 0.48]
+		}
+	},
+	"children": [
+		{
+			"name": "button",
+			"components": {
+				"transform": {},
+				"mesh": {
+					"path": "models/parts/button.glb"
+				},
+				"material": {
+					"color": [144, 238, 144, 255],
+					"unlit": true
+				},
+				"button": {}
+			}
+		}
+	]
+}

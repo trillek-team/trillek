@@ -352,7 +352,7 @@ std::string HudHints(const HudMode mode, const bool rootPart, const bool held) {
 		return std::string{"left click place  |  H hold  |  R spin  |  wheel or 1-"} +
 			std::to_string(building::kPartTypeKeyCount) + " pick  |  Tab page  |  " +
 			(rootPart ? "= / - height" : "T attach  |  F flip");
-	case HudMode::Wire: return "left click pick an end  |  Escape cancel";
+	case HudMode::Wire: return "left click pick an end  |  0-9 slot  |  Escape cancel";
 	case HudMode::Remove: return "left click remove the aimed Part";
 	case HudMode::Walk: break;
 	}

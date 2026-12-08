@@ -167,7 +167,18 @@ private:
 		ConnectionId id, Connection& connection, std::uint64_t tick, const std::shared_ptr<const EntityStates>& current
 	);
 
-	// Declared first so it is destroyed last: the transports go before the world they deliver into.
+	// A directory under the system's temporary one for the Drives' working copies when there is no save to keep them
+	// beside, removed with the Server. Declared before the world, so it goes after the world has closed its files.
+	struct ScratchDirectory {
+		explicit ScratchDirectory(std::filesystem::path path) : path(std::move(path)) {}
+		~ScratchDirectory();
+		ScratchDirectory(const ScratchDirectory&) = delete;
+		ScratchDirectory& operator=(const ScratchDirectory&) = delete;
+		std::filesystem::path path;
+	};
+	std::optional<ScratchDirectory> driveScratch_;
+
+	// Declared before the transports, so the transports go before the world they deliver into.
 	std::unique_ptr<engine::EngineContext> context_;
 	std::vector<std::unique_ptr<Transport>> transports_;
 	// The transports that are a Client's link to its own Integrated Server (AddTransport).
