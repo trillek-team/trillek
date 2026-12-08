@@ -333,11 +333,24 @@ TEST_F(HubSeed, each_of_the_14_openings_holds_a_closed_door_with_no_lamp_in_it) 
 			EXPECT_FALSE(doorCells.contains(entry.anchor)) << building::PartName(entry.anchor) << " is in a Door";
 		}
 	}
-	// The hole above and below the x = 7 Door is filled, so the wall is whole.
-	for (int z = -22; z <= -17; ++z) {
-		for (const int y : {1, 6}) {
-			ASSERT_TRUE(cells.contains(Cell{7, y, z})) << building::PartName(Cell{7, y, z});
-			EXPECT_EQ(cells.at(Cell{7, y, z}).front().type, "hub_wall") << building::PartName(Cell{7, y, z});
+	// Every Door's wall is whole around it: the Cells beside, above and below it in its wall, where the art's door frames
+	// were, are blocks (the x = 7 hole's, and the far-west and sleeping rooms', are filled).
+	for (const PartEntry& entry : Parts()) {
+		if (!entry.type.starts_with("door_")) {
+			continue;
+		}
+		const Cell size = building::OrientedFootprint(TypeOf(entry.type)->footprint, entry.orientation);
+		const bool alongX = size.z == 1;
+		const int wide = alongX ? size.x : size.z;
+		for (int across = -1; across <= wide; ++across) {
+			for (int y = -1; y <= size.y; ++y) {
+				if (across >= 0 && across < wide && y >= 0 && y < size.y) {
+					continue;
+				}
+				const Cell cell = entry.anchor + (alongX ? Cell{across, y, 0} : Cell{0, y, across});
+				EXPECT_FALSE(TypeAt(cell).empty())
+					<< building::PartName(cell) << " beside the Door at " << building::PartName(entry.anchor);
+			}
 		}
 	}
 }

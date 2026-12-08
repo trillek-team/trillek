@@ -36,6 +36,9 @@ PANEL_INSET = 0.01
 AIRLOCK = "Airlock1_Cube.052"
 OCTAGON_SIZE = 3
 RIM = 1.371
+# The art's airlock is only the hole's rim, an octagon with 1 m flats out to the square's sides: the hub's wall filled the
+# four corners around it. They are filled here instead, in the rim's material, so the frame is the whole square.
+CORNER_MATERIAL = "Plastic"
 OCTAGON_OPEN = 1.45
 EPSILON = 1e-3
 
@@ -238,6 +241,26 @@ def octagon_leaf(name, wide, tall, frame, middle, turns):
     return halves
 
 
+def octagon_corners(body, middle, turns):
+    """The square plate's four corners outside the octagonal rim, each a triangular prism as deep as the rim, as
+    (position, uv, normal) corners in the hub frame, as `body`'s are."""
+    depth = [f(blocks.turn_y(blocks.sub(c[0], middle), turns)[2] for t in triangles for c in t)
+             for f in (min, max) for triangles in [[t for ts in body.values() for t in ts]]]
+    half = OCTAGON_SIZE / 2
+    flat = half - 1  # where a 1 m flat side ends, from the middle
+    triangles = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            corner = [(sx * flat, sy * half), (sx * half, sy * half), (sx * half, sy * flat)]
+            for triangle in prism(corner, depth):
+                normal = blocks.cross(blocks.sub(triangle[1], triangle[0]), blocks.sub(triangle[2], triangle[0]))
+                length = math.sqrt(blocks.dot(normal, normal))
+                normal = blocks.turn_y(tuple(n / length for n in normal), -turns)
+                triangles.append([(blocks.add(blocks.turn_y(point, -turns), middle), (0.0, 0.0), normal)
+                                  for point in triangle])
+    return triangles
+
+
 def export_octagon_door(name, frames, materials):
     """Writes the octagonal Door: the square plate with its octagonal hole as the frame, and its one leaf, split down the
     middle, as the two panels, which slide sideways."""
@@ -268,6 +291,7 @@ def export_octagon_door(name, frames, materials):
             return False
 
         body = {m: [t for t in triangles if not is_leaf(t)] for m, triangles in frame.items() if m != LIGHT_LEAF}
+        body[CORNER_MATERIAL] = body.get(CORNER_MATERIAL, []) + octagon_corners(body, middle, turns)
         _, center, half, _ = blocks.export_part(spec, body, materials)
         halves = octagon_leaf(name, OCTAGON_SIZE, OCTAGON_SIZE, frame, middle, turns)
         color = [blocks.srgb_byte(c) for c in materials[LIGHT_LEAF]["color"]]

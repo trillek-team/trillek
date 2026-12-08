@@ -82,8 +82,9 @@ Writes the hub's Doors to `assets/models/parts/`: `door_2x3`, `door_4x3` and `do
   prints its panels' colors and open offsets, which the prefab's `material` and `door_panel` copy, and the hub box it
   came from.
 
-`door_3x3`, the airlock's octagonal Door, is cut from `Airlock1_Cube.052`: the frame is its 3 x 3 m plate with the
-octagonal hole, and its one leaf, drawn closed (a shallow pyramid over a flat back), is rebuilt as a convex solid from the
+`door_3x3`, the airlock's octagonal Door, is cut from `Airlock1_Cube.052`: the frame is its octagonal rim, which the
+art sets in the hub's wall, with the four corners out to the 3 x 3 m square filled in the rim's `Plastic`, as deep as
+the rim, so the frame closes a square hole, and its one leaf, drawn closed (a shallow pyramid over a flat back), is rebuilt as a convex solid from the
 art's rings and split at x = 0 into `door_3x3_panel_left.glb` and `door_3x3_panel_right.glb`, each capped at the cut. Both
 panels take the leaf's color and open offsets of +-1.45 m, which clear the hole. The prefab's open collider is a 1 m box
 over each of the plate's four corners, written by hand.
@@ -231,7 +232,8 @@ the Structure from the game's save. As fast as it goes, that is about six minute
 
 **`decor.json`** is what goes in the Seed besides the shell: a `hub_floor` under the supercomputer (`fill_boxes`, one type in every Cell of a box), since the model has no floor of its own, the Structure's `origin_y`, which stands its lowest Cell on the ground (the stairwells reach one below the shell's), the shell Parts it takes out (`remove`, by Cell), the Parts
 it puts in after the shell (`parts`) and the Seed's Wires (`wires`, pairs of anchor Cells). `lights.json`'s lamps and `platforms.json`'s Parts go in with it, and every `lamp` already in the Seed comes out first. Today that is a `wide_screen`
-hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together, and the hub's 14 Doors (`door_2x3`, `door_4x3`, `door_6x4`, each in its wall's hole, oriented 0 or 1 so its way through crosses the wall), with `hub_wall` in the x = 7 hole above and below its Door, as `fill_boxes`. The build
+hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it and a `keyboard` against the wall on the balcony floor, wired together, and the hub's 14 Doors (`door_2x3`, `door_4x3`, `door_6x4`, each in its wall's hole, oriented 0 or 1 so its way through crosses the wall), with `hub_wall` in the x = 7 hole above and below its Door, and in the far-west and sleeping rooms' walls above, below
+and beside theirs, where the art's door frames stood, as `fill_boxes`. The build
 applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
 is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it with no game, to the shell the recording places (what a build's save
 holds) under the Seed's pose, which is all a change to `decor.json` or a plan needs; a Part a plan no longer has
