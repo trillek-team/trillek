@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include "engine/ecs/opaque_containers.hpp"
 #include "netcode/encoding.hpp"
 #include "netcode/netcode_module.hpp"
 #include "netcode/server/replication.hpp"
@@ -40,7 +41,7 @@ void RegisterTestList(flecs::world& world) {
 		.member("x", &TestEntry::x)
 		.member("y", &TestEntry::y)
 		.member("z", &TestEntry::z);
-	RegisterVector<TestEntry>(world);
+	engine::ecs::RegisterVector<TestEntry>(world);
 	world.component<TestList>().member<std::vector<TestEntry>>("entries");
 	MarkReplicated<TestList, Stream>(world);
 	MarkStreamList<TestList, TestEntry, &TestList::entries>(world);

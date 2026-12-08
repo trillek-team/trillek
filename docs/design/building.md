@@ -107,4 +107,5 @@ optional state kind), so adding one is a JSON file and a mesh.
 - [Place on a Part's second Connection Point of one face](../../.scratch/backlog/issues/42-place-on-the-ramps-second-bottom.md)
 - [Input-to-action maps](../../.scratch/backlog/issues/19-input-to-action-maps.md): the building keys are bound
   directly for now.
+- [Lamps that switch](../../.scratch/backlog/issues/55-lamps-that-switch.md)
 - Part icons on the hotbar, which need art, and categories in place of pages.

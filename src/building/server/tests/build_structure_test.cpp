@@ -58,5 +58,24 @@ TEST(BuildStructure, keeps_unchanged_parts_and_rebuilds_only_what_changed) {
 	EXPECT_EQ(FilledCells(structure), (std::vector<Cell>{{0, 0, 0}, {0, 1, 0}, {1, 0, 0}}));
 }
 
+TEST(BuildStructure, a_part_entry_is_found_by_its_anchor_as_the_list_stands) {
+	netcode::Server server(TRILLEK_ASSET_DIR);
+	const flecs::entity structure = StartStructure(
+		server.World(),
+		{.origin = {0.0F, 5.0F, 0.0F}},
+		{.parts = {Root(), Cube({1, 0, 0}), Cube({2, 0, 0})}},
+		{}
+	);
+	ASSERT_TRUE(structure);
+	// A Part whose type has no prefab here isn't built, but is still listed.
+	const PartEntry unbuilt{.type = "no_such_part", .anchor = {0, 1, 0}};
+
+	structure.set<PartList>({.parts = {Root(), Cube({1, 0, 0}, 4), unbuilt}});
+
+	EXPECT_EQ(FindEntry(structure, {1, 0, 0}), Cube({1, 0, 0}, 4));
+	EXPECT_EQ(FindEntry(structure, unbuilt.anchor), unbuilt);
+	EXPECT_FALSE(FindEntry(structure, {2, 0, 0}));
+}
+
 } // namespace
 } // namespace trillek::building

@@ -166,5 +166,7 @@ interrupt, and the random number sequence.
   says so.
 - [Further Device types](../../.scratch/backlog/issues/04-further-device-types.md): beeper, RTC and the rest
   the library offers.
+- [Inventory and disks as held items](../../.scratch/backlog/issues/53-inventory-and-disks-as-held-items.md)
+- [An assembler of our own](../../.scratch/backlog/issues/54-tr3200-assembler.md) (ADR 0013), in place of vasm.
 - Interest management: the brief wants Screen state sent only to the Clients that can see it. The netcode leaves room
   for it, and today every Client receives every Screen.

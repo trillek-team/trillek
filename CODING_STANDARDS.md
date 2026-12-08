@@ -6,7 +6,7 @@ better fits and then said so in review. The few **Rules** are the ones where bre
 are in `docs/adr/`; "Framework ADR" names one of the Framework's own, whose numbers overlap Trillek's.
 
 This file stands alone. Its ECS, platform, logging and style rules are adapted from the Framework's
-`CODING_STANDARDS.md` at v0.13.0; when the Framework is bumped, port what changed (`docs/guides/build-system.md`,
+`CODING_STANDARDS.md`; when the Framework is bumped, port what changed (`docs/guides/build-system.md`,
 "The Framework").
 
 ## Design principles
@@ -103,7 +103,7 @@ a free helper taking none) calls `spdlog::*` directly; don't add a `flecs::world
 ## Code style
 
 Formatting is `.clang-format` and `.editorconfig`: tabs, K&R braces, 120 columns. Format the lines you change rather
-than whole files.
+than whole files. `AGENTS.md`, "Build and test", has the changed-lines check and its fix.
 
 - C++23 is the standard: `std::expected`, `std::erase_if`, ranges, structured bindings, designated initializers.
 - The code builds with three compilers: clang locally on Windows, MSVC in Windows CI and GCC in Linux CI. Write what

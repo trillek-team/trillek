@@ -1,4 +1,5 @@
 #include "building/wiring.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 
 #include <algorithm>
 #include <format>
@@ -381,7 +382,7 @@ void RegisterWiring(flecs::world& world) {
 			return s->value(flecs::I32, &value);
 		});
 	world.component<WireEntry>().member("a", &WireEntry::a).member("b", &WireEntry::b).member("slot", &WireEntry::slot);
-	netcode::RegisterVector<WireEntry>(world);
+	engine::ecs::RegisterVector<WireEntry>(world);
 	world.component<WireList>().member("wires", &WireList::wires);
 	netcode::MarkReplicated<WireList, netcode::Stream>(world);
 	netcode::MarkStreamList<WireList, WireEntry, &WireList::wires>(world);

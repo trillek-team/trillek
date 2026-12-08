@@ -110,7 +110,7 @@ TEST(OrientationTest, a_footprint_turns_with_its_part) {
 
 TEST(OrientationTest, a_part_is_drawn_and_built_turned_by_its_orientation) {
 	for (std::uint32_t i = 0; i < kOrientationCount; ++i) {
-		engine::spatial::WorldTransform drawn{.rotation = OrientationEuler(i)};
+		engine::spatial::WorldTransform drawn{.orientation = engine::spatial::EulerToQuat(OrientationEuler(i))};
 		drawn.ComputeMatrix();
 		const glm::mat3 expected = OrientationMatrix(i);
 		for (int column = 0; column < 3; ++column) {

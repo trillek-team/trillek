@@ -53,25 +53,29 @@ void RegisterKeyboardDevice(flecs::world& world) {
 	// A Device tick system: after every Tick's Computer step, hand the pending keystrokes to the library device, so the
 	// program reads them on the next Tick. The queue empties every Tick, so a Keyboard whose Computer didn't boot or
 	// didn't plug it in (a slot clash) drops its keystrokes rather than piling them up.
-	world.system<const DeviceRuntime, const DeviceSlot, KeyboardInput, const ComputerRuntime*>("DrainKeyboardInput")
+	// The Computer is looked up from the Device rather than matched by an optional term on a query variable: Flecs
+	// answers that by walking every entity in the world.
+	world.system<const DeviceRuntime, const DeviceSlot, KeyboardInput>("DrainKeyboardInput")
 		.kind(0)
 		.with<Keyboard>()
-		.with<WiredTo>("$computer")
-		.term_at(3)
-		.src("$computer")
-		.each([](const DeviceRuntime& runtime,
-				 const DeviceSlot& slot,
-				 KeyboardInput& input,
-				 const ComputerRuntime* computer) {
-			if (computer != nullptr && computer->libraryComputer->GetDevice(slot.slot) == runtime.device) {
-				auto& keyboard = static_cast<gk::GKeyboardDev&>(*runtime.device);
-				for (const auto& [scancode, keycode, modifiers] : input.pending) {
-					// False when the library's buffer is full: the keystroke is dropped.
-					(void)keyboard.SendKeyEvent(scancode, keycode, modifiers);
+		.with<WiredTo>(flecs::Any)
+		.each(
+			[](const flecs::entity device, const DeviceRuntime& runtime, const DeviceSlot& slot, KeyboardInput& input) {
+				if (input.pending.empty()) {
+					return;
 				}
+				const flecs::entity wired = device.target<WiredTo>();
+				const auto* computer = wired ? wired.try_get<ComputerRuntime>() : nullptr;
+				if (computer != nullptr && computer->libraryComputer->GetDevice(slot.slot) == runtime.device) {
+					auto& keyboard = static_cast<gk::GKeyboardDev&>(*runtime.device);
+					for (const auto& [scancode, keycode, modifiers] : input.pending) {
+						// False when the library's buffer is full: the keystroke is dropped.
+						(void)keyboard.SendKeyEvent(scancode, keycode, modifiers);
+					}
+				}
+				input.pending.clear();
 			}
-			input.pending.clear();
-		})
+		)
 		.add<DeviceTickSystem>();
 }
 
