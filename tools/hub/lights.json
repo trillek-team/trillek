@@ -39,42 +39,6 @@
 		{
 			"anchor": {
 				"x": -13,
-				"y": 2,
-				"z": 37
-			},
-			"orientation": 22,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -13,
-				"y": 2,
-				"z": 39
-			},
-			"orientation": 16,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -13,
-				"y": 4,
-				"z": 37
-			},
-			"orientation": 2,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -13,
-				"y": 4,
-				"z": 39
-			},
-			"orientation": 0,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -13,
 				"y": 5,
 				"z": -6
 			},
@@ -142,42 +106,6 @@
 				"z": -6
 			},
 			"orientation": 2,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -10,
-				"y": 2,
-				"z": 37
-			},
-			"orientation": 22,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -10,
-				"y": 2,
-				"z": 39
-			},
-			"orientation": 16,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -10,
-				"y": 4,
-				"z": 37
-			},
-			"orientation": 2,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": -10,
-				"y": 4,
-				"z": 39
-			},
-			"orientation": 0,
 			"type": "lamp"
 		},
 		{
@@ -1073,42 +1001,6 @@
 		},
 		{
 			"anchor": {
-				"x": 11,
-				"y": 2,
-				"z": 37
-			},
-			"orientation": 22,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 11,
-				"y": 2,
-				"z": 39
-			},
-			"orientation": 16,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 11,
-				"y": 4,
-				"z": 37
-			},
-			"orientation": 2,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 11,
-				"y": 4,
-				"z": 39
-			},
-			"orientation": 0,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
 				"x": 12,
 				"y": -3,
 				"z": -4
@@ -1256,42 +1148,6 @@
 				"x": 14,
 				"y": 0,
 				"z": -3
-			},
-			"orientation": 0,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 14,
-				"y": 2,
-				"z": 37
-			},
-			"orientation": 22,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 14,
-				"y": 2,
-				"z": 39
-			},
-			"orientation": 16,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 14,
-				"y": 4,
-				"z": 37
-			},
-			"orientation": 2,
-			"type": "lamp"
-		},
-		{
-			"anchor": {
-				"x": 14,
-				"y": 4,
-				"z": 39
 			},
 			"orientation": 0,
 			"type": "lamp"

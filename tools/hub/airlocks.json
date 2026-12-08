@@ -1,0 +1,46 @@
+{"parts": [
+	{"anchor":{"x":-14,"y":2,"z":37},"orientation":1,"type":"door_3x3"},
+	{"anchor":{"x":-9,"y":2,"z":37},"orientation":1,"type":"door_3x3"},
+	{"anchor":{"x":-15,"y":3,"z":36},"orientation":1,"type":"button"},
+	{"anchor":{"x":-13,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":-10,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":-8,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":-8,"y":2,"z":36},"orientation":0,"type":"computer"},
+	{"anchor":{"x":-8,"y":2,"z":37},"orientation":0,"type":"drive"},
+	{"anchor":{"x":-13,"y":4,"z":39},"orientation":0,"type":"lamp"},
+	{"anchor":{"x":-10,"y":4,"z":39},"orientation":0,"type":"lamp"},
+	{"anchor":{"x":15,"y":2,"z":37},"orientation":1,"type":"door_3x3"},
+	{"anchor":{"x":10,"y":2,"z":37},"orientation":1,"type":"door_3x3"},
+	{"anchor":{"x":16,"y":3,"z":36},"orientation":3,"type":"button"},
+	{"anchor":{"x":14,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":11,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":9,"y":3,"z":37},"orientation":2,"type":"button"},
+	{"anchor":{"x":9,"y":2,"z":36},"orientation":0,"type":"computer"},
+	{"anchor":{"x":9,"y":2,"z":37},"orientation":0,"type":"drive"},
+	{"anchor":{"x":14,"y":4,"z":39},"orientation":0,"type":"lamp"},
+	{"anchor":{"x":11,"y":4,"z":39},"orientation":0,"type":"lamp"}
+],
+"wires": [
+	{"device":[-8,2,37],"computer":[-8,2,36],"slot":0},
+	{"device":[-14,2,37],"computer":[-8,2,36],"slot":1},
+	{"device":[-9,2,37],"computer":[-8,2,36],"slot":2},
+	{"device":[-15,3,36],"computer":[-8,2,36],"slot":3},
+	{"device":[-13,3,37],"computer":[-8,2,36],"slot":4},
+	{"device":[-10,3,37],"computer":[-8,2,36],"slot":5},
+	{"device":[-8,3,37],"computer":[-8,2,36],"slot":6},
+	{"device":[9,2,37],"computer":[9,2,36],"slot":0},
+	{"device":[15,2,37],"computer":[9,2,36],"slot":1},
+	{"device":[10,2,37],"computer":[9,2,36],"slot":2},
+	{"device":[16,3,36],"computer":[9,2,36],"slot":3},
+	{"device":[14,3,37],"computer":[9,2,36],"slot":4},
+	{"device":[11,3,37],"computer":[9,2,36],"slot":5},
+	{"device":[9,3,37],"computer":[9,2,36],"slot":6}
+],
+"part_states": [
+	{"anchor":{"x":-8,"y":2,"z":37},"state":{"disk":"airlock"}},
+	{"anchor":{"x":9,"y":2,"z":37},"state":{"disk":"airlock"}}
+],
+"chambers": [
+	{"from":[-13,2,37],"to":[-10,4,39]},
+	{"from":[11,2,37],"to":[14,4,39]}
+]}

@@ -156,11 +156,37 @@ Seed already has (the deck's floor) as it is. `build_hub.js` puts the result in 
 Writes `lights.json`: a `lamp` Part for each spot of the hub that wants a light. `hub.obj` has 611 light fixtures (faces
 of its `Lights` material, joined where they share a vertex), more than a Seed should light, so the script keeps a
 fixture only when none already kept is within 2 m, the biggest first. Each kept fixture's lamp goes in the empty Cell
-nearest it that touches a Part of the shell and is outside every Door's Cells (`decor.json`'s), so it joins the Structure; a fixture with no such Cell within 1.6 Cells
+nearest it that touches a Part of the shell and is outside every Door's Cells (`decor.json`'s and `airlocks.json`'s) and every Airlock's chamber, so it joins the Structure; a fixture with no such Cell within 1.6 Cells
 (the docking bay, past the shell) is skipped. The lamp's orientation sets its back against the shell, and its top too
 where the shell has a corner (a wall under a ceiling), else upright, then its back toward the fixture and its length
 along the fixture's. It reads the Seed with its lamps and the build platforms' Parts left out, so the same hub gives
 the same file. A lamp is one point light, so nearby lamps' light overlaps rather than one big light washing out a room.
+
+## `plan_airlocks.py`
+
+    python tools/hub/plan_airlocks.py
+
+Writes `airlocks.json`: the Parts of the hub's Airlocks (`AIRLOCKS`), the Wires that join each one's Devices to its
+Computer, each with its Slot, and each Drive's Part state naming the `airlock` Disk. The west and east Airlocks are the
+cross corridor's last Cells, which are walled, ceiled and lit already:
+
+- **Two `door_3x3`s**, the outer one in the opening's Cell (x = -14 and 15) and the inner one 5 Cells in (x = -9 and
+  10), so the 4 Cells between are the chamber.
+- **Four Buttons** on the side wall toward the hub's middle (z = 36), 2 Cells above the floor, each in the lane Cell
+  beside its Door: outside the outer Door (on the side wall's end face, above the walkway's railing), the chamber side
+  of the outer Door, the chamber side of the inner Door, and the hub side of the inner Door. Each Button's back is
+  against the wall.
+- **A `computer`** in place of the side wall's floor-level `hub_wall` by the inner Door on the hub side, and **a
+  `drive`** on the floor against it, under the hub-side Button.
+- **The Slots** the airlock program expects: the Drive 0, the outer Door 1, the inner Door 2, then the Buttons in the
+  order above, 3 to 6.
+- **Two `lamp`s** in the chamber, one at each end in the ceiling corner across from the Buttons. `airlocks.json` lists
+  each chamber's Cells (`chambers`), and `plan_lights.py` puts no lamp of its own there.
+
+It reads the Seed and stops if a Part would land in a filled Cell, but for the `hub_wall` a Computer replaces, and
+leaves out lamps and its own last plan, so the same Seed gives the same file. `build_hub.js` puts the result in the Seed, and
+`plan_lights.py` keeps lamps out of its Doors' and chambers' Cells. After a change here, run it,
+`build_hub.js --decor`, then `plan_lights.py` and `build_hub.js --decor` again.
 
 ## `plan_platforms.py`
 
@@ -196,6 +222,9 @@ hung 6 x 2 m under the upper balcony's edge, a `computer` in the wall behind it 
 applies it, with `stairs.json`, when it writes the Seed. `remove_boxes` takes out every shell Part in a box of Cells, which
 is how the `supercomputer` replaces the basement hall's floor: it fills the hall, x -9 to 10, y -5 to -1, z -9 to 10. `--decor` applies it to the Seed that is there, with no game, which is all a change
 to `decor.json` needs; applying it twice changes nothing.
+
+**`airlocks.json`**'s Parts go in the same way, its Wires, each with its Slot, join `decor.json`'s, and its Part states
+are the Seed's `part_states`, the only ones it has.
 
 **To watch or film it**, `--watch --minutes 20` builds on a Dedicated Server over twenty minutes, with a second Client
 for you. Your Avatar has no gravity either: walk where you look, and it climbs or dives. Frame the shot, then press Enter
