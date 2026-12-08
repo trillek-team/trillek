@@ -44,7 +44,8 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
 - **Run `flecs-api.js` from Bash.** PowerShell mangles the quotes in `set`'s JSON argument. Launch the Game with
   PowerShell's `Start-Process -PassThru` for its PID, then drive it from Bash.
 - **Query by full dot-path.** `find <Leaf>` prints it (`find Transform` gives `engine.spatial.SpatialModule.Transform`).
-  Level entities are addressed by path from the scene root, for example `HangarSceneRoot.bob`. A Part's Devices sit under its Structure, as in `structure_12.p_0_1_0.screen`.
+  Level entities are addressed by path from the scene root, for example `HangarSceneRoot.bob`. A Part's Devices sit
+  under its Structure, as in `structure_12.p_0_1_0.screen`.
 - **Avatars aren't level entities.** The Server spawns one for each Player, and both worlds name it `avatar_<id>` at
   the world's root, `<id>` being its Network Id (`avatar_18`, with the Client's own camera at `avatar_18.camera`).
   To find them, query `trillek.avatar.AvatarModule.Avatar, trillek.netcode.NetcodeModule.NetworkId` on either port;
@@ -76,7 +77,8 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   `{"version": 1, "structures": []}`.
 - **Remote Avatars** (every Avatar on a Client but its own) have no `CharacterBody` or `MoveIntent`: Replication
   alone places them. They show a Snapshot delay (100 ms) behind the Server, so a read on the Client trails one on the
-  Server while the Avatar moves and matches once it stops. Their `trillek.netcode.InterpolationModule.InterpolationBuffer`
+  Server while the Avatar moves and matches once it stops. Their
+  `trillek.netcode.InterpolationModule.InterpolationBuffer`
   says whether they are being extrapolated (`shown`), and the `trillek.netcode.InterpolationModule.PlaybackClock`
   singleton is the Server Tick they're shown at. Each Avatar's `body` child draws the `botplay` bot, tilted by its
   `ViewAngles.pitch`; the own Avatar's body is `Disabled`, so it never shows from the first-person camera.
@@ -86,7 +88,8 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   connected Client's own world still stops under `pause`.
 - **The Pause menu** opens on `press-keys "Escape" 150` (once no Wire end is picked and no mode is on), and its
   buttons click by name: `PauseMenuResumeButton`, `PauseMenuDisconnectButton` (connected only),
-  `PauseMenuStartScreenButton` (Offline and Hosting) and `PauseMenuQuitButton`. Offline it shows as `paused` on both 27760 and 27762; Hosting or connected nothing pauses,
+  `PauseMenuStartScreenButton` (Offline and Hosting) and `PauseMenuQuitButton`. Offline it shows as `paused` on both
+  27760 and 27762; Hosting or connected nothing pauses,
   and the Client's world carries the `trillek.movement.InputGateModule.MenuOpen` tag instead.
 - **Avatar ids follow join order**, so in a two-Client session alice isn't always `avatar_18`. Read each Client's
   `Welcome` singleton for its own.
@@ -95,10 +98,18 @@ The `flecs-remote-api` skill covers the verbs. The Trillek-specific points:
   `trillek.netcode.NetcodeClientModule.ConnectionLost` singleton holds the reason.
 - **`set` can report `applied: false` when the value did land.** Confirm with a `query` or `entity` read.
 
+## In-game panels
+
+On a Client:
+
+- **Backtick** opens the Framework's Engine panel: FPS, frame time and entity count.
+- **F3** toggles the Framework's debug render overlays.
+
 ## Screenshots
 
 `pwsh tools/screenshot.ps1 -Id $proc.Id -Out <scratchpad>/shot.png` captures the Game window's client area at full
-resolution, even behind other windows, and you can read the PNG back. Write screenshots to your scratchpad, not the repo.
+resolution, even behind other windows, and you can read the PNG back. Write screenshots to your scratchpad, not the
+repo.
 Run it with no arguments for the other modes (`-Process <name>`, `-Wasm`).
 
 **To frame a shot**, move the Avatar on its Server (Prediction takes the Client's copy there) and aim its view on the
