@@ -34,8 +34,9 @@ namespace KeyCode = engine::input::KeyCode;
 
 using OwnAvatarQuery = flecs::query<>;
 
-// Gap between the hint label and the bottom of the window, in pixels.
-constexpr float kHintBottomMargin = 48.0F;
+// Distance from the top of the hint label to the bottom of the window, in pixels. The Label draws from its top, so a hint
+// of two lines grows downward from here and never reaches the HUD's hints line, which sits just above.
+constexpr float kHintTopFromBottom = 80.0F;
 
 // The tint on what the Aim is on when E would act on it (enter Focus on its Keyboard, set its Door, press its Button or
 // swap its Drive's Disk).
@@ -205,7 +206,7 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 
 void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platform& platform) {
 	rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;
-	rect.rect.y = static_cast<float>(platform.Height()) - rect.rect.h - kHintBottomMargin;
+	rect.rect.y = static_cast<float>(platform.Height()) - kHintTopFromBottom;
 }
 
 // Seconds the camera takes to ease to the framing, and back.
