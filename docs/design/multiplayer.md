@@ -26,6 +26,8 @@ Replication.
 - A Player who leaves and joins again with the same username comes back where they were, also after a Server restart.
   Focus isn't restored. Offline with no username, the Client is the Local Player, which has a Player Record of its own.
 - New Avatars take the level's Spawn Points in turn.
+- The world is sent once a Player has joined, so its Structures fill in around them over the first seconds: about 4 s for
+  the hub. The Server has all of them from the start, so the Player doesn't fall through what hasn't arrived.
 - A Join that is refused (full, wrong version, bad or taken username) or can't reach the Server returns to the Start
   screen with the reason. A Session lost mid-game shows the Disconnected overlay, which offers the Start screen or
   Quit. There is no automatic reconnect.

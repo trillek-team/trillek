@@ -196,6 +196,30 @@ TEST_P(TransportContract, TheLargestReliableMessageArrivesWholeAndTheStreamCapFi
 	EXPECT_EQ(received.payload, message);
 }
 
+TEST_P(TransportContract, AReliableBurstOfAWholeWorldArrivesWholeAndInOrder) {
+	const auto [client, server] = Join();
+	// As the Server sends a joining Client its world: every Stream message in one go, far more than a transport puts on
+	// the wire at once, before the Client polls.
+	constexpr std::size_t kMessages = 24;
+	const std::size_t size = ReplicationConfig{}.streamMessageCap;
+
+	for (std::size_t i = 0; i < kMessages; ++i) {
+		pair.listening->Send(server, Lane::Reliable, std::vector<std::byte>(size, static_cast<std::byte>(i)));
+	}
+
+	// A real network takes seconds over this much, so it has its time again whenever more arrives.
+	std::size_t arrived = 0;
+	const auto moreArrived = [&] { return Only<Received>(connectingEvents).size() > arrived; };
+	while (arrived < kMessages && PollUntil(moreArrived)) {
+		arrived = Only<Received>(connectingEvents).size();
+	}
+	const auto received = Only<Received>(connectingEvents);
+	ASSERT_EQ(received.size(), kMessages);
+	for (std::size_t i = 0; i < kMessages; ++i) {
+		EXPECT_EQ(received[i].payload, std::vector<std::byte>(size, static_cast<std::byte>(i))) << "message " << i;
+	}
+}
+
 TEST_P(TransportContract, ThePeerSeesADisconnectWithItsReason) {
 	const auto [client, server] = Join();
 
@@ -248,6 +272,48 @@ TEST_P(TransportContract, ConnectionIdsAreUniqueAcrossTransports) {
 
 TEST_P(TransportContract, TheListeningEndOnlyAccepts) {
 	EXPECT_FALSE(pair.listening->Connect(GetParam().address()).has_value());
+}
+
+// Only GNS over UDP has a queue to fill: the other two hand a message straight to the peer.
+TEST(GnsUdpTransport, AConnectionThatCannotQueueAReliableMessageEndsAtBothEnds) {
+	TransportPair pair = MakeGnsUdpPair();
+	ASSERT_NE(pair.connecting, nullptr);
+	ASSERT_NE(pair.listening, nullptr);
+	ASSERT_TRUE(pair.connecting->Connect("localhost:" + std::to_string(g_udpPort)).has_value());
+
+	ConnectionId server{};
+	std::string serverReason;
+	std::string clientReason;
+	const auto pollUntil = [&](const std::function<bool()>& done) {
+		for (int attempt = 0; attempt < 5000 && !done(); ++attempt) {
+			for (const auto& event : pair.listening->Poll()) {
+				if (const auto* accepted = std::get_if<Accepted>(&event)) {
+					server = accepted->connection;
+				}
+				if (const auto* gone = std::get_if<Disconnected>(&event)) {
+					serverReason = gone->reason;
+				}
+			}
+			for (const auto& event : pair.connecting->Poll()) {
+				if (const auto* gone = std::get_if<Disconnected>(&event)) {
+					clientReason = gone->reason;
+				}
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds{1});
+		}
+		return done();
+	};
+	ASSERT_TRUE(pollUntil([&] { return server != ConnectionId{}; }));
+
+	// 100 MB, more than the transport queues on one connection.
+	const std::vector<std::byte> message(pair.listening->LargestReliableMessage());
+	for (int i = 0; i < 200; ++i) {
+		pair.listening->Send(server, Lane::Reliable, message);
+	}
+
+	EXPECT_TRUE(pollUntil([&] { return !serverReason.empty() && !clientReason.empty(); }));
+	EXPECT_EQ(serverReason, "too much was waiting to be sent");
+	EXPECT_EQ(clientReason, serverReason);
 }
 
 INSTANTIATE_TEST_SUITE_P(Transports, TransportContract,
