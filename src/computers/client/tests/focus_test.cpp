@@ -48,22 +48,25 @@ namespace KeyCode = engine::input::KeyCode;
 
 namespace {
 
-// A headless Client world over the Framework's HeadlessPlatform, with its Jolt physics so the Aim's eye ray hits real
+// A headless Client world with the Framework's default Canvas, and its Jolt physics so the Aim's eye ray hits real
 // bodies: movement, the Computer Module for both worlds (no Computer runs on a Client), and the Client's avatar input
-// and Focus modules, with InputState and TypedText written directly each frame instead of polled. The Avatar is the
+// and Focus modules, with InputState, TypedText and the cursor lock written directly each frame instead of polled. The Avatar is the
 // Client's own: a character standing at the origin on a floor, facing yaw 0 (-Z) with level pitch, with the default
 // 3 m Interaction Range and its Camera child at eye height. The hint label waits hidden. Nothing is connected: the
 // Commands a frame queues stay in OutgoingCommands for the test to read.
 struct FocusWorld {
-	engine::platform::HeadlessPlatform platform;
 	flecs::world world;
 	flecs::entity avatar;
 	flecs::entity camera;
 	flecs::entity hint;
 
 	FocusWorld() {
-		world.component<engine::platform::PlatformRef>();
-		world.set<engine::platform::PlatformRef>({&platform});
+		world.component<engine::window::Canvas>();
+		world.set<engine::window::Canvas>({});
+		world.component<engine::input::InputSample>();
+		world.set<engine::input::InputSample>({});
+		world.component<engine::input::CursorLock>();
+		world.set<engine::input::CursorLock>({});
 		world.component<InputState>();
 		world.set<InputState>({});
 		world.component<TypedText>();
@@ -72,7 +75,9 @@ struct FocusWorld {
 		// this world's entities hold the render and UI components the Aim, the hint and the camera use.
 		world.component<engine::ecs::Pausable>();
 		world.component<engine::render::Material>();
-		world.component<engine::render::MeshPrimitive>();
+		world.component<engine::render::UseMesh>();
+		world.component<engine::render::RendererRef>();
+		world.set<engine::render::RendererRef>({});
 		world.component<engine::render::Camera>();
 		world.component<engine::ui::UIRect>();
 		world.component<engine::ui::UIElement>();
@@ -146,7 +151,7 @@ struct FocusWorld {
 				.set<engine::physics::RigidBody>({.motion_type = engine::physics::MotionType::Static})
 				.set<engine::physics::CollisionShape>({.box_half_extents = {0.25F, 1.0F, 0.25F}})
 				.set<Material>({.color = kWhite})
-				.set<engine::render::MeshPrimitive>({})
+				.add<engine::render::UseMesh>(world.entity())
 				.set<trillek::building::PartType>({});
 		const flecs::entity keyboard = world.entity().child_of(stand).add<Keyboard>().set<NetworkId>({id});
 		Frame();
@@ -202,11 +207,17 @@ struct FocusWorld {
 		world.get_mut<TypedText>().text.clear();
 	}
 
+	// Locks the cursor, as the window reports it and the Client has asked for it.
+	void LockCursor() {
+		world.get_mut<engine::input::CursorLock>().wanted = true;
+		world.get_mut<engine::input::InputSample>().cursor_locked = true;
+	}
+
 	void PressE() { Frame({KeyCode::E}, {}, "e"); }
 
 	// One frame of mouse motion with the cursor locked, `dx` pixels to the right.
 	void Look(const float dx) {
-		platform.SetCursorLocked(true);
+		LockCursor();
 		world.get_mut<InputState>().mouse.raw_relative = {.x = dx, .y = 0.0F};
 		Frame();
 		world.get_mut<InputState>().mouse.raw_relative = {};
@@ -424,7 +435,7 @@ TEST(InFocus, a_shifted_symbol_is_sent_on_its_unshifted_key) {
 TEST(LeaveFocus, esc_leaves_focus_sends_leave_focus_types_nothing_and_keeps_the_cursor_lock) {
 	FocusWorld w;
 	const auto keyboard = w.MakeKeyboard(kAhead);
-	w.platform.SetCursorLocked(true);
+	w.LockCursor();
 	w.PressE();
 	ASSERT_EQ(w.FocusTarget(), keyboard);
 
@@ -432,7 +443,7 @@ TEST(LeaveFocus, esc_leaves_focus_sends_leave_focus_types_nothing_and_keeps_the_
 
 	EXPECT_FALSE(w.FocusTarget());
 	EXPECT_EQ(Sent(w.world), (std::vector<std::string>{"enter_focus", "leave_focus"}));
-	EXPECT_TRUE(w.platform.IsCursorLocked());
+	EXPECT_TRUE(w.world.get<engine::input::CursorLock>().wanted);
 }
 
 TEST(LeaveFocus, esc_in_the_same_client_tick_as_entering_does_nothing) {
@@ -782,7 +793,7 @@ TEST(Hint, sits_at_the_bottom_center_of_the_window) {
 	w.MakeKeyboard(kAhead);
 	w.Frame();
 	const auto rect = w.hint.get<engine::ui::UIRect>().rect;
-	// HeadlessPlatform's canvas is 1280x720.
+	// The default Canvas is 1280x720.
 	EXPECT_FLOAT_EQ(rect.x + rect.w / 2.0F, 640.0F);
 	EXPECT_GT(rect.y, 720.0F / 2.0F);
 	EXPECT_LE(rect.y + rect.h, 720.0F);

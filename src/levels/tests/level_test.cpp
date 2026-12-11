@@ -44,7 +44,7 @@ private:
 		std::filesystem::remove_all(assets);
 		std::filesystem::create_directories(assets);
 		return std::make_unique<engine::EngineContext>(
-			std::make_unique<engine::platform::HeadlessPlatform>(assets.generic_string())
+			std::make_unique<engine::window::Window>(assets.generic_string())
 		);
 	}
 };

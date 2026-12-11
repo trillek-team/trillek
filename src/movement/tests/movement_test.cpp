@@ -153,8 +153,7 @@ constexpr auto kWalkerLevel = R"({"entities": [
 ]})";
 
 struct WalkerWorld {
-	std::unique_ptr<engine::EngineContext> context =
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	std::unique_ptr<engine::EngineContext> context = std::make_unique<engine::EngineContext>();
 	flecs::world& world = *context->GetWorld();
 	flecs::entity walker;
 

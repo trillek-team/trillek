@@ -22,11 +22,13 @@
 
 namespace trillek::netcode {
 
-// The headless Platform with the keys, mouse buttons and mouse motion a test sets, as a Player's hands would, so input
-// passes through the Framework's InputPoll and its UI capture as real input does (KeyOverride skips that capture).
-class ScriptedPlatform final : public engine::platform::HeadlessPlatform {
+// A headless Window whose poll reports the keys, mouse buttons and mouse motion a test sets, as a Player's hands would,
+// so input passes through the Framework's InputPoll and its UI capture as real input does (KeyOverride skips that
+// capture). It grants the cursor lock whenever the Client asks for it. Whoever steps the world polls it first
+// (engine::window::PollWindow), as the Client's main does.
+class ScriptedWindow final : public engine::window::Window {
 public:
-	using HeadlessPlatform::HeadlessPlatform;
+	using Window::Window;
 
 	// Key codes held down (engine::input::KeyCode).
 	std::vector<int> keysDown;
@@ -37,27 +39,21 @@ public:
 	glm::vec2 mouseDelta{0.0F};
 	// The wheel motion every Frame reports until changed.
 	glm::vec2 wheel{0.0F};
-	// Printable text typed, which the next Frame's InputPoll takes, once.
-	mutable std::string textTyped;
+	// Printable text typed, which the next Frame's poll takes, once.
+	std::string textTyped;
 
-	[[nodiscard]] bool IsKeyDown(int key) const override;
-	[[nodiscard]] std::string TextInput() const override { return std::exchange(textTyped, {}); }
-	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
-	[[nodiscard]] glm::vec2 MousePosition() const override { return mousePosition; }
-	[[nodiscard]] glm::vec2 MouseDelta() const override { return mouseDelta; }
-	// The same motion unscaled: a headless window is never scaled.
-	[[nodiscard]] glm::vec2 MouseDeltaRaw() const override { return mouseDelta; }
-	[[nodiscard]] glm::vec2 MouseWheel() const override { return wheel; }
+	[[nodiscard]] engine::window::WindowPoll
+	Poll(const engine::input::CursorLock& cursorLock, engine::debug::IDebugUiBackend& debugUi) override;
 };
 
 // A Client's world as the Client's main builds it, minus the window and the Modules that render or run Computers, with
-// the Start scene registered and the hangar loaded as a Session starts it, on a ScriptedPlatform (ScriptedPlatformOf).
+// the Start scene registered and the hangar loaded as a Session starts it, on a ScriptedWindow (ScriptedWindowOf).
 // It has no connection: the harness gives it one, a test starts a Session in it, or a test delivers messages to its
 // ReceivedReplication itself.
 [[nodiscard]] std::unique_ptr<engine::EngineContext> MakeClientWorld();
 
-// The ScriptedPlatform of a world MakeClientWorld made.
-[[nodiscard]] ScriptedPlatform& ScriptedPlatformOf(engine::EngineContext& context);
+// The ScriptedWindow of a world MakeClientWorld made.
+[[nodiscard]] ScriptedWindow& ScriptedWindowOf(engine::EngineContext& context);
 
 // How one harness Client joins and over what network.
 struct HarnessClientOptions {
@@ -89,7 +85,11 @@ public:
 	};
 
 	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
-	[[nodiscard]] ScriptedPlatform& Platform() { return ScriptedPlatformOf(*context); }
+	[[nodiscard]] ScriptedWindow& Window() { return ScriptedWindowOf(*context); }
+	// Locks or frees the cursor from the next Frame on, as if the Player had asked for it.
+	void LockCursor(const bool locked) { World().get_mut<engine::input::CursorLock>().wanted = locked; }
+	// Whether the Client holds the cursor locked as of its last Frame, which the window applies on the next.
+	[[nodiscard]] bool CursorLocked() { return World().get<engine::input::CursorLock>().wanted; }
 	// Valid until the Client leaves.
 	[[nodiscard]] ServerConnection& Connection() { return *connection; }
 	// The largest unreliable message the Server has sent this Client, in bytes.

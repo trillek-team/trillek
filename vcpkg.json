@@ -8,7 +8,12 @@
 				"addons"
 			]
 		},
-		"raylib",
+		{
+			"$comment": "No default features: they build raylib's audio, and its miniaudio would clash with the Framework's.",
+			"name": "raylib",
+			"default-features": false
+		},
+		"cgltf",
 		"flecs",
 		"gamenetworkingsockets",
 		"stb",
@@ -16,6 +21,7 @@
 		"glm",
 		"gtest",
 		"imgui",
+		"miniaudio",
 		"nlohmann-json",
 		"spdlog",
 		{
@@ -36,10 +42,12 @@
 		{
 			"name": "flecs",
 			"version": "4.1.0"
-		},
-		{
-			"name": "raylib",
-			"version": "5.5"
 		}
-	]
+	],
+	"vcpkg-configuration": {
+		"$comment": "raylib 5.5 comes from vcpkg-ports/raylib, a copy of the Framework's port, which says why.",
+		"overlay-ports": [
+			"./vcpkg-ports"
+		]
+	}
 }

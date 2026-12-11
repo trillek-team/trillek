@@ -47,10 +47,7 @@ void Place(const flecs::entity element, const flecs::entity menu, const char* na
 }
 
 void SetCursorLocked(const flecs::world& world, const bool locked) {
-	auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
-	if (platform.IsCursorLocked() != locked) {
-		platform.SetCursorLocked(locked);
-	}
+	world.get_mut<engine::input::CursorLock>().wanted = locked;
 }
 
 // Takes the menu down and lifts what opening it put on the world, relocking the cursor only when asked to.
@@ -71,7 +68,7 @@ void Resume(const flecs::world& world) {
 }
 
 void Open(const flecs::world& world, const PlayMode mode) {
-	const bool wasLocked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
+	const bool wasLocked = world.get<engine::input::InputSample>().cursor_locked;
 	SetCursorLocked(world, false);
 	if (mode == PlayMode::Offline) {
 		world.add<engine::scene::Paused>();

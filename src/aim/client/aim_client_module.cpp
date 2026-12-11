@@ -139,9 +139,9 @@ AimClientModule::AimClientModule(flecs::world& world) {
 		.kind(flecs::PostLoad)
 		.with<Crosshair>()
 		.each([](const flecs::entity e, engine::ui::UIRect& rect) {
-			const auto& platform = *e.world().get<engine::platform::PlatformRef>().ptr;
-			rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;
-			rect.rect.y = (static_cast<float>(platform.Height()) - rect.rect.h) / 2.0F;
+			const auto& canvas = e.world().get<engine::window::Canvas>();
+			rect.rect.x = (static_cast<float>(canvas.width) - rect.rect.w) / 2.0F;
+			rect.rect.y = (static_cast<float>(canvas.height) - rect.rect.h) / 2.0F;
 		});
 }
 

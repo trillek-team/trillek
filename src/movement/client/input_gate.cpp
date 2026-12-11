@@ -20,33 +20,28 @@ void ZeroGameplayInput(InputState& input) {
 	input.mouse.raw_relative = {};
 }
 
-// Locks or frees the cursor only when that changes it: the desktop Platform recenters the cursor on every free.
-void SetCursorLocked(engine::platform::Platform& platform, const bool locked) {
-	if (platform.IsCursorLocked() != locked) {
-		platform.SetCursorLocked(locked);
-	}
-}
-
 void UpdateCursor(const flecs::world& world) {
 	const auto& input = world.get<InputState>();
-	auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
+	// Whether the window holds the lock now. It applies what is asked of `lock` at its next poll, a Frame later.
+	const bool locked = world.get<engine::input::InputSample>().cursor_locked;
+	auto& lock = world.get_mut<engine::input::CursorLock>();
 	auto& cursor = world.get_mut<CursorState>();
 	const bool altDown = input.IsKeyDown(KeyCode::LeftAlt) || input.IsKeyDown(KeyCode::RightAlt);
 
 	if (GameplayInputClosed(world)) {
 		// A menu or the Start screen owns the cursor: free, and an Alt held across it gives nothing back on release.
-		SetCursorLocked(platform, false);
+		lock.wanted = false;
 		cursor = {.altHeld = altDown, .lockedBeforeAlt = false};
 		return;
 	}
 
 	if (altDown && !cursor.altHeld) {
-		cursor.lockedBeforeAlt = platform.IsCursorLocked();
-		SetCursorLocked(platform, false);
+		cursor.lockedBeforeAlt = locked;
+		lock.wanted = false;
 	}
 	else if (!altDown && cursor.altHeld) {
 		if (cursor.lockedBeforeAlt) {
-			SetCursorLocked(platform, true);
+			lock.wanted = true;
 		}
 		cursor.lockedBeforeAlt = false;
 	}
@@ -54,7 +49,7 @@ void UpdateCursor(const flecs::world& world) {
 
 	// While Alt holds the cursor free, a right click is the UI's, not a mouselook toggle.
 	if (!altDown && input.mouse.right.pressed) {
-		platform.SetCursorLocked(!platform.IsCursorLocked());
+		lock.wanted = !locked;
 	}
 }
 
@@ -94,6 +89,7 @@ InputGateModule::InputGateModule(flecs::world& world) {
 	world.system("UpdateCursor")
 		.kind(flecs::PostLoad)
 		.write<CursorState>()
+		.write<engine::input::CursorLock>()
 		.run([](flecs::iter& it) {
 			while (it.next()) {
 			}

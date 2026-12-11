@@ -73,8 +73,12 @@ world.system<engine::spatial::Transform, const movement::ViewAngles>("TiltAvatar
   the template list and give that term `.src<T>()`. In 4.1.0 there is no `.singleton()` term method and no
   `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
   nothing useful.
-- **The platform comes from the world**: `it.world().get<engine::platform::PlatformRef>().ptr`, never a captured raw
-  pointer that outlives the context.
+- **Window data comes from singletons**: `engine::window::Canvas`, `FrameClock` and `AssetRoot`. The cursor lock is asked
+  for in `engine::input::CursorLock` and read, a Frame later, from `engine::input::InputSample`. The debug UI is
+  `engine::debug::GetDebugUi(it.world())`, and a sound is `engine::audio::PlaySound(it.world(), handle)`. Fetch them from
+  the world each time; never capture a backend pointer.
+- **An Asset Role is a pair**: query and test it with a wildcard (`.with<engine::render::UseMesh>(flecs::Wildcard)`), and
+  read the Asset with `e.target<engine::render::UseMesh>()`. Prefab instances inherit it.
 - **State lives in components or singletons**, not `static` locals or captures. A static is shared across every world
   in the process, so the Client's world and its Integrated Server, or two test worlds, corrupt each other. A
   per-entity timer is a field; a global one is a singleton.
@@ -98,8 +102,9 @@ registration order, so a comment above a system says what it must run after or b
 | `flecs::PostUpdate`                                | per-Frame cleanup                                                                     |
 | `flecs::PreStore`                                  | last changes to what is drawn (highlights)                                            |
 | `flecs::OnStore`                                   | 3D rendering                                                                          |
-| `engine::ecs::OnUI` (`.kind<engine::ecs::OnUI>()`) | 2D overlays and HUD; depends on `OnStore`                                             |
-| `engine::ecs::OnDebugUI`                           | the debug UI; depends on `OnUI`                                                       |
+| `engine::ecs::OnUI` (`.kind<engine::ecs::OnUI>()`) | push 2D overlays onto `ui::UIDrawList`; depends on `OnStore`                          |
+| `engine::ecs::OnUIFlush`                           | the UI Module draws the 2D list (nothing else draws in 2D); depends on `OnUI`         |
+| `engine::ecs::OnDebugUI`                           | the debug UI; depends on `OnUIFlush`                                                  |
 | `flecs::PostFrame`                                 | end-of-Frame bookkeeping (stats emitters, physics debug draw)                         |
 
 Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp`):
@@ -151,7 +156,8 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 - **A bare `flecs::world`** has nothing registered. A fixture imports the Modules the code under test needs and
   registers the stray Framework types the code touches when importing their Module would drag in too much
   (`MovementWorld` in `src/movement/tests/movement_test.cpp`).
-- **A full Framework world** is `EngineContext` with a `HeadlessPlatform` (`src/levels/tests/level_test.cpp`).
+- **A full Framework world** is an `EngineContext` with no arguments (headless), or with a `window::Window` given the
+  asset directory (`src/levels/tests/level_test.cpp`).
 - **A Server and Clients** together are the Netcode Harness (`src/netcode/client/tests/netcode_harness.hpp`): one
   Server and any number of headless Client worlds in one process.
 - **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a
@@ -161,6 +167,9 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 
 Each of these has crashed, corrupted or broken the build of a real run.
 
+- **Change the world through the one a callback is handed** (`it.world()`, `widget.world()` in a UI callback). A world or
+  entity kept from setup, and an entity from a captured query, belong to the real world, which Flecs 4.2 makes read-only
+  while systems run. Re-home a kept entity first: `world.entity(kept).destruct()`.
 - **`it.world()` is a stage inside a system.** C++ wrappers resolve it, but raw C APIs that read world storage
   (`ecs_get_entities`, ...) read garbage and assert. Pass `ecs_get_world(it.world().c_ptr())`.
 - **`defer_suspend()` asserts outside deferral.** Code that runs both inside a merge (an observer fired by a system's

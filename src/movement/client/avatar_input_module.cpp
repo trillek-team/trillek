@@ -77,7 +77,7 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 		.run([](flecs::iter& it) {
 			const auto world = it.world();
 			const auto& input = world.get<InputState>();
-			const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
+			const bool locked = world.get<engine::input::InputSample>().cursor_locked;
 			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};
 			// Space climbs and Ctrl sinks, which only Flying acts on. Walking, Space held jumps instead.
 			const float rise = Axis(input, KeyCode::Space, KeyCode::LeftCtrl);

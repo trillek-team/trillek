@@ -14,8 +14,10 @@ include(FetchContent)
 FetchContent_Declare(
         game_framework
         GIT_REPOSITORY https://github.com/adam4813/game-framework.git
-        GIT_TAG v0.14.1
-        GIT_SHALLOW TRUE
+        # v0.14.1 plus the render phase 1 refactor (game-framework #246), UI callbacks that get their widget (#271) and
+        # prefabs counted as Asset users (#272). Go back to a tag, and GIT_SHALLOW TRUE, once the Framework cuts one.
+        GIT_TAG e46eb2ddbb60389dfe1e945c82d01159e23b2846
+        GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(game_framework)
 

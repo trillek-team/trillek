@@ -32,8 +32,8 @@ struct SessionRequested {
 // The Start screen: a menu scene with the logo across the top over a backdrop of its black, and below it a form with
 // the username and address fields, the buttons Play offline, Host, Join, Settings and Quit, and the reason the last
 // try failed under them. Settings opens the settings modal (settings::OpenSettings) over the screen. Load builds it
-// under one root from StartScreenFields, positioned with UIAnchor, and acquires the logo texture; Unload destroys the
-// root and releases the texture. No Server and no Avatar exist behind it.
+// under one root from StartScreenFields, positioned with UIAnchor; Unload destroys the root, and the logo's texture goes
+// with its last user. No Server and no Avatar exist behind it.
 class StartScene : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override;
@@ -42,9 +42,6 @@ public:
 
 private:
 	flecs::entity sceneRoot_;
-	// The logo's texture handle while loaded, -1 when not (or when the Platform can't load textures).
-	int logo_ = -1;
-	std::string logoPath_;
 };
 
 // Client Module for the Start screen: registers StartScreenFields (the address field filled in with

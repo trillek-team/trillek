@@ -21,10 +21,13 @@
 					"position": [0, -1, 0]
 				},
 				"mesh": {
-					"path": "models/vidstand/vidstand_body.obj"
+					"path": "models/vidstand/vidstand_body.glb"
 				},
 				"material": {
 					"color": [255, 255, 255, 255]
+				},
+				"albedo": {
+					"path": "models/vidstand/vidstand_body.png"
 				}
 			}
 		},
@@ -44,7 +47,7 @@
 					"position": [0, -1, 0]
 				},
 				"mesh": {
-					"path": "models/vidstand/vidstand_screen.obj"
+					"path": "models/vidstand/vidstand_screen.glb"
 				},
 				"material": {
 					"color": [255, 255, 255, 255],

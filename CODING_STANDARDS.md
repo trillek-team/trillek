@@ -83,8 +83,14 @@ This file stands alone. Its ECS, platform, logging and style rules are adapted f
 
 ### Platform and dependencies
 
-- Keep Raylib and ImGui calls behind the Framework's `platform::Platform` (Framework ADR 0001), so game logic stays
-  testable headless. Game logic reads input through the Framework's input state, never raw key codes.
+- Keep every Raylib, miniaudio and ImGui call behind the Framework's seams (Framework ADR 0001), so game logic stays
+  testable headless. Read `window::Canvas`, `FrameClock` and `AssetRoot`, and write `WindowSettings` and
+  `input::CursorLock`; play sounds with `audio::PlaySound`, save with `save::Write`, draw debug panels with
+  `debug::GetDebugUi(world)`, and draw by giving entities components the `render::Renderer` reads. Only the Client's
+  `main` names the real backends.
+- Game logic reads input through the Framework's input state, never raw key codes.
+- Use an Asset through its Asset Role pair (`e.add<render::UseMesh>(mesh)`), never a handle. A file's Asset goes with
+  its last user; an image or mesh made in code is its maker's to destroy, or `assets::OwnedBy` an entity.
 - **Rule: dependencies point one way.** Code outside a `client/` directory never depends on one, which the linker
   enforces (ADR 0006). Nothing includes the executables in `apps/`, and the Framework never includes Trillek.
 

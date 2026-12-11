@@ -68,7 +68,7 @@ TEST_F(RemoteAvatars, another_players_avatar_is_a_botplay_body_centered_on_its_e
 	const flecs::entity body = FindAvatarBody(copy);
 	ASSERT_TRUE(body);
 	EXPECT_FALSE(body.has(flecs::Disabled));
-	EXPECT_TRUE(body.get<engine::render::MeshPrimitive>().path.ends_with("models/botplay.glb"));
+	EXPECT_TRUE(engine::assets::PathOf<engine::render::UseMesh>(body).ends_with("models/botplay.glb"));
 	const auto& fit = body.get<Transform>();
 	EXPECT_EQ(fit.position, glm::vec3(0.0F, 1.65F, 0.0F)) << "centered on the eye";
 	EXPECT_EQ(fit.scale, glm::vec3(1.1F)) << "as wide as the capsule";
@@ -81,13 +81,16 @@ TEST_F(RemoteAvatars, only_avatars_draw_a_body) {
 
 	// The prefab's own body is a prefab too, so nothing draws a body where no Avatar is.
 	int drawn = 0;
-	bob.World().query_builder().with<AvatarBody>().with<engine::render::MeshPrimitive>().build().each(
-		[&drawn](const flecs::entity body) {
+	bob.World()
+		.query_builder()
+		.with<AvatarBody>()
+		.with<engine::render::UseMesh>(flecs::Wildcard)
+		.build()
+		.each([&drawn](const flecs::entity body) {
 			EXPECT_TRUE(body.parent().has<Avatar>());
 			EXPECT_FALSE(body.parent().has(flecs::Prefab));
 			++drawn;
-		}
-	);
+		});
 	EXPECT_EQ(drawn, 1) << "alice's, and bob's own is disabled";
 	EXPECT_TRUE(CopyOf(alice, bob));
 }

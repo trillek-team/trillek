@@ -65,7 +65,8 @@ protected:
 	~StartScreen() override { runner.End(); }
 
 	[[nodiscard]] flecs::world& World() { return *context->GetWorld(); }
-	[[nodiscard]] netcode::ScriptedPlatform& Platform() { return netcode::ScriptedPlatformOf(*context); }
+	[[nodiscard]] netcode::ScriptedWindow& Window() { return netcode::ScriptedWindowOf(*context); }
+	[[nodiscard]] engine::input::CursorLock& CursorLock() { return World().get_mut<engine::input::CursorLock>(); }
 
 	netcode::SessionSetup MakeSetup() {
 		return {
@@ -91,6 +92,7 @@ protected:
 		for (int frame = 0; frame < frames; ++frame) {
 			Step();
 			runner.BeforeFrame(kFrameSeconds);
+			engine::window::PollWindow(World());
 			engine::fixed_step::RunFrame(World(), kFrameSeconds);
 			context->GetDeferredTaskQueue().ProcessTasks();
 			runner.AfterFrame();
@@ -105,17 +107,17 @@ protected:
 		const flecs::entity element = Element(name);
 		ASSERT_TRUE(element) << name << " isn't on screen";
 		const auto rect = element.get<engine::ui::UIRect>().rect;
-		Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
-		Platform().buttonsDown[kLeftButton] = true;
+		Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+		Window().buttonsDown[kLeftButton] = true;
 		Frame();
-		Platform().buttonsDown[kLeftButton] = false;
+		Window().buttonsDown[kLeftButton] = false;
 		Frame();
 	}
 
 	// Clicks field `name` and types `text` at its end.
 	void Type(const std::string& name, const std::string& text) {
 		Click(name);
-		Platform().textTyped = text;
+		Window().textTyped = text;
 		Frame();
 	}
 
@@ -160,8 +162,9 @@ TEST_F(StartScreen, shows_the_username_and_address_fields_and_five_buttons) {
 }
 
 TEST_F(StartScreen, sits_inside_the_canvas_with_its_buttons_one_above_the_next) {
-	const float width = static_cast<float>(Platform().Width());
-	const float height = static_cast<float>(Platform().Height());
+	const auto& canvas = World().get<engine::window::Canvas>();
+	const float width = static_cast<float>(canvas.width);
+	const float height = static_cast<float>(canvas.height);
 	float above = 0.0F;
 	for (const char* name :
 		 {"UsernameField", "AddressField", "PlayOfflineButton", "HostButton", "JoinButton", "SettingsButton", "QuitButton"}) {
@@ -176,9 +179,9 @@ TEST_F(StartScreen, sits_inside_the_canvas_with_its_buttons_one_above_the_next) 
 }
 
 TEST_F(StartScreen, frees_the_cursor) {
-	Platform().SetCursorLocked(true);
+	CursorLock().wanted = true;
 	Frame();
-	EXPECT_FALSE(Platform().IsCursorLocked());
+	EXPECT_FALSE(CursorLock().wanted);
 }
 
 TEST_F(StartScreen, play_offline_starts_an_offline_session_in_the_hangar) {
@@ -226,10 +229,10 @@ TEST_F(StartScreen, a_join_waiting_for_its_server_says_so_and_can_be_cancelled) 
 	const flecs::entity cancel = World().lookup("ConnectingCancelButton");
 	ASSERT_TRUE(cancel);
 	const auto rect = cancel.get<engine::ui::UIRect>().rect;
-	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
-	Platform().buttonsDown[kLeftButton] = true;
+	Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Window().buttonsDown[kLeftButton] = true;
 	Frame();
-	Platform().buttonsDown[kLeftButton] = false;
+	Window().buttonsDown[kLeftButton] = false;
 	Frame(2);
 
 	EXPECT_TRUE(OnStartScreen());
@@ -256,11 +259,11 @@ TEST_F(StartScreen, settings_opens_the_audio_settings_and_back_closes_them) {
 	EXPECT_TRUE(settings.lookup("audio_effects_muted")) << "the effects mute check box";
 
 	const auto rect = settings.lookup("SettingsBackButton").get<engine::ui::UIRect>().rect;
-	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
 	Frame();
-	Platform().buttonsDown[kLeftButton] = true;
+	Window().buttonsDown[kLeftButton] = true;
 	Frame();
-	Platform().buttonsDown[kLeftButton] = false;
+	Window().buttonsDown[kLeftButton] = false;
 	Frame();
 
 	EXPECT_FALSE(settings.get<engine::ui::Modal>().open);
@@ -277,18 +280,18 @@ TEST_F(StartScreen, quit_asks_the_client_to_quit) {
 TEST_F(StartScreen, the_pause_menus_disconnect_returns_to_a_clean_start_screen) {
 	Click("JoinButton");
 	FrameUntilAnswered();
-	Platform().keysDown = {engine::input::KeyCode::Escape};
+	Window().keysDown = {engine::input::KeyCode::Escape};
 	Frame();
-	Platform().keysDown = {};
+	Window().keysDown = {};
 	Frame();
 	const flecs::entity disconnect = World().lookup("PauseMenuModal::PauseMenuDisconnectButton");
 	ASSERT_TRUE(disconnect) << "the Pause menu isn't up";
 	const auto rect = disconnect.get<engine::ui::UIRect>().rect;
-	Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+	Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
 	Frame();
-	Platform().buttonsDown[kLeftButton] = true;
+	Window().buttonsDown[kLeftButton] = true;
 	Frame();
-	Platform().buttonsDown[kLeftButton] = false;
+	Window().buttonsDown[kLeftButton] = false;
 	Frame(2);
 
 	EXPECT_TRUE(OnStartScreen());
@@ -371,10 +374,10 @@ protected:
 		const flecs::entity button = OverlayButton(name);
 		ASSERT_TRUE(button) << name << " isn't on screen";
 		const auto rect = button.get<engine::ui::UIRect>().rect;
-		Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
-		Platform().buttonsDown[kLeftButton] = true;
+		Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+		Window().buttonsDown[kLeftButton] = true;
 		Frame();
-		Platform().buttonsDown[kLeftButton] = false;
+		Window().buttonsDown[kLeftButton] = false;
 		Frame(2);
 	}
 };
@@ -386,7 +389,7 @@ TEST_F(LostSession, shows_the_disconnected_overlay_with_the_reason_and_two_butto
 	EXPECT_TRUE(OverlayButton("DisconnectedQuitButton"));
 	const auto text = World().lookup("DisconnectedOverlayText").get<engine::ui::Label>().text;
 	EXPECT_NE(text.find("Disconnected: the Server shut down"), std::string::npos) << text;
-	EXPECT_FALSE(Platform().IsCursorLocked());
+	EXPECT_FALSE(CursorLock().wanted);
 }
 
 TEST_F(LostSession, start_screen_returns_to_a_clean_start_screen) {

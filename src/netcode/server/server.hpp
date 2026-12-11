@@ -70,7 +70,7 @@ struct RestApi {
 class Server {
 public:
 	// Builds the world and loads the hangar into it. `assetDirectory` is where the level, the colliders' models and
-	// the Computers' ROMs are found, as a Platform's AssetDirectory() reports it. The world logs as `server`, and
+	// the Computers' ROMs are found, which becomes its world's AssetRoot. The world logs as `server`, and
 	// serves the REST API when `restApi` says where.
 	explicit Server(
 		std::string assetDirectory,

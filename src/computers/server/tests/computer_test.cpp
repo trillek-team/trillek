@@ -46,17 +46,16 @@ namespace {
 constexpr float kTick = 1.0F / 60.0F;
 
 // A headless world with both Computer halves, whose asset directory is `assetDir` (Trillek's assets/ by default)
-// through the Framework's HeadlessPlatform, and whose log lines are captured for the tests to read.
+// through the Framework's AssetRoot, and whose log lines are captured for the tests to read.
 struct ComputerWorld {
-	engine::platform::HeadlessPlatform platform;
 	std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> log = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(64);
 	std::shared_ptr<spdlog::logger> previousLogger = spdlog::default_logger();
 	flecs::world world;
 
-	explicit ComputerWorld(std::string assetDir = TRILLEK_ASSET_DIR) : platform(std::move(assetDir)) {
+	explicit ComputerWorld(std::string assetDir = TRILLEK_ASSET_DIR) {
 		spdlog::set_default_logger(std::make_shared<spdlog::logger>("test", log));
-		world.component<engine::platform::PlatformRef>();
-		world.set<engine::platform::PlatformRef>({&platform});
+		world.component<engine::window::AssetRoot>();
+		world.set<engine::window::AssetRoot>({.path = std::move(assetDir)});
 		// Before the fixed step Module, which names the scene types without importing their Module.
 		world.import<engine::scene::SceneManagementModule>();
 		world.import<engine::fixed_step::FixedStepModule>();

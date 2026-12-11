@@ -70,10 +70,10 @@ protected:
 
 	// A press of `key` for a Frame, with `held` down throughout.
 	void Tap(HarnessClient& client, const int key, const std::vector<int>& held = {}) {
-		client.Platform().keysDown = held;
-		client.Platform().keysDown.push_back(key);
+		client.Window().keysDown = held;
+		client.Window().keysDown.push_back(key);
 		Step();
-		client.Platform().keysDown = held;
+		client.Window().keysDown = held;
 		Step();
 	}
 
@@ -85,21 +85,21 @@ protected:
 	}
 
 	void ClickAt(HarnessClient& client, const glm::vec2 position) {
-		client.Platform().mousePosition = position;
+		client.Window().mousePosition = position;
 		Step(2);
-		client.Platform().buttonsDown[kLeftButton] = true;
+		client.Window().buttonsDown[kLeftButton] = true;
 		Step();
-		client.Platform().buttonsDown[kLeftButton] = false;
+		client.Window().buttonsDown[kLeftButton] = false;
 		Step(2);
 	}
 
 	// Looks at the ground with the cursor left free, so a click places a Root Part in Build mode.
 	void AimAtGround(HarnessClient& client) {
-		client.Platform().SetCursorLocked(true);
-		client.Platform().mouseDelta = {0.0F, 50.0F};
+		client.LockCursor(true);
+		client.Window().mouseDelta = {0.0F, 50.0F};
 		Step(5);
-		client.Platform().mouseDelta = {0.0F, 0.0F};
-		client.Platform().SetCursorLocked(false);
+		client.Window().mouseDelta = {0.0F, 0.0F};
+		client.LockCursor(false);
 		Step(2);
 	}
 
@@ -123,7 +123,7 @@ protected:
 
 	// Walks forward with W held, then opens the menu with W still held, and lets what was in flight land.
 	void WalkThenOpenMenu(HarnessClient& client) {
-		client.Platform().keysDown = {KeyCode::W};
+		client.Window().keysDown = {KeyCode::W};
 		Step(20);
 		Tap(client, KeyCode::Escape, {KeyCode::W});
 		Step(10);
@@ -259,8 +259,9 @@ TEST_F(PauseMenuTest, the_buttons_sit_one_above_the_next_inside_the_canvas) {
 	HarnessClient& client = Join(PlayMode::Connecting);
 	Tap(client, KeyCode::Escape);
 
-	const float width = static_cast<float>(client.Platform().Width());
-	const float height = static_cast<float>(client.Platform().Height());
+	const auto& canvas = client.World().get<engine::window::Canvas>();
+	const float width = static_cast<float>(canvas.width);
+	const float height = static_cast<float>(canvas.height);
 	float above = 0.0F;
 	for (const char* name : {"PauseMenuResumeButton",
 			  "PauseMenuSettingsButton",
@@ -355,25 +356,25 @@ TEST_F(PauseMenuTest, the_menu_goes_once_the_session_is_lost) {
 
 TEST_F(PauseMenuTest, opening_frees_the_cursor_and_resuming_relocks_it) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	Step();
 
 	Tap(client, KeyCode::Escape);
-	EXPECT_FALSE(client.Platform().IsCursorLocked());
+	EXPECT_FALSE(client.CursorLocked());
 
 	Tap(client, KeyCode::Escape);
-	EXPECT_TRUE(client.Platform().IsCursorLocked());
+	EXPECT_TRUE(client.CursorLocked());
 }
 
 TEST_F(PauseMenuTest, resuming_leaves_a_cursor_free_that_was_free_when_the_menu_opened) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(false);
+	client.LockCursor(false);
 	Step();
 
 	Tap(client, KeyCode::Escape);
 	ClickOn(client, MenuElement(client, "PauseMenuResumeButton"));
 
-	EXPECT_FALSE(client.Platform().IsCursorLocked());
+	EXPECT_FALSE(client.CursorLocked());
 }
 
 // --- Clicks behind the menu ---

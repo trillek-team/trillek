@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -13,9 +14,13 @@
 #include "client_module.hpp"
 #include "computers/computer_module.hpp"
 #include "engine/app/app.hpp"
+#include "engine/audio/miniaudio/miniaudio_audio.hpp"
+#include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
-#include "engine/platform/raylib/raylib_backend.hpp"
+#include "engine/render/raylib/raylib_renderer.hpp"
+#include "engine/save/file/file_save_store.hpp"
+#include "engine/window/raylib/raylib_window.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
@@ -74,11 +79,26 @@ int main(int argc, char** argv) {
 	}
 	engine::profiling::InstallFlecsSystemZones();
 
-	auto platform = std::make_unique<engine::platform::RaylibBackend>();
-	platform->Init(kWindowWidth, kWindowHeight, kWindowTitle);
-	platform->SetFrameRate({.mode = engine::platform::FrameRateMode::Capped, .cap = kFrameRate});
+	auto window = std::make_unique<engine::window::RaylibWindow>();
+	window->Init(kWindowWidth, kWindowHeight, kWindowTitle);
 
-	const auto context = std::make_unique<engine::EngineContext>(std::move(platform));
+	// What the Framework's RunApp sets up, written out because the Session steps around each Frame of the loop below.
+	// The backends go in before anything that uses them: physics asks for the Renderer as it is imported, and the save
+	// Module keeps the backend it finds.
+	const auto context = std::make_unique<engine::EngineContext>(std::move(window));
+	context->SetRenderer(std::make_unique<engine::render::RaylibRenderer>());
+	engine::audio::SetBackend(*context->GetWorld(), std::make_unique<engine::audio::MiniaudioAudio>());
+#ifdef ENGINE_DEBUG_UI
+	engine::debug::SetBackend(*context->GetWorld(), std::make_unique<engine::debug::ImGuiDebugUi>());
+#endif
+	engine::save::SetBackend(
+		*context->GetWorld(),
+		std::make_unique<engine::save::FileSaveStore>(engine::save::DefaultSaveDirectory())
+	);
+	context->GetWorld()->get_mut<engine::window::WindowSettings>().frame_rate = {
+		.mode = engine::window::FrameRateMode::Capped,
+		.cap = kFrameRate
+	};
 	engine::ecs::SetWorldLogger(*context->GetWorld(), "client");
 	engine::ecs::InitializeRemoteAPI(*context->GetWorld(), kRestPort);
 
@@ -99,16 +119,18 @@ int main(int argc, char** argv) {
 		engine::ecs::Log(*context->GetWorld()).error("{}", prefabs.error());
 		return 1;
 	}
+	const std::string assetRoot = context->GetWorld()->get<engine::window::AssetRoot>().path;
 	// What every Session of this run starts from. The Integrated Server, when a Session runs one, serves REST two ports
 	// above the Client.
 	const trillek::netcode::SessionSetup setup{
-		.assetDirectory = context->GetPlatform()->AssetDirectory(),
-		.integratedRestApi = trillek::netcode::RestApi{
-			.port = context->GetWorld()->get<flecs::Rest>().port + kIntegratedServerPortOffset,
-			.portEnv = engine::ecs::RestPortEnv::Ignore,
-		},
+		.assetDirectory = assetRoot,
+		.integratedRestApi =
+			trillek::netcode::RestApi{
+				.port = context->GetWorld()->get<flecs::Rest>().port + kIntegratedServerPortOffset,
+				.portEnv = engine::ecs::RestPortEnv::Ignore,
+			},
 		.savePath = *savePath,
-		.seedPath = std::filesystem::path(context->GetPlatform()->AssetDirectory()) / trillek::hangar::kSeedPath,
+		.seedPath = std::filesystem::path(assetRoot) / trillek::hangar::kSeedPath,
 		.conditioner = *conditioner,
 		.conditionerSeed = kConditionerSeed,
 		.transports = trillek::netcode::GnsSessionTransports(),
@@ -124,10 +146,12 @@ int main(int argc, char** argv) {
 	}
 	engine::ecs::Log(*context->GetWorld()).info("Trillek client started");
 
-	while (!context->GetPlatform()->ShouldClose() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
-		// Each Frame steps the Server's world, then the Client's, with the same dt. The Client takes what the Server
-		// sent before its own Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks.
-		runner.BeforeFrame(context->GetPlatform()->DeltaTime());
+	while (!app.QuitRequested() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
+		// Each Frame steps the Server's world, then the Client's. The Client takes what the Server sent before its own
+		// Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks. app.Tick polls the window,
+		// which reads the clock, so the Server's dt is the one the Client's last Frame ran with: the same steps, a Frame
+		// behind.
+		runner.BeforeFrame(context->GetWorld()->get<engine::window::FrameClock>().dt);
 		app.Tick();
 		runner.AfterFrame();
 		app.PostTick();
@@ -135,6 +159,5 @@ int main(int argc, char** argv) {
 	}
 	// Between Frames, so the Integrated Server is saved and the world is still whole.
 	runner.End();
-	context->GetPlatform()->Shutdown();
 	return 0;
 }

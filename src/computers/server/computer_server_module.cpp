@@ -62,8 +62,8 @@ namespace {
 
 // Reads a ROM image through the Framework's asset resolution.
 std::expected<std::vector<std::uint8_t>, std::string> ReadRom(const flecs::world& world, const std::string& rom) {
-	if (!engine::ecs::HasSingleton<engine::platform::PlatformRef>(world)) {
-		return std::unexpected("no Platform to resolve the asset directory");
+	if (!engine::ecs::HasSingleton<engine::window::AssetRoot>(world)) {
+		return std::unexpected("no AssetRoot to resolve the ROM against");
 	}
 	const std::string path = engine::assets::ResolveAsset(world, rom);
 	std::ifstream file(path, std::ios::binary | std::ios::ate);

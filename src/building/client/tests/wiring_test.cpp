@@ -703,9 +703,9 @@ TEST_F(PickUpTest, escape_and_leaving_wire_mode_drop_a_held_wire_and_send_nothin
 	Step(90);
 	ASSERT_TRUE(NothingQueued(alice));
 
-	alice.Platform().keysDown = {engine::input::KeyCode::Escape};
+	alice.Window().keysDown = {engine::input::KeyCode::Escape};
 	Step();
-	alice.Platform().keysDown = {};
+	alice.Window().keysDown = {};
 	EXPECT_FALSE(Mode(alice).first.has_value());
 	EXPECT_TRUE(Mode(alice).active) << "the first Escape only drops the Wire";
 	EXPECT_TRUE(NothingQueued(alice));

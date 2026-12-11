@@ -10,9 +10,12 @@ namespace trillek::settings {
 flecs::entity OpenSettings(const flecs::world& world, const flecs::entity parent) {
 	flecs::entity modal = parent.lookup(std::string(kSettingsModalName).c_str());
 	if (!modal) {
-		const auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
+		const auto& canvas = world.get<engine::window::Canvas>();
 		modal = engine::settings::BuildSettingsModal(
-			world, parent, static_cast<float>(platform.Width()), static_cast<float>(platform.Height())
+			world,
+			parent,
+			static_cast<float>(canvas.width),
+			static_cast<float>(canvas.height)
 		);
 	}
 	// Through set: a click runs inside a system, where a modal just built doesn't have its Modal yet (the commands that

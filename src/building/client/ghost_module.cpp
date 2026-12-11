@@ -24,8 +24,8 @@ namespace trillek::building {
 namespace {
 
 using engine::render::Material;
-using engine::render::MeshPrimitive;
 using engine::render::Translucent;
+using engine::render::UseMesh;
 using engine::spatial::Transform;
 
 // Where a Ghost's root stands and how it is turned (Euler, as Transform has it), and which Part type it shows.
@@ -79,7 +79,7 @@ flecs::entity SpawnGhostMesh(const flecs::world& world, const flecs::entity root
 	return world.entity()
 		.child_of(root)
 		.set<Transform>(transform)
-		.set<MeshPrimitive>({.path = source.get<MeshPrimitive>().path})
+		.add<UseMesh>(source.target<UseMesh>())
 		.set<Material>(GhostMaterial(kGhostRemote))
 		.add<Translucent>();
 }
@@ -87,11 +87,11 @@ flecs::entity SpawnGhostMesh(const flecs::world& world, const flecs::entity root
 GhostDraw BuildGhost(const flecs::world& world, const std::string& type) {
 	const flecs::entity prefab = FindPartPrefab(world, type);
 	GhostDraw draw{.type = type, .root = world.entity().set<Transform>({}), .parts = {}};
-	if (prefab.has<MeshPrimitive>()) {
+	if (prefab.has<UseMesh>(flecs::Wildcard)) {
 		draw.parts.push_back(SpawnGhostMesh(world, draw.root, prefab, {}));
 	}
 	prefab.children([&](const flecs::entity child) {
-		if (child.has<MeshPrimitive>()) {
+		if (child.has<UseMesh>(flecs::Wildcard)) {
 			const auto* local = child.try_get<Transform>();
 			draw.parts.push_back(SpawnGhostMesh(world, draw.root, child, local != nullptr ? *local : Transform{}));
 		}

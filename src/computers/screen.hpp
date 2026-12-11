@@ -17,7 +17,7 @@ namespace trillek::computers {
 // entity that shows it, with a DeviceSlot and a WiredTo its Computer. The face is where its model shows the output, in
 // the entity's own space, which Focus frames the camera on: its middle, the direction it faces and its size in meters.
 // Level data's "screen" may give `face_center`, `face_normal` (a unit vector), `face_width` and `face_height`; what it
-// leaves out is the Vidstand's (models/vidstand/vidstand_screen.obj), tilted back a little.
+// leaves out is the Vidstand's (models/vidstand/vidstand_screen.glb), tilted back a little.
 struct Screen {
 	glm::vec3 faceCenter{0.0F, 0.957F, 0.105F};
 	glm::vec3 faceNormal{0.0F, 0.1198F, 0.9928F};

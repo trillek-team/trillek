@@ -345,12 +345,11 @@ WireModeModule::WireModeModule(flecs::world& world) {
 			if (target) {
 				label.text = SlotsPanelText(SlotsPanelOf(target->structure, target->computer, target->device));
 			}
-			const auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
 			rect.rect.x = kPanelMargin;
-			rect.rect.y = (static_cast<float>(platform.Height()) - rect.rect.h) / 2.0F;
+			rect.rect.y = (static_cast<float>(world.get<engine::window::Canvas>().height) - rect.rect.h) / 2.0F;
 		});
 
-	// Before the render phase, which clears the LineQueue after drawing it.
+	// Before the render phase, where extraction moves the LineQueue into the RenderFrame.
 	world.system("DrawWireLines")
 		.kind(flecs::PostLoad)
 		.read<WireMode>()
