@@ -23,6 +23,12 @@ constexpr int kUnreliableLane = 1;
 constexpr int kLaneCount = 2;
 constexpr int kReceiveBatch = 64;
 
+// How much GNS queues on one connection, each way. A joining Client is sent the whole world in one Tick, which its
+// defaults (512 KB out, 1 MB or 1,000 messages in) can't hold. These are limits, not allocations: far above any world,
+// and only there so a peer that stops reading can't use up this end's memory.
+constexpr int32 kQueuedBytes = 64 * 1024 * 1024;
+constexpr int32 kQueuedMessages = 64 * 1024;
+
 // The GNS library, started while anything uses it and stopped after the last user goes.
 class GnsLibrary {
 public:
@@ -39,6 +45,9 @@ public:
 		}
 		// There are no credentials, so connections run encrypted but unauthenticated.
 		SteamNetworkingUtils()->SetGlobalConfigValueInt32(k_ESteamNetworkingConfig_IP_AllowWithoutAuth, 1);
+		SteamNetworkingUtils()->SetGlobalConfigValueInt32(k_ESteamNetworkingConfig_SendBufferSize, kQueuedBytes);
+		SteamNetworkingUtils()->SetGlobalConfigValueInt32(k_ESteamNetworkingConfig_RecvBufferSize, kQueuedBytes);
+		SteamNetworkingUtils()->SetGlobalConfigValueInt32(k_ESteamNetworkingConfig_RecvBufferMessages, kQueuedMessages);
 		auto library = std::shared_ptr<GnsLibrary>(new GnsLibrary());
 		current = library;
 		return library;
@@ -52,6 +61,9 @@ public:
 private:
 	GnsLibrary() = default;
 };
+
+// Why a connection whose queue overflowed was closed.
+constexpr const char* kOverflowReason = "too much was waiting to be sent";
 
 // The largest message GNS sends at all, on either lane.
 constexpr std::size_t kLargestMessage = k_cbMaxSteamNetworkingSocketsMessageSizeSend;
@@ -80,8 +92,10 @@ void ConfigureLanes(const HSteamNetConnection handle) {
 	SteamNetworkingSockets()->ConfigureConnectionLanes(handle, kLaneCount, nullptr, nullptr);
 }
 
-// Sends one whole message on `handle`'s GNS lane for `lane`.
-void SendOn(const HSteamNetConnection handle, const Lane lane, const std::span<const std::byte> payload) {
+// Sends one whole message on `handle`'s GNS lane for `lane`. False when the connection's queue is too full to take a
+// reliable one: the lane has lost a message, so the connection can't go on. An unreliable one may be lost, and a send
+// on a connection that has ended is reported by its Disconnected instead.
+[[nodiscard]] bool SendOn(const HSteamNetConnection handle, const Lane lane, const std::span<const std::byte> payload) {
 	// No Nagle: the caller sends once per Frame or Tick and wants it on the wire now, not batched with the next.
 	SteamNetworkingMessage_t* message = SteamNetworkingUtils()->AllocateMessage(static_cast<int>(payload.size()));
 	std::memcpy(message->m_pData, payload.data(), payload.size());
@@ -89,8 +103,10 @@ void SendOn(const HSteamNetConnection handle, const Lane lane, const std::span<c
 	message->m_nFlags =
 			lane == Lane::Reliable ? k_nSteamNetworkingSend_ReliableNoNagle : k_nSteamNetworkingSend_UnreliableNoNagle;
 	message->m_idxLane = static_cast<uint16>(lane == Lane::Reliable ? kReliableLane : kUnreliableLane);
-	// GNS owns the message from here, and frees it itself if the send fails.
-	SteamNetworkingSockets()->SendMessages(1, &message, nullptr, true);
+	// GNS owns the message from here, and frees it itself if the send fails. A failure is a negative EResult.
+	int64 result = 0;
+	SteamNetworkingSockets()->SendMessages(1, &message, &result, true);
+	return lane != Lane::Reliable || result != -static_cast<int64>(k_EResultLimitExceeded);
 }
 
 // A received GNS message as the seam's event, releasing the message.
@@ -153,7 +169,9 @@ public:
 		if (!IsOpen(connection)) {
 			return;
 		}
-		SendOn(Handle(), lane, payload);
+		// A pair hands a message straight to its other end, so nothing queues on the way out to overflow.
+		[[maybe_unused]] const bool sent = SendOn(Handle(), lane, payload);
+		assert(sent);
 	}
 
 	void Disconnect(const ConnectionId connection, const std::string_view reason) override {
@@ -279,7 +297,12 @@ public:
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
 		assert(payload.size() <= (lane == Lane::Reliable ? LargestReliableMessage() : LargestUnreliableMessage()));
 		if (const auto handle = HandleOf(connection)) {
-			SendOn(*handle, lane, payload);
+			if (!SendOn(*handle, lane, payload)) {
+				// Both ends learn of it: the peer by the close, and this end from its next Poll().
+				SteamNetworkingSockets()
+					->CloseConnection(*handle, k_ESteamNetConnectionEnd_App_Generic, kOverflowReason, false);
+				ended.emplace_back(*handle, kOverflowReason);
+			}
 		}
 	}
 
@@ -311,7 +334,7 @@ public:
 			}
 		}
 
-		for (const auto& [handle, reason] : std::exchange(closedByPeer, {})) {
+		for (const auto& [handle, reason] : std::exchange(ended, {})) {
 			const auto found = connections.find(handle);
 			if (found == connections.end()) {
 				continue;
@@ -373,7 +396,7 @@ private:
 		case k_ESteamNetworkingConnectionState_ClosedByPeer:
 		case k_ESteamNetworkingConnectionState_ProblemDetectedLocally:
 			if (owner != Owners().end()) {
-				owner->second->closedByPeer.emplace_back(handle, change->m_info.m_szEndDebug);
+				owner->second->ended.emplace_back(handle, change->m_info.m_szEndDebug);
 			}
 			else {
 				SteamNetworkingSockets()->CloseConnection(handle, 0, nullptr, false);
@@ -431,8 +454,8 @@ private:
 	std::map<HSteamNetConnection, Connection> connections;
 	// Connected and Accepted events for the next Poll().
 	std::vector<TransportEvent> opened;
-	// Connections the peer closed or GNS lost, with why, for the next Poll().
-	std::vector<std::pair<HSteamNetConnection, std::string>> closedByPeer;
+	// Connections the peer closed, GNS lost or a full queue ended, with why, for the next Poll().
+	std::vector<std::pair<HSteamNetConnection, std::string>> ended;
 };
 
 } // namespace

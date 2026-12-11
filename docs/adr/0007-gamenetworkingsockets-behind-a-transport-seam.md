@@ -34,6 +34,9 @@ any size.
 - Lane priorities, network simulation and connection statistics may be exposed as extras, but Commands and
   Replication never depend on them. Encoding stays above the seam (JSON, then a reflection-driven binary encoder),
   never GNS's protobuf.
+- Splitting a send doesn't bound how much waits at once: a joining Client's Full Sync goes out in one Tick, and GNS's
+  default queue (512 KB per connection) drops what doesn't fit. The GNS transport raises its queues to 64 MB each way,
+  and ends a connection that fills even that rather than leave a hole in the reliable lane.
 - Connection ids are unique across every transport in the process, so a Server listening through a list of
   transports needs no remapping.
 - Each Game ships about 19.4 MB more DLLs (mostly protobuf), and a cold vcpkg cache spends about 340 s once building

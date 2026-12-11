@@ -64,7 +64,9 @@ public:
 	virtual std::expected<ConnectionId, std::string> Connect(std::string_view address) = 0;
 
 	// Queues a whole message to the peer. A message to a closed or unknown connection is dropped. A message must be no
-	// larger than its lane's largest: LargestReliableMessage() or LargestUnreliableMessage().
+	// larger than its lane's largest: LargestReliableMessage() or LargestUnreliableMessage(). Any number may be sent at
+	// once, such as a whole world to a joining Client. A transport that can't queue a reliable one ends the connection,
+	// with Disconnected at both ends, rather than leave it out.
 	virtual void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) = 0;
 
 	// Closes a connection, telling the peer why. The peer sees Disconnected with this reason.
