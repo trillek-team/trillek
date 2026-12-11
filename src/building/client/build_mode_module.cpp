@@ -446,12 +446,12 @@ void SelectPart(const flecs::world& world, const std::uint32_t index) {
 }
 
 std::vector<flecs::entity> PartMeshes(const flecs::entity part) {
-	if (part.has<engine::render::MeshPrimitive>()) {
+	if (part.has<engine::render::UseMesh>(flecs::Wildcard)) {
 		return {part};
 	}
 	std::vector<flecs::entity> meshes;
 	part.children([&](const flecs::entity child) {
-		if (child.has<engine::render::MeshPrimitive>()) {
+		if (child.has<engine::render::UseMesh>(flecs::Wildcard)) {
 			meshes.push_back(child);
 		}
 	});

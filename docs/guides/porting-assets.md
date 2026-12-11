@@ -39,6 +39,10 @@ the screenshots show it upright, textured, facing +Z (the Avatar body faces -Z, 
   Blender, import with no axis conversion (`forward_axis="Y"`, `up_axis="Z"`), transform the mesh data so Blender
   holds `(z, x, y)`, and export Y-up. The validator reports 0 errors, 0 warnings.
 
+- **The cube, the wedge and the Vidstand** (`assets/models/parts/cube.glb` and `wedge.glb`,
+  `assets/models/vidstand/vidstand_body.glb` and `vidstand_screen.glb`): TEC's `.obj`s, written by `tools/obj-to-glb.py`,
+  since the Framework draws only glTF models. They hold no material, so each prefab names its texture in `albedo`.
+
 - **The hub's screens and computers** (`assets/models/parts/wide_screen.glb` and the rest): cut from the hub's decor
   by `tools/hub/export_blocks.py`, which moves each into its Part's frame (origin at its footprint's center, front
   at -Z) and folds its colors into one atlas, since the Framework draws a mesh with one texture. A screen's mesh is its
@@ -61,7 +65,6 @@ whether a skinned model animates correctly:
   metal.
 - Raylib meshes have no names, so code finds a submesh by material index. A part that needs its own texture (like the
   vidstand screen) is easier as its own file.
-- `LoadOBJ` uploads each mesh twice and logs "Trying to re-load an already loaded mesh". It's harmless.
 
 ## Tooling recipes
 

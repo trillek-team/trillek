@@ -70,20 +70,20 @@ protected:
 	// A left click on the middle of `button`: down for a Frame, then up.
 	void ClickOn(HarnessClient& client, const flecs::entity button) {
 		const auto& rect = button.get<UIRect>().rect;
-		client.Platform().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
+		client.Window().mousePosition = {rect.x + rect.w / 2.0F, rect.y + rect.h / 2.0F};
 		Step();
-		client.Platform().buttonsDown[kLeftButton] = true;
+		client.Window().buttonsDown[kLeftButton] = true;
 		Step();
-		client.Platform().buttonsDown[kLeftButton] = false;
+		client.Window().buttonsDown[kLeftButton] = false;
 		// One more, for the colors, which follow a mode change a Frame later.
 		Step(2);
 	}
 
 	// A press of `key` for a Frame.
 	void Tap(HarnessClient& client, const int key) {
-		client.Platform().keysDown = {key};
+		client.Window().keysDown = {key};
 		Step();
-		client.Platform().keysDown = {};
+		client.Window().keysDown = {};
 		Step();
 	}
 
@@ -109,21 +109,21 @@ protected:
 	// A left click in the middle of the window, off the HUD: the mouse moves there first, since a press the Frame the
 	// pointer leaves a button is still the button's (click capture lags a Frame).
 	void ClickOffHud(HarnessClient& client) {
-		client.Platform().mousePosition = {640.0F, 360.0F};
+		client.Window().mousePosition = {640.0F, 360.0F};
 		Step(2);
-		client.Platform().buttonsDown[kLeftButton] = true;
+		client.Window().buttonsDown[kLeftButton] = true;
 		Step();
-		client.Platform().buttonsDown[kLeftButton] = false;
+		client.Window().buttonsDown[kLeftButton] = false;
 		Step();
 	}
 
 	// Looks at the ground, with the cursor free and Build mode's Root Part chosen, so a click off the HUD places one.
 	void AimAtGround(HarnessClient& client) {
-		client.Platform().SetCursorLocked(true);
-		client.Platform().mouseDelta = {0.0F, 50.0F};
+		client.LockCursor(true);
+		client.Window().mouseDelta = {0.0F, 50.0F};
 		Step(5);
-		client.Platform().mouseDelta = {0.0F, 0.0F};
-		client.Platform().SetCursorLocked(false);
+		client.Window().mouseDelta = {0.0F, 0.0F};
+		client.LockCursor(false);
 		Step(2);
 	}
 };
@@ -314,9 +314,9 @@ TEST_F(Hud, the_keys_still_pick_and_toggle_and_the_highlights_follow) {
 TEST_F(Hud, the_hud_is_anchored_to_the_canvas) {
 	HarnessClient& client = Join();
 	Step();
-	const auto& platform = *client.World().get<engine::platform::PlatformRef>().ptr;
-	const auto width = static_cast<float>(platform.Width());
-	const auto height = static_cast<float>(platform.Height());
+	const auto& canvas = client.World().get<engine::window::Canvas>();
+	const auto width = static_cast<float>(canvas.width);
+	const auto height = static_cast<float>(canvas.height);
 
 	const auto& hotbar = Named(client, "HangarSceneRoot::HudRoot::Hotbar").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(hotbar.x + hotbar.w / 2.0F, width / 2.0F);
@@ -504,11 +504,11 @@ TEST_F(Hud, clicking_a_hub_button_selects_it_and_the_indicator_turns_the_page_wi
 TEST_F(Hud, the_wheel_steps_across_the_pages_and_the_hotbar_follows) {
 	HarnessClient& client = Join();
 	Tap(client, KeyCode::B);
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	const auto wheel = [&](const float y) {
-		client.Platform().wheel = {0.0F, y};
+		client.Window().wheel = {0.0F, y};
 		Step();
-		client.Platform().wheel = {0.0F, 0.0F};
+		client.Window().wheel = {0.0F, 0.0F};
 		Step();
 	};
 
@@ -578,11 +578,11 @@ TEST_F(Hud, a_click_on_the_hud_never_places_a_part_though_the_same_click_off_it_
 
 	// Off the HUD, in the middle of the window, the same aim places a Root Part, so the clicks above had something to
 	// place.
-	client.Platform().mousePosition = {640.0F, 360.0F};
+	client.Window().mousePosition = {640.0F, 360.0F};
 	Step(2);
-	client.Platform().buttonsDown[kLeftButton] = true;
+	client.Window().buttonsDown[kLeftButton] = true;
 	Step();
-	client.Platform().buttonsDown[kLeftButton] = false;
+	client.Window().buttonsDown[kLeftButton] = false;
 	Step(10);
 	EXPECT_EQ(ServerStructures(), before + 1);
 }
@@ -590,55 +590,55 @@ TEST_F(Hud, a_click_on_the_hud_never_places_a_part_though_the_same_click_off_it_
 TEST_F(Hud, the_wheel_steps_the_part_type_wrapping_in_build_mode_with_the_cursor_locked) {
 	HarnessClient& client = Join();
 	Tap(client, KeyCode::B);
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	ASSERT_EQ(Build(client).selected, 0U);
 
-	client.Platform().wheel = {0.0F, -1.0F};
+	client.Window().wheel = {0.0F, -1.0F};
 	Step();
 	EXPECT_EQ(Build(client).selected, 1U);
-	client.Platform().wheel = {0.0F, 0.0F};
+	client.Window().wheel = {0.0F, 0.0F};
 	Step();
 
-	client.Platform().wheel = {0.0F, 1.0F};
+	client.Window().wheel = {0.0F, 1.0F};
 	Step();
-	client.Platform().wheel = {0.0F, 1.0F};
+	client.Window().wheel = {0.0F, 1.0F};
 	Step();
 	EXPECT_EQ(Build(client).selected, building::kPartTypes.size() - 1) << "up from the first wraps to the last";
-	client.Platform().wheel = {0.0F, -1.0F};
+	client.Window().wheel = {0.0F, -1.0F};
 	Step();
 	EXPECT_EQ(Build(client).selected, 0U) << "down from the last wraps to the first";
 }
 
 TEST_F(Hud, the_wheel_steps_nothing_outside_build_mode_with_the_cursor_free_or_with_alt_held) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 
 	// Walk mode.
-	client.Platform().wheel = {0.0F, -1.0F};
+	client.Window().wheel = {0.0F, -1.0F};
 	Step(2);
 	EXPECT_EQ(Build(client).selected, 0U);
 
 	// Build mode, cursor free.
-	client.Platform().SetCursorLocked(false);
-	client.Platform().wheel = {0.0F, 0.0F};
+	client.LockCursor(false);
+	client.Window().wheel = {0.0F, 0.0F};
 	Tap(client, KeyCode::B);
-	client.Platform().wheel = {0.0F, -1.0F};
+	client.Window().wheel = {0.0F, -1.0F};
 	Step(2);
 	EXPECT_EQ(Build(client).selected, 0U);
 
 	// Build mode, cursor locked, Alt held.
-	client.Platform().SetCursorLocked(true);
-	client.Platform().keysDown = {KeyCode::LeftAlt};
+	client.LockCursor(true);
+	client.Window().keysDown = {KeyCode::LeftAlt};
 	Step(2);
 	EXPECT_EQ(Build(client).selected, 0U);
 
 	// The Pause menu open.
-	client.Platform().keysDown = {};
-	client.Platform().wheel = {0.0F, 0.0F};
+	client.Window().keysDown = {};
+	client.Window().wheel = {0.0F, 0.0F};
 	Step();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	client.World().add<movement::MenuOpen>();
-	client.Platform().wheel = {0.0F, -1.0F};
+	client.Window().wheel = {0.0F, -1.0F};
 	Step(2);
 	EXPECT_EQ(Build(client).selected, 0U);
 }
@@ -702,20 +702,20 @@ TEST_F(Hud, the_wire_state_text_follows_wire_mode_and_the_picked_end) {
 
 TEST_F(Hud, the_cursor_tag_says_when_and_why_the_cursor_is_free) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	Step(2);
 	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "");
 
-	client.Platform().SetCursorLocked(false);
+	client.LockCursor(false);
 	Step(2);
 	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "cursor free (RMB)");
 
-	client.Platform().SetCursorLocked(true);
-	client.Platform().keysDown = {KeyCode::LeftAlt};
+	client.LockCursor(true);
+	client.Window().keysDown = {KeyCode::LeftAlt};
 	Step(2);
 	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "CURSOR FREE (Alt)");
 
-	client.Platform().keysDown = {};
+	client.Window().keysDown = {};
 	Step(2);
 	EXPECT_EQ(TextOf(client, "HangarSceneRoot::HudRoot::CursorTag"), "");
 }
@@ -723,8 +723,7 @@ TEST_F(Hud, the_cursor_tag_says_when_and_why_the_cursor_is_free) {
 TEST_F(Hud, the_labels_are_anchored_to_the_canvas) {
 	HarnessClient& client = Join();
 	Step();
-	const auto& platform = *client.World().get<engine::platform::PlatformRef>().ptr;
-	const auto width = static_cast<float>(platform.Width());
+	const auto width = static_cast<float>(client.World().get<engine::window::Canvas>().width);
 
 	const auto& mode = Named(client, "HangarSceneRoot::HudRoot::ModeLabel").get<UIRect>().rect;
 	EXPECT_FLOAT_EQ(mode.x + mode.w / 2.0F, width / 2.0F);

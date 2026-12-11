@@ -23,7 +23,7 @@
 					"scale": [0.5, 0.25, 0.5]
 				},
 				"mesh": {
-					"path": "models/parts/cube.obj"
+					"path": "models/parts/cube.glb"
 				},
 				"material": {
 					"color": [150, 140, 110, 255],

@@ -87,19 +87,32 @@ private:
 
 } // namespace
 
-bool ScriptedPlatform::IsKeyDown(const int key) const { return std::ranges::contains(keysDown, key); }
-
-bool ScriptedPlatform::IsMouseButtonDown(const int button) const {
-	return button >= 0 && button < static_cast<int>(buttonsDown.size())
-		&& buttonsDown[static_cast<std::size_t>(button)];
+engine::window::WindowPoll
+ScriptedWindow::Poll(const engine::input::CursorLock& cursorLock, engine::debug::IDebugUiBackend& debugUi) {
+	auto poll = Window::Poll(cursorLock, debugUi);
+	auto& input = poll.input;
+	for (const int key : keysDown) {
+		input.keys_down.set(static_cast<std::size_t>(key));
+	}
+	input.left_down = buttonsDown[0];
+	input.right_down = buttonsDown[1];
+	input.middle_down = buttonsDown[2];
+	input.position = {.x = mousePosition.x, .y = mousePosition.y};
+	input.delta = {.x = mouseDelta.x, .y = mouseDelta.y};
+	// The same motion unscaled: a headless window is never scaled.
+	input.raw_delta = input.delta;
+	input.wheel = {.x = wheel.x, .y = wheel.y};
+	input.text = std::exchange(textTyped, {});
+	input.cursor_locked = cursorLock.wanted;
+	return poll;
 }
 
-ScriptedPlatform& ScriptedPlatformOf(engine::EngineContext& context) {
-	return static_cast<ScriptedPlatform&>(*context.GetPlatform());
+ScriptedWindow& ScriptedWindowOf(engine::EngineContext& context) {
+	return static_cast<ScriptedWindow&>(*context.GetWindow());
 }
 
 std::unique_ptr<engine::EngineContext> MakeClientWorld() {
-	auto context = std::make_unique<engine::EngineContext>(std::make_unique<ScriptedPlatform>(TRILLEK_ASSET_DIR));
+	auto context = std::make_unique<engine::EngineContext>(std::make_unique<ScriptedWindow>(TRILLEK_ASSET_DIR));
 	flecs::world& world = *context->GetWorld();
 	engine::ecs::SetWorldLogger(world, "client");
 	context->GetModuleRegistry().Import(world, {"physics", "settings"});
@@ -169,6 +182,7 @@ void NetcodeHarness::Step(const int frames) {
 				continue;
 			}
 			client->connection->Poll();
+			engine::window::PollWindow(client->World());
 			engine::fixed_step::RunFrame(client->World(), kFrameSeconds);
 			client->context->GetDeferredTaskQueue().ProcessTasks();
 			client->connection->Flush();

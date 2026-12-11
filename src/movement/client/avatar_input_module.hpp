@@ -19,7 +19,7 @@ struct OwnAvatar {};
 // the Tick:
 // - WASD sets the move axes; opposite keys cancel. In Focus (see FocusModule, which it imports) they're zero.
 // - The cursor lock is InputGateModule's (input_gate.hpp), imported first along with its gate, which zeroes this
-//   Frame's move keys and mouse motion whenever gameplay input is off. The lock is read from the Platform every Frame
+//   Frame's move keys and mouse motion whenever gameplay input is off. The lock is read from the InputSample every Frame
 //   and never cached, because the browser can drop it on its own.
 // - While locked, mouse motion turns (yaw) and pitches the view, and pitch goes to the Avatar's Camera child. In Focus
 //   the yaw goes to the Focus pair's yawOffset instead, which the Camera child takes as its own yaw, so the Avatar's

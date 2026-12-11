@@ -55,7 +55,7 @@ protected:
 		return glm::length(glm::vec2{after.x - before.x, after.z - before.z});
 	}
 
-	static void Hold(HarnessClient& client, std::vector<int> keys) { client.Platform().keysDown = std::move(keys); }
+	static void Hold(HarnessClient& client, std::vector<int> keys) { client.Window().keysDown = std::move(keys); }
 
 	static glm::vec2 OwnAxes(HarnessClient& client) {
 		return client.Connection().OwnAvatar().get<MoveIntent>().axes;
@@ -63,13 +63,13 @@ protected:
 
 	static float OwnYaw(HarnessClient& client) { return client.Connection().OwnAvatar().get<ViewAngles>().yaw; }
 
-	static bool Locked(HarnessClient& client) { return client.Platform().IsCursorLocked(); }
+	static bool Locked(HarnessClient& client) { return client.CursorLocked(); }
 
 	// One right click: down for a Frame, then up.
 	void RightClick(HarnessClient& client) {
-		client.Platform().buttonsDown[kRightButton] = true;
+		client.Window().buttonsDown[kRightButton] = true;
 		Step();
-		client.Platform().buttonsDown[kRightButton] = false;
+		client.Window().buttonsDown[kRightButton] = false;
 		Step();
 	}
 };
@@ -89,9 +89,9 @@ TEST_F(InputGate, the_pause_menu_stops_the_servers_avatar_and_closing_it_lets_it
 
 TEST_F(InputGate, the_pause_menu_stops_the_mouse_turning_the_view) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	client.World().add<MenuOpen>();
-	client.Platform().mouseDelta = {40.0F, 0.0F};
+	client.Window().mouseDelta = {40.0F, 0.0F};
 	Step();
 	const float yaw = OwnYaw(client);
 
@@ -149,10 +149,10 @@ TEST_F(InputGate, the_start_scene_takes_no_movement) {
 TEST_F(InputGate, typing_in_a_focused_text_field_never_moves_the_avatar) {
 	HarnessClient& client = Join();
 	const flecs::entity field = engine::ui::CreateTextInput(client.World(), {.x = 100, .y = 100, .w = 200, .h = 30});
-	client.Platform().mousePosition = {150.0F, 115.0F};
-	client.Platform().buttonsDown[kLeftButton] = true;
+	client.Window().mousePosition = {150.0F, 115.0F};
+	client.Window().buttonsDown[kLeftButton] = true;
 	Step();
-	client.Platform().buttonsDown[kLeftButton] = false;
+	client.Window().buttonsDown[kLeftButton] = false;
 	Step();
 	ASSERT_EQ(client.World().get<engine::ui::UIFocus>().focused, field);
 
@@ -181,19 +181,19 @@ TEST_F(InputGate, a_right_click_toggles_mouselook) {
 
 TEST_F(InputGate, the_mouse_turns_the_view_only_while_the_cursor_is_locked) {
 	HarnessClient& client = Join();
-	client.Platform().mouseDelta = {40.0F, 0.0F};
+	client.Window().mouseDelta = {40.0F, 0.0F};
 	const float yaw = OwnYaw(client);
 	Step(5);
 	EXPECT_FLOAT_EQ(OwnYaw(client), yaw);
 
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	Step(5);
 	EXPECT_NE(OwnYaw(client), yaw);
 }
 
 TEST_F(InputGate, holding_alt_frees_a_locked_cursor_and_releasing_it_relocks) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 
 	Hold(client, {KeyCode::LeftAlt});
 	Step();
@@ -217,7 +217,7 @@ TEST_F(InputGate, releasing_alt_leaves_a_free_cursor_free) {
 
 TEST_F(InputGate, the_pause_menu_frees_the_cursor_and_an_alt_held_across_it_gives_nothing_back) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 	Hold(client, {KeyCode::LeftAlt});
 	Step();
 
@@ -234,7 +234,7 @@ TEST_F(InputGate, the_pause_menu_frees_the_cursor_and_an_alt_held_across_it_give
 
 TEST_F(InputGate, the_pause_menu_frees_a_locked_cursor) {
 	HarnessClient& client = Join();
-	client.Platform().SetCursorLocked(true);
+	client.LockCursor(true);
 
 	client.World().add<MenuOpen>();
 	Step();

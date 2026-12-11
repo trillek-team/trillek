@@ -37,10 +37,10 @@ void AddButton(
 // Covers the screen as `name`, with `text` centered on it, frees the cursor, and returns the top of the button row.
 template<typename Tag>
 float Cover(const flecs::world& world, const char* name, const std::string& text) {
-	auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
-	platform.SetCursorLocked(false);
-	const auto width = static_cast<float>(platform.Width());
-	const auto height = static_cast<float>(platform.Height());
+	world.get_mut<engine::input::CursorLock>().wanted = false;
+	const auto& canvas = world.get<engine::window::Canvas>();
+	const auto width = static_cast<float>(canvas.width);
+	const auto height = static_cast<float>(canvas.height);
 	world.entity(name)
 		.template add<Tag>()
 		.template set<engine::ui::UIRect>({.rect = {.x = 0.0F, .y = 0.0F, .w = width, .h = height}})
@@ -61,9 +61,7 @@ float Cover(const flecs::world& world, const char* name, const std::string& text
 	return (height + kTextHeight) / 2.0F + kButtonGap;
 }
 
-float ScreenWidth(const flecs::world& world) {
-	return static_cast<float>(world.get<engine::platform::PlatformRef>().ptr->Width());
-}
+float ScreenWidth(const flecs::world& world) { return static_cast<float>(world.get<engine::window::Canvas>().width); }
 
 void Show(const flecs::world& world, const std::string& reason) {
 	const float buttonsTop = Cover<DisconnectedOverlay>(world, "DisconnectedOverlay", std::format("Disconnected: {}", reason));

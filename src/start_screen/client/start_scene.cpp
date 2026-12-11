@@ -20,7 +20,7 @@ using engine::ui::UIAnchor;
 // The reason label's tag, so ShowStartScreenReason finds it.
 struct StartScreenReason {};
 
-// Under the Platform's asset directory.
+// Under the AssetRoot.
 constexpr const char* kLogoPath = "logo.jpg";
 
 // The logo's own aspect (2000 x 450), drawn across the top of the canvas.
@@ -86,8 +86,8 @@ void AddField(
 	auto& input = field.get_mut<engine::ui::TextInput>();
 	input.text = text;
 	input.focus_border_color = kTealHover;
-	input.on_change = [field, store](const std::string& edited) {
-		field.world().get_mut<StartScreenFields>().*store = edited;
+	input.on_change = [store](const flecs::entity widget, const std::string& edited) {
+		widget.world().get_mut<StartScreenFields>().*store = edited;
 	};
 	Place(field, form, name, top);
 }
@@ -124,11 +124,11 @@ void StartScene::InitializePipeline(const flecs::world& world) {
 
 void StartScene::Load(flecs::world& world) {
 	const auto& fields = world.get<StartScreenFields>();
-	const auto& platform = *world.get<engine::platform::PlatformRef>().ptr;
+	const auto& canvas = world.get<engine::window::Canvas>();
 
 	// A backdrop over the whole canvas, so the screen is the logo's black rather than the renderer's clear color.
-	const float width = static_cast<float>(platform.Width());
-	const float height = static_cast<float>(platform.Height());
+	const float width = static_cast<float>(canvas.width);
+	const float height = static_cast<float>(canvas.height);
 	sceneRoot_ = engine::ui::CreatePanel(
 					 world,
 					 {.x = 0.0F, .y = 0.0F, .w = width, .h = height},
@@ -136,12 +136,13 @@ void StartScene::Load(flecs::world& world) {
 	)
 					 .set_name("StartSceneRoot");
 
-	logoPath_ = std::format("{}/{}", platform.AssetDirectory(), kLogoPath);
-	logo_ = engine::assets::LoadTexture(world, logoPath_);
 	Place(
 		world.entity()
 			.set<engine::ui::UIRect>({.rect = {.x = 0.0F, .y = 0.0F, .w = kLogoWidth, .h = kLogoHeight}})
-			.set<engine::ui::Image>({.texture = logo_, .fit = engine::ui::FitMode::Fit}),
+			.set<engine::ui::Image>({.fit = engine::ui::FitMode::Fit})
+			.add<engine::ui::ImageTexture>(
+				engine::assets::LoadTexture(world, engine::assets::ResolveAsset(world, kLogoPath))
+			),
 		sceneRoot_,
 		"StartScreenLogo",
 		kLogoTop
@@ -185,10 +186,6 @@ void StartScene::Unload(flecs::world& world) {
 	if (sceneRoot_) {
 		sceneRoot_.destruct();
 		sceneRoot_ = flecs::entity{};
-	}
-	if (logo_ >= 0) {
-		engine::assets::Release(world, engine::assets::AssetType::Texture, logoPath_);
-		logo_ = -1;
 	}
 }
 

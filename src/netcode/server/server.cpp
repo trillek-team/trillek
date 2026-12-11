@@ -74,12 +74,9 @@ Server::Server(
 	std::optional<std::filesystem::path> seedPath
 ) :
 		context_(
-			std::make_unique<engine::EngineContext>(
-				std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
-			)
+			std::make_unique<engine::EngineContext>(std::make_unique<engine::window::Window>(std::move(assetDirectory)))
 		),
-		savePath_(std::move(savePath)),
-		seedPath_(std::move(seedPath)) {
+		savePath_(std::move(savePath)), seedPath_(std::move(seedPath)) {
 	flecs::world& world = *context_->GetWorld();
 	engine::ecs::SetWorldLogger(world, "server");
 	// Before any Module below, as the Client's main does for its world. Flecs' stats components keep one id for the

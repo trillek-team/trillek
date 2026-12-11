@@ -22,7 +22,7 @@
 					"rotation": [0, 3.14159, 0]
 				},
 				"mesh": {
-					"path": "models/vidstand/vidstand_screen.obj"
+					"path": "models/vidstand/vidstand_screen.glb"
 				},
 				"material": {
 					"color": [255, 255, 255, 255],

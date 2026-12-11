@@ -1,92 +1,46 @@
 #include "computers/client/screen_texture_module.hpp"
 
-#include <vector>
-
-
 #include "computers/screen.hpp"
 #include "engine/engine.hpp"
 
 namespace trillek::computers {
 
-namespace {
-
-using engine::platform::Platform;
-using engine::platform::PlatformRef;
-using engine::render::AlbedoMap;
-
-Platform& PlatformOf(const flecs::world& world) { return *world.get<PlatformRef>().ptr; }
-
-// Uploads the Screen's first driven output and swaps its placeholder albedo for it. Runs outside deferral: a deferred
-// remove-then-set of AlbedoMap on one entity batches into a move to the same table, which skips the remove's release.
-void SwapInScreenTexture(const flecs::entity screen, const ScreenOutput& output) {
-	Platform& platform = PlatformOf(screen.world());
-	const int handle = platform.UploadTexture(
-		static_cast<int>(kScreenWidth), static_cast<int>(kScreenHeight), RasterizeScreen(output)
-	);
-	screen.set<ScreenTexture>({.handle = handle, .revision = output.revision});
-	if (handle < 0) {
-		engine::ecs::Log(screen.world())
-			.warn("[ScreenTexture] upload failed for {}; it keeps its placeholder", screen.path().c_str());
-		return;
-	}
-	screen.remove<AlbedoMap>();
-	screen.set<AlbedoMap>({.path = "", .handle = handle});
-}
-
-} // namespace
+using engine::render::Albedo;
 
 ScreenTextureModule::ScreenTextureModule(flecs::world& world) {
 	world.module<ScreenTextureModule>();
 
 	world.component<ScreenTexture>()
-		.member("handle", &ScreenTexture::handle)
+		.member("image", &ScreenTexture::image)
 		.member("revision", &ScreenTexture::revision);
 
-	world.observer<const ScreenTexture>("FreeScreenTexture")
-		.event(flecs::OnRemove)
-		.each([](const flecs::iter& it, size_t, const ScreenTexture& texture) {
-			// At world teardown the Platform may already be gone; its Shutdown has freed every texture by then.
-			const auto* platform = it.world().try_get<PlatformRef>();
-			if (texture.handle >= 0 && platform != nullptr && platform->ptr != nullptr) {
-				platform->ptr->UnloadTexture(texture.handle);
-			}
-		});
-
-	// Immediate, so the swap can suspend deferral. The matches are collected first, because the swap changes the table
-	// of the entity being iterated.
 	world.system<const ScreenOutput>("SwapInScreenTextures")
-		.with<AlbedoMap>()
+		.with<Albedo>(flecs::Wildcard)
 		.without<ScreenTexture>()
 		.kind(flecs::PreStore)
-		.immediate()
-		.run([](flecs::iter& it) {
-			std::vector<flecs::entity> driven;
-			while (it.next()) {
-				const auto output = it.field<const ScreenOutput>(0);
-				for (const auto i : it) {
-					if (output[i].driven) {
-						driven.push_back(it.entity(i));
-					}
-				}
-			}
-			if (driven.empty()) {
+		.each([](const flecs::entity screen, const ScreenOutput& output) {
+			if (!output.driven) {
 				return;
 			}
-			const flecs::world world = it.world();
-			world.defer_suspend();
-			for (const flecs::entity screen : driven) {
-				SwapInScreenTexture(screen, screen.get<ScreenOutput>());
-			}
-			world.defer_resume();
+			const flecs::entity image = engine::assets::CreateImage(
+				screen.world(),
+				static_cast<int>(kScreenWidth),
+				static_cast<int>(kScreenHeight),
+				RasterizeScreen(output)
+			);
+			image.add<engine::assets::OwnedBy>(screen);
+			screen.add<Albedo>(image);
+			screen.set<ScreenTexture>({.image = image, .revision = output.revision});
 		});
 
 	world.system<const ScreenOutput, ScreenTexture>("UpdateScreenTextures")
 		.kind(flecs::PreStore)
 		.each([](const flecs::iter& it, size_t, const ScreenOutput& output, ScreenTexture& texture) {
-			if (texture.handle < 0 || output.revision == texture.revision) {
+			if (output.revision == texture.revision) {
 				return;
 			}
-			PlatformOf(it.world()).UpdateTexture(texture.handle, RasterizeScreen(output));
+			// Through the stage this system runs on, not the one the entity was kept from.
+			engine::assets::UpdateImage(it.world().entity(texture.image), RasterizeScreen(output));
 			texture.revision = output.revision;
 		});
 }

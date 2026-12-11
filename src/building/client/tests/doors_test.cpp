@@ -176,9 +176,9 @@ TEST_F(DoorsTest, e_on_the_aimed_door_opens_it_and_e_again_closes_it_in_every_wo
 	EXPECT_EQ(hint(), "E: open");
 
 	const auto pressE = [&] {
-		alice.Platform().keysDown = {engine::input::KeyCode::E};
+		alice.Window().keysDown = {engine::input::KeyCode::E};
 		Step();
-		alice.Platform().keysDown = {};
+		alice.Window().keysDown = {};
 		Step(30);
 	};
 	pressE();
@@ -246,9 +246,9 @@ TEST_F(DoorsTest, removing_an_open_door_takes_its_sliding_panel_with_it) {
 	SetRemoveMode(alice.World(), true);
 	Step(5);
 	ASSERT_EQ(aim::AimedEntity(alice.World()), Seen(alice.World()).part) << "alice isn't aiming at the Door";
-	alice.Platform().buttonsDown[0] = true;
+	alice.Window().buttonsDown[0] = true;
 	Step();
-	alice.Platform().buttonsDown[0] = false;
+	alice.Window().buttonsDown[0] = false;
 	Step(60);
 	EXPECT_FALSE(Seen(alice.World()).part) << "the Door is still there";
 	EXPECT_FALSE(alice.World().is_alive(panelId)) << "the panel outlived its Door";

@@ -5,7 +5,7 @@
 			"connection_points": ["bottom", "back"]
 		},
 		"mesh": {
-			"path": "models/parts/wedge.obj"
+			"path": "models/parts/wedge.glb"
 		},
 		"material": {
 			"color": [150, 200, 255, 255],

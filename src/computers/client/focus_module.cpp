@@ -204,9 +204,9 @@ std::string HintText(const flecs::world& world, const OwnAvatarQuery& avatars) {
 	);
 }
 
-void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::platform::Platform& platform) {
-	rect.rect.x = (static_cast<float>(platform.Width()) - rect.rect.w) / 2.0F;
-	rect.rect.y = static_cast<float>(platform.Height()) - kHintTopFromBottom;
+void PlaceAtBottomCenter(engine::ui::UIRect& rect, const engine::window::Canvas& canvas) {
+	rect.rect.x = (static_cast<float>(canvas.width) - rect.rect.w) / 2.0F;
+	rect.rect.y = static_cast<float>(canvas.height) - kHintTopFromBottom;
 }
 
 // Seconds the camera takes to ease to the framing, and back.
@@ -377,7 +377,7 @@ FocusModule::FocusModule(flecs::world& world) {
 			const auto world = it.world();
 			label.text = HintText(world, avatars);
 			element.visible = !label.text.empty();
-			PlaceAtBottomCenter(rect, *world.get<engine::platform::PlatformRef>().ptr);
+			PlaceAtBottomCenter(rect, world.get<engine::window::Canvas>());
 		});
 }
 

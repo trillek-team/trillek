@@ -71,8 +71,7 @@ std::string NextDisk(const std::span<const std::string> shipped, const std::stri
 
 const std::vector<std::string>& ShippedDisksOf(const flecs::world& world) {
 	static const std::vector<std::string> kNone;
-	const auto* platform = world.try_get<engine::platform::PlatformRef>();
-	if (platform == nullptr || platform->ptr == nullptr) {
+	if (!engine::ecs::HasSingleton<engine::window::AssetRoot>(world)) {
 		return kNone;
 	}
 	auto& list = world.ensure<ShippedDiskList>();

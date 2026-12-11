@@ -10,8 +10,8 @@ The Framework comes in through CMake `FetchContent`, pinned to a Framework relea
 Between tags the pin may be a commit SHA (with `GIT_SHALLOW FALSE`, since a shallow fetch can't reach one); go back to
 a tag, and `GIT_SHALLOW TRUE`, once the Framework cuts it.
 
-To take a newer Framework, bump `GIT_TAG` and set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's
-at that tag, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
+To take a newer Framework, bump `GIT_TAG`, set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's at
+that tag, and copy its `vcpkg-ports/` over Trillek's, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
 `build/<preset>/_deps/game_framework-*` and configure again.
 Delete the `-subbuild` and `-tmp` dirs too if the configure still fails to populate, and pass
 `-DFETCHCONTENT_FULLY_DISCONNECTED=OFF` once if a failed configure left it cached ON.
@@ -25,6 +25,10 @@ file names.
 
 Dependencies come from vcpkg, with `VCPKG_ROOT` pointing at a bootstrapped checkout. `vcpkg.json` lists the
 Framework's dependencies too, because vcpkg doesn't read a `FetchContent` subproject's manifest.
+
+`vcpkg-ports/raylib` is an unchanged copy of the Framework's port, for the same reason: vcpkg runs before the Framework
+is fetched. It builds Raylib without its audio module, since the Framework plays audio on miniaudio. Its `portfile.cmake`
+says when it can go.
 
 GameNetworkingSockets comes from vcpkg and links privately into `trillek_game`, so only `src/netcode/gns_transport.cpp`
 can include its headers (ADR 0007). On a cold vcpkg cache it adds several minutes to the first configure, building

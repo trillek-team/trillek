@@ -49,18 +49,43 @@ A Module that only a Client's world imports, never a Server's. _Avoid_: client-s
 ## Framework
 
 **EngineContext**:
-The Framework's root object: it owns a `flecs::world` and its Platform, imports the Framework's Modules in dependency
-order, and exposes non-owning handles as Singletons so any system can reach them without a global. _Avoid_: engine root,
+The Framework's root object: it owns a `flecs::world`, its Window and its Renderer, imports the Framework's Modules in
+dependency order, and exposes non-owning handles as Singletons so any system can reach them without a global. _Avoid_: engine root,
 engine manager
 
 **Module**:
 A C++ class imported into a world with `world.import<T>()`. Its constructor registers its components, systems and
 observers, and imports the Modules it depends on. _Avoid_: plugin, subsystem, manager
 
-**Platform**:
-The interface (`engine::platform::Platform`) over Raylib and every windowing, rendering and input call. Game code calls
-the Platform, never Raylib, so it runs headless in tests and on the Dedicated Server. _Avoid_: backend, Raylib wrapper,
-renderer
+**Window**:
+The surface a Client is shown in, and its link to the OS: its size and fullscreen state, how often Frames are paced, and
+each Frame's input, handed over as an Input Sample. A headless world's Window, as in tests and on a Server, has no
+surface. It doesn't draw. _Avoid_: platform, display, screen
+
+**Canvas**:
+The fixed-size surface the Client lays out its 2D drawing and UI on, 1280 by 720 in its own units and fitted into the
+Window. The mouse is reported in Canvas units. _Avoid_: screen, window size, resolution
+
+**Input Sample**:
+One Frame's input as the Window read it, including whether the Window holds the Cursor Lock. The Framework copies it
+into the input state gameplay reads, leaving out what the UI captured. _Avoid_: input event, raw input
+
+**Cursor Lock**:
+The Window hiding the cursor and reporting the mouse's movement without bounds, for mouselook. The Client asks for it,
+and the next Frame's Input Sample says whether the Window holds it. _Avoid_: cursor capture, mouse grab
+
+**Renderer**:
+The Framework's code that draws each Frame from what its systems gathered out of the world, and the only code that talks
+to a graphics API. A headless world has none. _Avoid_: render backend, Window (the Window doesn't draw)
+
+**Asset**:
+Something loaded or made once and used by many entities: an image, mesh, animation set, font, sound or music. It is an
+entity holding the data on the CPU, found by its file path. A **runtime Asset**, such as a driven Screen's image, is made
+in code: it has no path, and goes with whoever made it. _Avoid_: resource, handle
+
+**Asset Role**:
+The part an Asset plays for the entity that uses it, such as albedo, mesh or sound: a relationship from the user to the
+Asset. _Avoid_: slot, asset type
 
 **Scene**:
 A distinct screen or game state, such as the Start screen or the hangar: a C++ class deriving from the Framework's
@@ -81,7 +106,7 @@ systems, and a fixed-step Pipeline that each Tick runs. _Avoid_: system pipeline
 
 **Phase**:
 The slot within a Pipeline that decides when a system runs relative to others, set with `.kind(phase)`: the Flecs
-phases plus the Framework's `OnUI` (2D on top of 3D) and `OnDebugUI`. _Avoid_: stage, step
+phases plus the Framework's `OnUI` (2D on top of 3D), `OnUIFlush` (which draws that 2D) and `OnDebugUI`. _Avoid_: stage, step
 
 **Tag**:
 A zero-size component used only for filtering. A component that carries data is never called a Tag. _Avoid_: marker,

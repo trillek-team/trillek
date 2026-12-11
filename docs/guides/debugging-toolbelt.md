@@ -141,9 +141,10 @@ Each line names the world that wrote it after the timestamp: `[client]` or `[ser
 since its Integrated Server writes to the same file. Lines from code with no world in reach, which is most of the
 Framework's for now and all of Flecs', say `[default]`.
 
-A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Failed to load asset` for
-each model, texture and sound (a headless Platform loads none), `Unknown component` for the level key only a Client
-Module registers (`focus_hint`, `crosshair`), and bob's unbound `AnimationPlayer`.
+A Server's world logs a handful of warnings as it loads the hangar, which are expected: `Skipping unsupported member`
+from the script bindings, `Unknown component` for the level keys only a Client Module registers (`crosshair`,
+`focus_hint`, `slots_panel`), and `No camera found`, since it has none. It reads models and images like a Client, so a
+`Failed to load` or `No triangles read` names a missing or unreadable asset.
 
 ## Timings
 

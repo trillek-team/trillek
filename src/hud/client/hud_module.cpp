@@ -242,7 +242,7 @@ void UpdateHudText(const flecs::world& world) {
 		: build.active            ? HudMode::Build
 								  : HudMode::Walk;
 	const auto& cursor = world.get<movement::CursorState>();
-	const bool locked = world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked();
+	const bool locked = world.get<engine::input::InputSample>().cursor_locked;
 
 	SetText(world.lookup("HangarSceneRoot::HudRoot::ModeLabel"), HudModeName(mode));
 	SetText(world.lookup("HangarSceneRoot::HudRoot::WireState"), HudWireState(mode == HudMode::Wire, wire.first.has_value()));
@@ -298,9 +298,12 @@ void StepPartWithWheel(const flecs::entity avatar) {
 	const flecs::world world = avatar.world();
 	const auto& mode = world.get<BuildMode>();
 	const float wheel = world.get<engine::input::InputState>().mouse.scroll.y;
-	if (!mode.active || wheel == 0.0F || avatar.has<computers::Focus>(flecs::Wildcard) ||
-		movement::GameplayInputClosed(world) || world.get<movement::CursorState>().altHeld ||
-		!world.get<engine::platform::PlatformRef>().ptr->IsCursorLocked()) {
+	if (!mode.active
+		|| wheel == 0.0F
+		|| avatar.has<computers::Focus>(flecs::Wildcard)
+		|| movement::GameplayInputClosed(world)
+		|| world.get<movement::CursorState>().altHeld
+		|| !world.get<engine::input::InputSample>().cursor_locked) {
 		return;
 	}
 	const auto count = static_cast<std::uint32_t>(building::kPartTypes.size());

@@ -57,14 +57,14 @@ if (BUILD_TESTING)
     list(FILTER TRILLEK_CLIENT_TESTS INCLUDE REGEX ${TRILLEK_TESTS_REGEX})
     list(FILTER TRILLEK_CLIENT_TESTS INCLUDE REGEX ${TRILLEK_CLIENT_REGEX})
 
-    # The Computer tests boot the ROMs in Trillek's assets/ headless, through the Framework's HeadlessPlatform.
+    # The Computer tests boot the ROMs in Trillek's assets/ headless.
     add_trillek_test(trillek_game_test trillek_game ${TRILLEK_GAME_TESTS})
     target_compile_definitions(trillek_game_test PRIVATE TRILLEK_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
     # Device tests plug Trillek's library devices (computers/server/*_device.hpp) into a bare VComputer, so they see the
     # library's headers, SYSTEM as above.
     target_include_directories(trillek_game_test SYSTEM PRIVATE ${trillek_vcomputer_SOURCE_DIR}/include)
 
-    # Headless Client worlds through the Framework's HeadlessPlatform. The Netcode Harness loads the hangar from
+    # Headless Client worlds on a scripted Window. The Netcode Harness loads the hangar from
     # Trillek's assets/ into a Server and its Clients.
     add_trillek_test(trillek_client_test trillek_client ${TRILLEK_CLIENT_TESTS})
     target_compile_definitions(trillek_client_test PRIVATE TRILLEK_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")

@@ -5,7 +5,7 @@
 			"connection_points": ["top", "bottom", "left", "right", "front", "back"]
 		},
 		"mesh": {
-			"path": "models/parts/cube.obj"
+			"path": "models/parts/cube.glb"
 		},
 		"material": {
 			"color": [230, 230, 230, 255],

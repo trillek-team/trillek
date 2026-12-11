@@ -32,7 +32,7 @@ struct SessionTransports {
 
 // What every Session in one run of the Client starts from. It lasts the run (ADR 0011).
 struct SessionSetup {
-	// Where the Integrated Server finds the level, as the Platform's AssetDirectory() reports it.
+	// Where the Integrated Server finds the level: the Client world's AssetRoot.
 	std::string assetDirectory;
 	// Where the Integrated Server serves the Flecs REST API, if anywhere.
 	std::optional<RestApi> integratedRestApi;

@@ -122,9 +122,9 @@ TEST_F(Door3x3Test, e_opens_and_closes_it_in_every_world_its_panels_sliding_side
 	ASSERT_EQ(aim::AimedEntity(alice.World()), PartIn(alice.World())) << "alice isn't aiming at the Door";
 
 	const auto pressE = [&] {
-		alice.Platform().keysDown = {engine::input::KeyCode::E};
+		alice.Window().keysDown = {engine::input::KeyCode::E};
 		Step();
-		alice.Platform().keysDown = {};
+		alice.Window().keysDown = {};
 		Step(60);
 	};
 	pressE();
