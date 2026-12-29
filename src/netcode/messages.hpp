@@ -116,8 +116,8 @@ struct StampedCommand {
 };
 
 // The Client's unreliable message, once per Frame: every Input Command the Server hasn't yet said it applied, up to
-// CommandConfig::redundancy of the newest, and the acknowledgement, the Server Tick of the newest Snapshot send the
-// Client received whole.
+// CommandConfig::redundancy of the newest and as many as fit the transport's largest unreliable message, and the
+// acknowledgement, the Server Tick of the newest Snapshot send the Client received whole.
 struct InputCommands {
 	std::optional<std::uint64_t> acknowledged;
 	std::vector<StampedCommand> commands;

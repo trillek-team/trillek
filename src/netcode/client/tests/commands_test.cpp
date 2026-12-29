@@ -150,8 +150,31 @@ TEST_F(Commands, under_loss_sends_split_across_messages_still_converge) {
 	Step(60);
 
 	EXPECT_LE(walker.LargestUnreliableReceived(), 520U);
+	EXPECT_LE(walker.LargestUnreliableSent(), 520U);
 	ExpectSamePlace(AvatarNamed(watcher.World(), OwnId(walker)), Served(walker));
 	ExpectSamePlace(AvatarNamed(walker.World(), OwnId(watcher)), Served(watcher));
+}
+
+// 200 ms of lag leaves more Input Commands unacknowledged than one message holds.
+TEST_F(Commands, more_unacknowledged_input_than_one_message_holds_still_reaches_the_server) {
+	HarnessClient& client = AddClient({.conditioner = {.lag = 200ms}});
+	client.World().get_mut<CommandConfig>().redundancy = 60;
+	StepUntilAnswered(client);
+	Step(30);
+	const flecs::entity own = client.Connection().OwnAvatar();
+	ASSERT_TRUE(own);
+	const glm::vec3 start = own.get<Transform>().position;
+
+	Hold(client, "W");
+	Step(40);
+	Hold(client, "");
+	Step(60);
+
+	EXPECT_LE(client.LargestUnreliableSent(), kInMemoryLargestUnreliableMessage);
+	EXPECT_GT(client.LargestUnreliableSent(), kInMemoryLargestUnreliableMessage * 3 / 4)
+		<< "the input fits one message with room to spare, so this test no longer fills one";
+	EXPECT_GT(glm::length(own.get<Transform>().position - start), 2.0F) << "the Client's Avatar walked";
+	ExpectSamePlace(Served(client), own);
 }
 
 TEST_F(Commands, after_the_first_acknowledgement_snapshots_are_delta_updates) {

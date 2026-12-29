@@ -28,6 +28,7 @@
 #include "netcode/client/tests/netcode_harness.hpp"
 #include "netcode/in_memory_transport.hpp"
 #include "netcode/netcode_module.hpp"
+#include "tests/temp_directory.hpp"
 
 namespace trillek::netcode {
 namespace {
@@ -35,8 +36,6 @@ namespace {
 using engine::spatial::Transform;
 
 constexpr float kFrameSeconds = 1.0F / 60.0F;
-// Clear of the Games' ports, so a test run beside a Game doesn't fight it for the socket.
-constexpr std::uint16_t kTestHostPort = 27891;
 // The spec's tolerance: within a centimeter.
 constexpr float kSamePlace = 0.01F;
 
@@ -62,7 +61,7 @@ protected:
 	}
 
 	Session Start(const PlayMode mode) {
-		auto session = StartSession(World(), MakeSetup(), {.mode = mode, .hostPort = kTestHostPort});
+		auto session = StartSession(World(), MakeSetup(), {.mode = mode, .hostPort = hostPort});
 		EXPECT_TRUE(session.has_value()) << session.error();
 		return std::move(*session);
 	}
@@ -171,6 +170,9 @@ protected:
 
 	std::unique_ptr<engine::EngineContext> context = MakeClientWorld();
 	std::optional<std::filesystem::path> savePath;
+	// Clear of the Games' ports, so a test run beside a Game doesn't fight it for the socket. A second test that hosts
+	// sets its own, because ctest may run both at once.
+	std::uint16_t hostPort = 27891;
 };
 
 class EachPlayMode : public Sessions, public testing::WithParamInterface<PlayMode> {};
@@ -186,6 +188,7 @@ TEST_P(EachPlayMode, ending_a_session_leaves_nothing_of_it_in_the_clients_world)
 }
 
 TEST_P(EachPlayMode, a_second_session_plays_as_the_first_did) {
+	hostPort = 27892;
 	Session first = Start(GetParam());
 	JoinAndSettle(first);
 	ExpectPredictionWorks(first);
@@ -237,9 +240,8 @@ TEST_F(Sessions, a_refused_session_ends_clean_and_the_next_joins) {
 }
 
 TEST_F(Sessions, an_offline_session_is_saved_as_it_ends_and_the_next_one_loads_it) {
-	savePath = std::filesystem::temp_directory_path() / "trillek_session_test" / "save.json";
-	std::filesystem::remove_all(savePath->parent_path());
-	std::filesystem::create_directories(savePath->parent_path());
+	const tests::TempDirectory directory;
+	savePath = directory.Path() / "save.json";
 
 	Session first = Start(PlayMode::Offline);
 	JoinAndSettle(first);
@@ -257,13 +259,11 @@ TEST_F(Sessions, an_offline_session_is_saved_as_it_ends_and_the_next_one_loads_i
 	JoinAndSettle(second);
 	ExpectSamePlace(PositionOf(second.Connection().OwnAvatar()), walkedTo);
 	EndSession(World(), std::move(second));
-	std::filesystem::remove_all(savePath->parent_path());
 }
 
 TEST_F(Sessions, a_part_placed_in_one_session_is_there_in_the_next) {
-	savePath = std::filesystem::temp_directory_path() / "trillek_session_part_test" / "save.json";
-	std::filesystem::remove_all(savePath->parent_path());
-	std::filesystem::create_directories(savePath->parent_path());
+	const tests::TempDirectory directory;
+	savePath = directory.Path() / "save.json";
 
 	Session first = Start(PlayMode::Offline);
 	JoinAndSettle(first);
@@ -281,7 +281,6 @@ TEST_F(Sessions, a_part_placed_in_one_session_is_there_in_the_next) {
 	EXPECT_EQ(RootsAt(ServerOf(second).World(), root), before + 1) << "the Part wasn't saved, or wasn't loaded";
 	EXPECT_EQ(RootsAt(World(), root), before + 1) << "the Part was loaded but never replicated";
 	EndSession(World(), std::move(second));
-	std::filesystem::remove_all(savePath->parent_path());
 }
 
 } // namespace

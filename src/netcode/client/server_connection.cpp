@@ -172,7 +172,13 @@ void ServerConnection::Flush() {
 		.acknowledged = history.newestServerTick,
 		.commands = {outgoing.inputs.begin(), outgoing.inputs.end()},
 	};
-	transport->Send(connection, Lane::Unreliable, EncodeMessage(message));
+	auto payload = EncodeMessage(message);
+	// The oldest go first: the Server has most likely had them already.
+	while (payload.size() > transport->LargestUnreliableMessage() && message.commands.size() > 1) {
+		message.commands.erase(message.commands.begin());
+		payload = EncodeMessage(message);
+	}
+	transport->Send(connection, Lane::Unreliable, payload);
 }
 
 } // namespace trillek::netcode

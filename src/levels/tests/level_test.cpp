@@ -8,6 +8,7 @@
 
 #include "engine/engine.hpp"
 #include "levels/level.hpp"
+#include "tests/temp_directory.hpp"
 
 namespace trillek::levels {
 namespace {
@@ -15,18 +16,11 @@ namespace {
 // A headless world whose asset directory is a fresh temporary one, so a test writes the level it loads.
 class LevelLoading : public testing::Test {
 protected:
-	LevelLoading() :
-			assets(std::filesystem::temp_directory_path() / "trillek_level_test"),
-			context(MakeContext(assets)),
-			world(*context->GetWorld()) {
-		world.import<LevelsModule>();
-	}
-
-	~LevelLoading() override { std::filesystem::remove_all(assets); }
+	LevelLoading() : context(MakeContext(assets.Path())), world(*context->GetWorld()) { world.import<LevelsModule>(); }
 
 	void WriteAsset(const std::string& path, const std::string& text) const {
-		std::filesystem::create_directories((assets / path).parent_path());
-		std::ofstream(assets / path) << text;
+		std::filesystem::create_directories((assets.Path() / path).parent_path());
+		std::ofstream(assets.Path() / path) << text;
 	}
 
 	static int CountChildren(const flecs::entity parent) {
@@ -35,14 +29,12 @@ protected:
 		return count;
 	}
 
-	std::filesystem::path assets;
+	tests::TempDirectory assets;
 	std::unique_ptr<engine::EngineContext> context;
 	flecs::world& world;
 
 private:
 	static std::unique_ptr<engine::EngineContext> MakeContext(const std::filesystem::path& assets) {
-		std::filesystem::remove_all(assets);
-		std::filesystem::create_directories(assets);
 		return std::make_unique<engine::EngineContext>(
 			std::make_unique<engine::window::Window>(assets.generic_string())
 		);

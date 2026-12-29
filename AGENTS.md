@@ -32,6 +32,7 @@ Code is organized by feature (ADR 0006):
   beside its own world as its Integrated Server, and the Dedicated Server is one stepped alone
 - `src/<feature>/server/` and `src/<feature>/client/`: Server-only and Client-only code, never at a feature's root
 - `src/<feature>/tests/` (or `server/tests/`, `client/tests/`): GTest, next to the code they cover
+- `src/tests/`: helpers any feature's tests may use
 - `apps/client/` and `apps/dedicated_server/`: the two thin executables
 - `assets/`: game data; `docs/`: ADRs and guides
 

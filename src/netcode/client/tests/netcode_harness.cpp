@@ -27,9 +27,10 @@ namespace {
 
 constexpr float kFrameSeconds = 1.0F / 60.0F;
 
-// Passes everything through, noting what the Server's unreliable messages say, and drops what the Client sends on
-// the unreliable lane while the harness asks. While the harness asks, it also holds back every reliable message after
-// the Welcome, delivering them in order once it stops, so Snapshot messages arrive ahead of them.
+// Passes everything through, noting what the Server's unreliable messages say and how large the Client's are, and
+// drops what the Client sends on the unreliable lane while the harness asks. While the harness asks, it also holds back
+// every reliable message after the Welcome, delivering them in order once it stops, so Snapshot messages arrive ahead
+// of them.
 class Recorder final : public Transport {
 public:
 	Recorder(std::unique_ptr<Transport> inner, std::shared_ptr<HarnessClient::Record> record) :
@@ -41,6 +42,9 @@ public:
 	void Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) override {
 		if (lane == Lane::Unreliable && record->blockUnreliableSends) {
 			return;
+		}
+		if (lane == Lane::Unreliable) {
+			record->largestUnreliableSent = std::max(record->largestUnreliableSent, payload.size());
 		}
 		inner->Send(connection, lane, payload);
 	}

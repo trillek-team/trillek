@@ -15,6 +15,7 @@
 #include <flecs.h>
 #include <nlohmann/json.hpp>
 
+#include "avatar/avatar_module.hpp"
 #include "building/door.hpp"
 #include "building/drive.hpp"
 #include "building/part.hpp"
@@ -25,11 +26,11 @@
 #include "computers/computer_module.hpp"
 #include "computers/drive.hpp"
 #include "computers/screen.hpp"
-#include "avatar/avatar_module.hpp"
 #include "computers/server/computer_server_module.hpp"
 #include "computers/server/drive_device.hpp"
 #include "engine/engine.hpp"
 #include "netcode/server/server.hpp"
+#include "tests/temp_directory.hpp"
 
 using trillek::computers::ComputerFault;
 using trillek::computers::ComputerRuntime;
@@ -61,18 +62,9 @@ std::string ReadFile(const std::filesystem::path& path) {
 	return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-// A scratch directory for the Seed and the save, emptied at both ends.
+// A temporary directory for the Seed and the save.
 class ServerSeed : public testing::Test {
 protected:
-	void SetUp() override {
-		directory = std::filesystem::temp_directory_path() / "trillek_server_seed_test";
-		std::filesystem::remove_all(directory);
-		std::filesystem::create_directories(directory);
-		save = directory / "save.json";
-		seed = directory / "seed.json";
-	}
-	void TearDown() override { std::filesystem::remove_all(directory); }
-
 	// Writes a save document at `path` holding one Structure whose root Part stands at x = `x`, by saving a Server that
 	// holds just that.
 	void WriteWorldAt(const std::filesystem::path& path, const float x) {
@@ -88,7 +80,9 @@ protected:
 		std::ofstream(path, std::ios::binary) << text;
 	}
 
-	std::filesystem::path directory, save, seed;
+	trillek::tests::TempDirectory directory;
+	std::filesystem::path save = directory.Path() / "save.json";
+	std::filesystem::path seed = directory.Path() / "seed.json";
 };
 
 } // namespace
@@ -126,8 +120,8 @@ TEST_F(ServerSeed, an_autosave_leaves_the_seed_unchanged_and_the_next_server_loa
 	EXPECT_EQ(ReadFile(seed), seedBefore);
 
 	std::filesystem::remove(seed);
-	WriteWorldAt(directory / "other.json", 33.0F);
-	Server next(TRILLEK_ASSET_DIR, std::nullopt, save, directory / "other.json");
+	WriteWorldAt(directory.Path() / "other.json", 33.0F);
+	Server next(TRILLEK_ASSET_DIR, std::nullopt, save, directory.Path() / "other.json");
 
 	EXPECT_FALSE(next.LoadError());
 	EXPECT_EQ(StructureOriginsX(next.World()), std::vector<float>{11.0F}) << "the next Server didn't load the save";

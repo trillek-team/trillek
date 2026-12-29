@@ -144,4 +144,7 @@ the next reader. New domain terms go in the glossary rather than becoming new sy
 - Test behavior a player, designer or caller would notice, through a public seam, with behavior-named `TEST`s.
   Take expected values from the spec or a worked example rather than recomputing them the way the code does.
 - Each feature keeps its tests in its own `tests/` (Client code's in `client/tests/`), and one `ctest` run covers
-  everything.
+  everything. What any feature's tests may use is in `src/tests/`.
+- `ctest -j` runs each test in its own process, several at once, so tests share nothing outside it. One that writes
+  files writes them in a `TempDirectory` (`src/tests/temp_directory.hpp`), never at a fixed path, and no two tests
+  listen on the same port.

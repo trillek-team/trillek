@@ -1,10 +1,13 @@
 // The transport contract suite: what every transport behind the seam promises, proven the same way for each. A new
-// transport is trusted once it joins the list at the bottom. This is the only GTest that touches GameNetworkingSockets, and the only one that opens a UDP port.
+// transport is trusted once it joins the list at the bottom.
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <functional>
+#include <memory>
 #include <ostream>
+#include <random>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -31,11 +34,20 @@ struct TransportKind {
 	std::chrono::milliseconds betweenPolls;
 };
 
-// GNS over UDP on localhost. Each pair listens on a port of its own, so two pairs open at once never meet.
-std::uint16_t g_udpPort = 27850;
+// The port the newest GNS UDP pair listens on.
+std::uint16_t g_udpPort = 0;
 
+// GNS over UDP on localhost. Each pair listens on a random port, and tries another if that one is taken, so pairs open
+// at once never meet, in this process or in the others ctest runs beside it.
 TransportPair MakeGnsUdpPair() {
-	auto listening = MakeGnsListener(++g_udpPort);
+	// Above the Games' ports and below the ones systems hand out themselves.
+	std::uniform_int_distribution<int> ports(28000, 32000);
+	std::random_device random;
+	std::expected<std::unique_ptr<Transport>, std::string> listening;
+	for (int attempt = 0; attempt < 10 && (attempt == 0 || !listening); ++attempt) {
+		g_udpPort = static_cast<std::uint16_t>(ports(random));
+		listening = MakeGnsListener(g_udpPort);
+	}
 	EXPECT_TRUE(listening.has_value()) << listening.error();
 	auto connecting = MakeGnsClient();
 	EXPECT_TRUE(connecting.has_value()) << connecting.error();
@@ -316,29 +328,40 @@ TEST(GnsUdpTransport, AConnectionThatCannotQueueAReliableMessageEndsAtBothEnds) 
 	EXPECT_EQ(clientReason, serverReason);
 }
 
-INSTANTIATE_TEST_SUITE_P(Transports, TransportContract,
-		testing::Values(TransportKind{.name = "InMemory",
-								.makePair = [] { return MakeInMemoryPair(); },
-								.address = [] { return std::string("loopback"); },
-								.pollAttempts = 2,
-								.betweenPolls = std::chrono::milliseconds{0}},
-				TransportKind{.name = "GnsSocketPair",
-						.makePair =
-								[] {
-									auto pair = MakeGnsSocketPair();
-									EXPECT_TRUE(pair.has_value()) << pair.error();
-									return pair ? std::move(*pair) : TransportPair{};
-								},
-						.address = [] { return std::string("loopback"); },
-						.pollAttempts = 2000,
-						.betweenPolls = std::chrono::milliseconds{1}},
-				TransportKind{.name = "GnsUdp",
-						.makePair = MakeGnsUdpPair,
-						// The port the newest pair listens on, which the test's own pair is.
-						.address = [] { return "localhost:" + std::to_string(g_udpPort); },
-						.pollAttempts = 5000,
-						.betweenPolls = std::chrono::milliseconds{1}}),
-		[](const testing::TestParamInfo<TransportKind>& info) { return info.param.name; });
+INSTANTIATE_TEST_SUITE_P(
+	Transports,
+	TransportContract,
+	testing::Values(
+		TransportKind{
+			.name = "InMemory",
+			.makePair = [] { return MakeInMemoryPair(); },
+			.address = [] { return std::string("loopback"); },
+			.pollAttempts = 2,
+			.betweenPolls = std::chrono::milliseconds{0}
+		},
+		TransportKind{
+			.name = "GnsSocketPair",
+			.makePair =
+				[] {
+					auto pair = MakeGnsSocketPair();
+					EXPECT_TRUE(pair.has_value()) << pair.error();
+					return pair ? std::move(*pair) : TransportPair{};
+				},
+			.address = [] { return std::string("loopback"); },
+			.pollAttempts = 2000,
+			.betweenPolls = std::chrono::milliseconds{1}
+		},
+		TransportKind{
+			.name = "GnsUdp",
+			.makePair = MakeGnsUdpPair,
+			// The newest pair is the test's own.
+			.address = [] { return "localhost:" + std::to_string(g_udpPort); },
+			.pollAttempts = 5000,
+			.betweenPolls = std::chrono::milliseconds{1}
+		}
+	),
+	[](const testing::TestParamInfo<TransportKind>& info) { return info.param.name; }
+);
 
 } // namespace
 } // namespace trillek::netcode

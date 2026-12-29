@@ -28,7 +28,8 @@ namespace {
 using netcode::PlayMode;
 
 constexpr float kFrameSeconds = 1.0F / 60.0F;
-// Clear of the Games' ports and the Session tests' 27891, so a run beside either doesn't fight it for the socket.
+// Clear of the Games' ports and the Session tests' 27891 and 27892, so a run beside either doesn't fight it for the
+// socket.
 constexpr std::uint16_t kTestHostPort = 27893;
 constexpr int kLeftButton = 0;
 
