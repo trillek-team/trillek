@@ -323,7 +323,7 @@ FocusModule::FocusModule(flecs::world& world) {
 		.write<InputState>()
 		.write<netcode::OutgoingCommands>()
 		.write<LastFocusCommand>()
-		.each([](flecs::iter& it, const size_t i) { UpdateAvatarFocus(it.world(), it.entity(i)); })
+		.each([](flecs::iter& it, const size_t i) { UpdateAvatarFocus(it.stage(), it.entity(i)); })
 		// In the Frame sample beside SampleAvatarInput, which reads the Focus pair it adds or removes.
 		.add<engine::ecs::FrameSample>();
 
@@ -352,7 +352,7 @@ FocusModule::FocusModule(flecs::world& world) {
 		.read<Focus>(flecs::Wildcard)
 		.write<aim::Highlights>()
 		.each([](flecs::iter& it, const size_t i) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const Use use = AimedUse(world, it.entity(i));
 			if (!std::holds_alternative<std::monostate>(use) && !std::holds_alternative<RunByComputer>(use)) {
 				for (const flecs::entity mesh : building::PartMeshes(aim::AimedEntity(world))) {
@@ -374,7 +374,7 @@ FocusModule::FocusModule(flecs::world& world) {
 				  engine::ui::UIElement& element,
 				  engine::ui::UIRect& rect
 			  ) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			label.text = HintText(world, avatars);
 			element.visible = !label.text.empty();
 			PlaceAtBottomCenter(rect, world.get<engine::window::Canvas>());

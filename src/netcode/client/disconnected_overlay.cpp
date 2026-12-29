@@ -102,7 +102,7 @@ DisconnectedOverlayModule::DisconnectedOverlayModule(flecs::world& world) {
 	world.system("ShowDisconnectedOverlay").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		flecs::world world = it.world();
+		flecs::world world = it.stage();
 		const auto* lost = world.try_get<ConnectionLost>();
 		const bool shown = world.lookup("DisconnectedOverlay");
 		if (lost != nullptr && !shown) {
@@ -117,7 +117,7 @@ DisconnectedOverlayModule::DisconnectedOverlayModule(flecs::world& world) {
 	world.system("ShowConnectingOverlay").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		flecs::world world = it.world();
+		flecs::world world = it.stage();
 		const auto* playMode = world.try_get<SessionPlayMode>();
 		const bool waiting = playMode != nullptr && playMode->mode == PlayMode::Connecting && !world.has<Welcome>() &&
 							 !world.has<ConnectionLost>();

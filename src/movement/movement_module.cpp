@@ -129,17 +129,17 @@ MovementModule::MovementModule(flecs::world& world) {
 	world.module<MovementModule>();
 
 	world.component<MoveIntent>()
-		.member("axes", &MoveIntent::axes)
-		.member("fly", &MoveIntent::fly)
-		.member("rise", &MoveIntent::rise)
-		.member("jump", &MoveIntent::jump);
-	world.component<ViewAngles>().member("yaw", &ViewAngles::yaw).member("pitch", &ViewAngles::pitch);
-	world.component<AvatarVelocity>().member("velocity", &AvatarVelocity::velocity);
+		.member(&MoveIntent::axes, "axes")
+		.member(&MoveIntent::fly, "fly")
+		.member(&MoveIntent::rise, "rise")
+		.member(&MoveIntent::jump, "jump");
+	world.component<ViewAngles>().member(&ViewAngles::yaw, "yaw").member(&ViewAngles::pitch, "pitch");
+	world.component<AvatarVelocity>().member(&AvatarVelocity::velocity, "velocity");
 	world.component<MoveSpeeds>()
-		.member("forward", &MoveSpeeds::forward)
-		.member("backward", &MoveSpeeds::backward)
-		.member("strafe", &MoveSpeeds::strafe)
-		.member("jump", &MoveSpeeds::jump);
+		.member(&MoveSpeeds::forward, "forward")
+		.member(&MoveSpeeds::backward, "backward")
+		.member(&MoveSpeeds::strafe, "strafe")
+		.member(&MoveSpeeds::jump, "jump");
 
 	// Where an Avatar is and where its Player looks change continuously, so both travel by Snapshot Replication.
 	// Transform is the Framework's component, marked here because the Avatar's is the one that replicates. A level
@@ -156,12 +156,12 @@ MovementModule::MovementModule(flecs::world& world) {
 	netcode::MarkPlayerState<ViewAngles>(world);
 
 	world.component<InputCommand>()
-		.member("axes", &InputCommand::axes)
-		.member("yaw", &InputCommand::yaw)
-		.member("pitch", &InputCommand::pitch)
-		.member("fly", &InputCommand::fly)
-		.member("rise", &InputCommand::rise)
-		.member("jump", &InputCommand::jump);
+		.member(&InputCommand::axes, "axes")
+		.member(&InputCommand::yaw, "yaw")
+		.member(&InputCommand::pitch, "pitch")
+		.member(&InputCommand::fly, "fly")
+		.member(&InputCommand::rise, "rise")
+		.member(&InputCommand::jump, "jump");
 	netcode::RegisterCommand<InputCommand>(world, "input", netcode::CommandKind::Input);
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.

@@ -147,17 +147,17 @@ InterpolationModule::InterpolationModule(flecs::world& world) {
 	world.module<InterpolationModule>();
 
 	world.component<InterpolationConfig>()
-		.member("delaySnapshots", &InterpolationConfig::delaySnapshots)
-		.member("snapshotIntervalTicks", &InterpolationConfig::snapshotIntervalTicks)
-		.member("maxDrift", &InterpolationConfig::maxDrift)
-		.member("teleportDistance", &InterpolationConfig::teleportDistance)
-		.member("extrapolationLimit", &InterpolationConfig::extrapolationLimit);
-	world.component<PlaybackClock>().member("started", &PlaybackClock::started).member("tick", &PlaybackClock::tick);
+		.member(&InterpolationConfig::delaySnapshots, "delaySnapshots")
+		.member(&InterpolationConfig::snapshotIntervalTicks, "snapshotIntervalTicks")
+		.member(&InterpolationConfig::maxDrift, "maxDrift")
+		.member(&InterpolationConfig::teleportDistance, "teleportDistance")
+		.member(&InterpolationConfig::extrapolationLimit, "extrapolationLimit");
+	world.component<PlaybackClock>().member(&PlaybackClock::started, "started").member(&PlaybackClock::tick, "tick");
 	world.component<Shown>()
 		.constant("Received", Shown::Received)
 		.constant("Extrapolated", Shown::Extrapolated)
 		.constant("SnappedBack", Shown::SnappedBack);
-	world.component<InterpolationBuffer>().member("shown", &InterpolationBuffer::shown);
+	world.component<InterpolationBuffer>().member(&InterpolationBuffer::shown, "shown");
 	world.set<InterpolationConfig>({});
 	world.set<PlaybackClock>({});
 
@@ -166,7 +166,7 @@ InterpolationModule::InterpolationModule(flecs::world& world) {
 	world.system<InterpolationBuffer>("InterpolateRemoteEntities")
 		.kind(flecs::PostUpdate)
 		.run([](flecs::iter& it) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const auto& history = world.get<SnapshotHistory>();
 			if (!history.newestServerTick) {
 				while (it.next()) {

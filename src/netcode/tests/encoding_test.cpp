@@ -321,8 +321,10 @@ struct Recording {
 TEST(Encoding, a_byte_buffer_travels_as_base64) {
 	flecs::world world;
 	world.import<NetcodeModule>();
-	const flecs::id_t type =
-		world.component<Recording>().member("revision", &Recording::revision).member("samples", &Recording::samples).id();
+	const flecs::id_t type = world.component<Recording>()
+								 .member(&Recording::revision, "revision")
+								 .member(&Recording::samples, "samples")
+								 .id();
 	const Recording sent{.revision = 7, .samples = Bytes("foobar")};
 
 	const std::string encoded = EncodeValue(world, type, &sent);

@@ -35,7 +35,9 @@ runs:
           libtool \
           libwayland-dev \
           xvfb \
-          xorg-dev
+          xorg-dev \
+          libx11-xcb-dev \
+          wayland-protocols
 
     - name: Setup Cpp
       uses: aminya/setup-cpp@v1
@@ -58,8 +60,9 @@ runs:
     # leaves a VCPKG_BINARY_SOURCES that is already set alone. The workflow saves the folder after its build with
     # $/.github/actions/save-vcpkg-cache, only when vcpkg added archives.
     #
-    # VCPKG_CACHE_KEY changes with the runner OS, the vcpkg commit, the manifest and our ports. Saves append the run id, so
-    # each restore takes the newest matching set, and a manifest change rebuilds only the ports it touched.
+    # VCPKG_CACHE_KEY changes with the runner OS, the vcpkg commit, the manifest, the triplets and our ports. Saves
+    # append the run id, so each restore takes the newest matching set, and a manifest change rebuilds only the ports it
+    # touched.
     - name: Point vcpkg's binary cache at a cacheable folder
       shell: bash
       run: |
@@ -69,7 +72,7 @@ runs:
         echo "VCPKG_BINARY_SOURCES=clear;files,$dir,readwrite" >> "$GITHUB_ENV"
         prefix="vcpkg-${RUNNER_OS}-${{ steps.vcpkg.outputs.commit }}"
         echo "VCPKG_CACHE_PREFIX=$prefix" >> "$GITHUB_ENV"
-        echo "VCPKG_CACHE_KEY=$prefix-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**') }}" >> "$GITHUB_ENV"
+        echo "VCPKG_CACHE_KEY=$prefix-${{ hashFiles('vcpkg.json', 'triplets/**', 'vcpkg-ports/**') }}" >> "$GITHUB_ENV"
 
     - name: Restore vcpkg binary archives
       uses: actions/cache/restore@v6

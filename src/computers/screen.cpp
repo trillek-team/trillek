@@ -54,7 +54,7 @@ std::vector<std::uint8_t> RasterizeScreen(const ScreenOutput& output) {
 
 void RegisterScreen(flecs::world& world) {
 	world.component<Screen>();
-	world.component<ScreenOutput>().member("driven", &ScreenOutput::driven).member("revision", &ScreenOutput::revision);
+	world.component<ScreenOutput>().member(&ScreenOutput::driven, "driven").member(&ScreenOutput::revision, "revision");
 	netcode::MarkReplicated<ScreenOutput, netcode::Stream>(world);
 	netcode::MarkStreamDelta<ScreenOutput, EncodeScreenDelta, ApplyScreenDelta>(world);
 	engine::level::RegisterComponentLoader(world, "screen", [](const flecs::entity e, const nlohmann::json& j) {

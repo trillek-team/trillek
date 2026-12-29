@@ -37,10 +37,10 @@ struct TestList {
 void RegisterTestList(flecs::world& world) {
 	world.import<NetcodeModule>();
 	world.component<TestEntry>()
-		.member("type", &TestEntry::type)
-		.member("x", &TestEntry::x)
-		.member("y", &TestEntry::y)
-		.member("z", &TestEntry::z);
+		.member(&TestEntry::type, "type")
+		.member(&TestEntry::x, "x")
+		.member(&TestEntry::y, "y")
+		.member(&TestEntry::z, "z");
 	engine::ecs::RegisterVector<TestEntry>(world);
 	world.component<TestList>().member<std::vector<TestEntry>>("entries");
 	MarkReplicated<TestList, Stream>(world);

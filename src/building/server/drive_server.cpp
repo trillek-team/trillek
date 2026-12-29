@@ -159,7 +159,7 @@ void RegisterDriveServer(flecs::world& world) {
 				request.ejectedTicks = 0;
 				return;
 			}
-			const double rate = it.world().get<engine::fixed_step::FixedStepConfig>().tick_rate;
+			const double rate = it.stage().get<engine::fixed_step::FixedStepConfig>().tick_rate;
 			// A little under, so six Ticks at 60 Hz count as 0.1 s despite rounding.
 			if (static_cast<double>(++*request.ejectedTicks) < rate * kEjectedSeconds - 1e-6) {
 				return;

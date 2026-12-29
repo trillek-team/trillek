@@ -108,38 +108,31 @@ PredictionModule::PredictionModule(flecs::world& world) {
 	world.module<PredictionModule>();
 
 	world.component<PredictionConfig>()
-		.member("historySize", &PredictionConfig::historySize)
-		.member("tolerance", &PredictionConfig::tolerance)
-		.member("offsetHalfLife", &PredictionConfig::offsetHalfLife)
-		.member("snapDistance", &PredictionConfig::snapDistance);
+		.member(&PredictionConfig::historySize, "historySize")
+		.member(&PredictionConfig::tolerance, "tolerance")
+		.member(&PredictionConfig::offsetHalfLife, "offsetHalfLife")
+		.member(&PredictionConfig::snapDistance, "snapDistance");
 	world.set<PredictionConfig>({});
 	world.component<PredictionHistory>();
-	world.component<PredictionStats>().member("mispredictions", &PredictionStats::mispredictions);
-	world.component<VisualOffset>().member("offset", &VisualOffset::offset);
+	world.component<PredictionStats>().member(&PredictionStats::mispredictions, "mispredictions");
+	world.component<VisualOffset>().member(&VisualOffset::offset, "offset");
 
-	// Immediate, with deferral suspended: the replay steps the character and reads back where it went at once.
+	// Immediate, on the real world: the replay steps the character and reads back where it went at once.
 	world.system<const PredictionHistory>("ReconcileOwnAvatar")
 		.kind(flecs::OnLoad)
 		.with<OwnAvatar>()
 		.immediate()
 		.run([](flecs::iter& it) {
+			flecs::world world = it.world();
 			std::vector<flecs::entity> avatars;
 			while (it.next()) {
 				for (const auto i : it) {
-					avatars.push_back(it.entity(i));
+					avatars.push_back(world.entity(it.entity(i)));
 				}
 			}
-			flecs::world world = it.world();
 			const std::uint64_t tick = world.get<engine::fixed_step::FixedStepState>().tick;
-			const bool deferred = world.is_deferred();
-			if (deferred) {
-				world.defer_suspend();
-			}
 			for (const flecs::entity avatar : avatars) {
 				Reconcile(world, avatar, tick);
-			}
-			if (deferred) {
-				world.defer_resume();
 			}
 		})
 		.add<engine::ecs::FixedStep>();
@@ -150,7 +143,7 @@ PredictionModule::PredictionModule(flecs::world& world) {
 		.kind(flecs::PostUpdate)
 		.with<OwnAvatar>()
 		.each([](flecs::iter& it, size_t, PredictionHistory& history, const Transform& transform) {
-			const std::uint64_t tick = it.world().get<engine::fixed_step::FixedStepState>().tick;
+			const std::uint64_t tick = it.stage().get<engine::fixed_step::FixedStepState>().tick;
 			if (!history.ticks.empty() && history.ticks.back().tick == tick) {
 				history.ticks.back().position = transform.position;
 			}
@@ -163,7 +156,7 @@ PredictionModule::PredictionModule(flecs::world& world) {
 	world.system<VisualOffset>("ApplyVisualOffset")
 		.kind(flecs::PreStore)
 		.each([](flecs::iter& it, const size_t i, VisualOffset& visual) {
-			const float halfLife = it.world().get<PredictionConfig>().offsetHalfLife;
+			const float halfLife = it.stage().get<PredictionConfig>().offsetHalfLife;
 			visual.offset *= halfLife > 0.0F ? std::exp2(-it.delta_time() / halfLife) : 0.0F;
 			if (glm::length(visual.offset) < 1e-4F) {
 				visual.offset = glm::vec3{0.0F};

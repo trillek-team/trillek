@@ -18,9 +18,8 @@
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine.hpp"
-#include "engine/render/raylib/raylib_renderer.hpp"
 #include "engine/save/file/file_save_store.hpp"
-#include "engine/window/raylib/raylib_window.hpp"
+#include "graphics.hpp"
 #include "hangar/hangar_scene.hpp"
 #include "logging/logging.hpp"
 #include "movement/movement_module.hpp"
@@ -79,14 +78,18 @@ int main(int argc, char** argv) {
 	}
 	engine::profiling::InstallFlecsSystemZones();
 
-	auto window = std::make_unique<engine::window::RaylibWindow>();
-	window->Init(kWindowWidth, kWindowHeight, kWindowTitle);
+	auto [window, renderer] = trillek::client::StartGraphics(kWindowWidth, kWindowHeight, kWindowTitle);
+	if (!renderer) {
+		return 1;
+	}
+	// Kept to leave the loop when graphics stop for good; the context owns it, and outlives the loop.
+	const engine::render::RecoveringRenderer* recovering = renderer.get();
 
 	// What the Framework's RunApp sets up, written out because the Session steps around each Frame of the loop below.
 	// The backends go in before anything that uses them: physics asks for the Renderer as it is imported, and the save
 	// Module keeps the backend it finds.
 	const auto context = std::make_unique<engine::EngineContext>(std::move(window));
-	context->SetRenderer(std::make_unique<engine::render::RaylibRenderer>());
+	context->SetRenderer(std::move(renderer));
 	engine::audio::SetBackend(*context->GetWorld(), std::make_unique<engine::audio::MiniaudioAudio>());
 #ifdef ENGINE_DEBUG_UI
 	engine::debug::SetBackend(*context->GetWorld(), std::make_unique<engine::debug::ImGuiDebugUi>());
@@ -146,7 +149,9 @@ int main(int argc, char** argv) {
 	}
 	engine::ecs::Log(*context->GetWorld()).info("Trillek client started");
 
-	while (!app.QuitRequested() && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
+	while (!app.QuitRequested()
+		   && !recovering->HasFailed()
+		   && !context->GetWorld()->has<trillek::netcode::QuitRequested>()) {
 		// Each Frame steps the Server's world, then the Client's. The Client takes what the Server sent before its own
 		// Frame, whose first Tick applies it, and sends its Commands after the Frame's Ticks. app.Tick polls the window,
 		// which reads the clock, so the Server's dt is the one the Client's last Frame ran with: the same steps, a Frame
@@ -159,5 +164,5 @@ int main(int argc, char** argv) {
 	}
 	// Between Frames, so the Integrated Server is saved and the world is still whole.
 	runner.End();
-	return 0;
+	return recovering->HasFailed() ? 1 : 0;
 }

@@ -79,7 +79,7 @@ InputGateModule::InputGateModule(flecs::world& world) {
 			// No query terms: next() yields once, and must be called to finish the iteration.
 			while (it.next()) {
 			}
-			const auto world = it.world();
+			const auto world = it.stage();
 			if (GameplayInputClosed(world)) {
 				ZeroGameplayInput(world.get_mut<InputState>());
 			}
@@ -93,7 +93,7 @@ InputGateModule::InputGateModule(flecs::world& world) {
 		.run([](flecs::iter& it) {
 			while (it.next()) {
 			}
-			UpdateCursor(it.world());
+			UpdateCursor(it.stage());
 		})
 		.add<engine::ecs::FrameSample>();
 }

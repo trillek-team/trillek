@@ -385,32 +385,32 @@ HudModule::HudModule(flecs::world& world) {
 	world.system("EnsureHud").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		EnsureHud(it.world());
+		EnsureHud(it.stage());
 	});
 
 	world.system("SizeHudButtons").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		SizeHudButtons(it.world());
+		SizeHudButtons(it.stage());
 	});
 
 	// After the wheel's system below moves the selection a Frame earlier, the hotbar shows its page.
 	world.system("SyncHotbar").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		SyncHotbar(it.world());
+		SyncHotbar(it.stage());
 	});
 
 	world.system("UpdateHudText").kind(flecs::PostLoad).run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		UpdateHudText(it.world());
+		UpdateHudText(it.stage());
 	});
 
 	world.system("UpdateHudColors").kind(flecs::PostLoad).write<HudShown>().run([](flecs::iter& it) {
 		while (it.next()) {
 		}
-		UpdateHudColors(it.world());
+		UpdateHudColors(it.stage());
 	});
 
 	// After UpdateBuildMode, which reads the keys, and the gate, which closes the mouse.

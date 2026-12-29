@@ -9,7 +9,7 @@ Framework").
 ## Language
 
 **Framework**:
-The data-driven Flecs/Raylib game engine library that Trillek imports. Owned and versioned separately from Trillek.
+The data-driven Flecs/WebGPU game engine library that Trillek imports. Owned and versioned separately from Trillek.
 _Avoid_: engine, base engine
 
 **Game**:

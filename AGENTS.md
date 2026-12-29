@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Trillek is a multiplayer game built on the game framework (Flecs 4.x ECS, Raylib, Jolt, AngelScript), imported as a
+Trillek is a multiplayer game built on the game framework (Flecs 4.x ECS, WebGPU, SDL3, Jolt, AngelScript), imported as a
 library. It has a Client and a Dedicated Server, both built from the same feature code. It succeeds the frozen legacy
 codebase TEC ([adam4813/tec](https://github.com/adam4813/tec)), which is reference only.
 

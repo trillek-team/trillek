@@ -258,13 +258,13 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 	world.component<ReceivedReplication>();
 	world.component<ReplicatedEntities>();
 	world.component<Welcome>()
-		.member("username", &Welcome::username)
-		.member("avatar", &Welcome::avatar)
-		.member("serverTick", &Welcome::serverTick);
+		.member(&Welcome::username, "username")
+		.member(&Welcome::avatar, "avatar")
+		.member(&Welcome::serverTick, "serverTick");
 	world.component<OwnAvatarStateTaken>();
 	world.component<SnapshotHistory>();
 	world.component<OutgoingCommands>();
-	world.component<ConnectionLost>().member("reason", &ConnectionLost::reason);
+	world.component<ConnectionLost>().member(&ConnectionLost::reason, "reason");
 	// Not reflected: PlayMode is a uint8_t enum, which Flecs would serialize as 4 bytes.
 	world.component<SessionPlayMode>();
 	world.set<ReceivedReplication>({});
@@ -272,7 +272,7 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 	world.set<SnapshotHistory>({});
 	world.set<OutgoingCommands>({});
 
-	// Immediate, with deferral suspended: a spawn must exist before the state behind it in the same batch is
+	// Immediate, on the real world: a spawn must exist before the state behind it in the same batch is
 	// written, so each message is applied to the world as it is read.
 	world.system("ApplyReceivedReplication")
 		.kind(flecs::OnLoad)
@@ -286,11 +286,9 @@ NetcodeClientModule::NetcodeClientModule(flecs::world& world) {
 				return;
 			}
 			const std::vector<Message> messages = std::exchange(received.pending, {});
-			world.defer_suspend();
 			for (const auto& message : messages) {
 				std::visit([&world](const auto& body) { Apply(world, body); }, message);
 			}
-			world.defer_resume();
 		})
 		.add<engine::ecs::FixedStep>();
 }

@@ -11,8 +11,10 @@ Between tags the pin may be a commit SHA (with `GIT_SHALLOW FALSE`, since a shal
 a tag, and `GIT_SHALLOW TRUE`, once the Framework cuts it.
 
 To take a newer Framework, bump `GIT_TAG`, set `vcpkg.json`'s `builtin-baseline` and `overrides` to the Framework's at
-that tag, and copy its `vcpkg-ports/` over Trillek's, so every commit builds against one vcpkg baseline. If a configure keeps the old checkout, delete
-`build/<preset>/_deps/game_framework-*` and configure again.
+that tag, copy its `vcpkg-ports/` and the x64 Windows and Linux files of its `triplets/` over Trillek's, and match its
+`dawn`, `sdl3`, `dbus` and `imgui` entries, so every commit builds against one vcpkg baseline. Its
+`docs/render-migration.md` and `CHANGELOG.md` say what a game has to change. If a configure keeps the old checkout,
+delete `build/<preset>/_deps/game_framework-*` and configure again.
 Delete the `-subbuild` and `-tmp` dirs too if the configure still fails to populate, and pass
 `-DFETCHCONTENT_FULLY_DISCONNECTED=OFF` once if a failed configure left it cached ON.
 
@@ -26,9 +28,12 @@ file names.
 Dependencies come from vcpkg, with `VCPKG_ROOT` pointing at a bootstrapped checkout. `vcpkg.json` lists the
 Framework's dependencies too, because vcpkg doesn't read a `FetchContent` subproject's manifest.
 
-`vcpkg-ports/raylib` is an unchanged copy of the Framework's port, for the same reason: vcpkg runs before the Framework
-is fetched. It builds Raylib without its audio module, since the Framework plays audio on miniaudio. Its `portfile.cmake`
-says when it can go.
+`vcpkg-ports/` (imgui, whose WebGPU binding would otherwise pull in all of Dawn's backends) and `triplets/` (vcpkg's own
+x64 triplets, with Dawn built Release only) are unchanged copies of the Framework's, for the same reason: vcpkg runs
+before the Framework is fetched. Only the triplets Trillek builds for are copied. A cold vcpkg cache builds Dawn, which
+can take tens of minutes. On Windows, the Framework's `engine_copy_webgpu_runtime()` puts Dawn's DLLs beside the Client.
+They include a Release Abseil, so a Debug Client also takes GameNetworkingSockets and protobuf from the Release tree
+(`apps/client/CMakeLists.txt` says why).
 
 GameNetworkingSockets comes from vcpkg and links privately into `trillek_game`, so only `src/netcode/gns_transport.cpp`
 can include its headers (ADR 0007). On a cold vcpkg cache it adds several minutes to the first configure, building

@@ -135,7 +135,7 @@ with one just past 0. Then `resume`.
 
 Each Game writes its log to the directory it was launched from: `trillek_client.log` and `trillek_server.log`. The
 file is flushed on every line, so it is readable while the Game runs. Flecs asserts and errors go there too, tagged
-`[Flecs]`; grep for `assert` and `fatal`. Raylib's own lines (`FILEIO`, `MODEL`) go to stdout only.
+`[Flecs]`; grep for `assert` and `fatal`.
 
 Each line names the world that wrote it after the timestamp: `[client]` or `[server]`. A Client's log holds both,
 since its Integrated Server writes to the same file. Lines from code with no world in reach, which is most of the

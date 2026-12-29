@@ -123,9 +123,9 @@ std::optional<SetDoor> DoorUseFor(const flecs::entity aimedPart, const flecs::en
 
 void RegisterDoors(flecs::world& world) {
 	// Shared through the prefab, as PartType is.
-	world.component<DoorType>().member("open", &DoorType::open).add(flecs::OnInstantiate, flecs::Inherit);
-	world.component<DoorOpen>().member("open", &DoorOpen::open);
-	world.component<DoorPanel>().member("open_offset", &DoorPanel::openOffset);
+	world.component<DoorType>().member(&DoorType::open, "open").add(flecs::OnInstantiate, flecs::Inherit);
+	world.component<DoorOpen>().member(&DoorOpen::open, "open");
+	world.component<DoorPanel>().member(&DoorPanel::openOffset, "open_offset");
 	// A no-op in a world without the Framework's LevelModule.
 	engine::level::RegisterComponentLoader(world, "door", LoadDoorType);
 	engine::level::RegisterComponentLoader(world, "door_panel", LoadDoorPanel);
@@ -140,9 +140,9 @@ void RegisterDoors(flecs::world& world) {
 	);
 
 	world.component<SetDoor>()
-		.member("structure", &SetDoor::structure)
-		.member("anchor", &SetDoor::anchor)
-		.member("open", &SetDoor::open);
+		.member(&SetDoor::structure, "structure")
+		.member(&SetDoor::anchor, "anchor")
+		.member(&SetDoor::open, "open");
 	netcode::RegisterCommand<SetDoor>(world, "set_door", netcode::CommandKind::Action);
 }
 

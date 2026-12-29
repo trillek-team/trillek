@@ -309,7 +309,7 @@ WireModeModule::WireModeModule(flecs::world& world) {
 	world.module<WireModeModule>();
 
 	// BuildMode is BuildModeModule's, registered before it imports this module.
-	world.component<WireMode>().member("active", &WireMode::active);
+	world.component<WireMode>().member(&WireMode::active, "active");
 	world.set<WireMode>({});
 
 	world.system("UpdateWireMode")
@@ -334,8 +334,14 @@ WireModeModule::WireModeModule(flecs::world& world) {
 		.with<SlotsPanelLabel>()
 		.read<WireMode>()
 		.read<computers::Focus>(flecs::Wildcard)
-		.each([avatars](flecs::iter& it, size_t, engine::ui::Label& label, engine::ui::UIElement& element, engine::ui::UIRect& rect) {
-			const flecs::world world = it.world();
+		.each([avatars](
+				  flecs::iter& it,
+				  size_t,
+				  engine::ui::Label& label,
+				  engine::ui::UIElement& element,
+				  engine::ui::UIRect& rect
+			  ) {
+			const flecs::world world = it.stage();
 			const flecs::entity avatar = avatars.iter(world).first();
 			std::optional<SlotsPanelTarget> target;
 			if (avatar && !avatar.has<computers::Focus>(flecs::Wildcard) && !movement::GameplayInputClosed(world)) {
@@ -359,8 +365,8 @@ WireModeModule::WireModeModule(flecs::world& world) {
 			// No query terms: next() yields once, and must be called to finish the iteration.
 			while (it.next()) {
 			}
-			auto& queue = it.world().get_mut<engine::render::LineQueue>().lines;
-			for (const auto& line : WireLines(it.world())) {
+			auto& queue = it.stage().get_mut<engine::render::LineQueue>().lines;
+			for (const auto& line : WireLines(it.stage())) {
 				queue.push_back(line);
 			}
 		});

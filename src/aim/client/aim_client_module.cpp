@@ -110,12 +110,12 @@ AimClientModule::AimClientModule(flecs::world& world) {
 	world.module<AimClientModule>();
 
 	world.component<Aim>()
-		.member("entity", &Aim::entity)
-		.member("point", &Aim::point)
-		.member("normal", &Aim::normal)
-		.member("distance", &Aim::distance)
-		.member("origin", &Aim::origin)
-		.member("direction", &Aim::direction);
+		.member(&Aim::entity, "entity")
+		.member(&Aim::point, "point")
+		.member(&Aim::normal, "normal")
+		.member(&Aim::distance, "distance")
+		.member(&Aim::origin, "origin")
+		.member(&Aim::direction, "direction");
 	world.set<Aim>({});
 	world.component<Crosshair>();
 	engine::level::RegisterComponentLoader(world, "crosshair", [](const flecs::entity e, const nlohmann::json&) {

@@ -45,7 +45,7 @@ This file stands alone. Its ECS, platform, logging and style rules are adapted f
   `has<T>()`.
 - Reflect the components a developer will inspect (positions, timers, relationships) with `.member<>()`, so the
   Explorer and the REST API show them. Use sequential `.member<T>("name")` when every field is listed in order, and
-  pointer-to-member `.member("name", &T::field)` once any field in between is skipped.
+  pointer-to-member `.member(&T::field, "name")` once any field in between is skipped.
 - **Rule: randomness is deterministic.** Draw from the Framework's RNG singleton, never `rand()` or a private
   generator, so the Server and Client simulate identically.
 
@@ -65,6 +65,10 @@ This file stands alone. Its ECS, platform, logging and style rules are adapted f
   continuous work.
 - An observer that reads component data reacts to `OnSet`, never `OnAdd` (Framework ADR 0007), and tolerates any
   component order: level JSON applies components alphabetically.
+- Change the world through the one a callback is handed: `it.stage()` in a system or observer, `widget.world()` in a UI
+  callback. Its changes queue until the next merge. The real world (`it.world()`, or a world or entity kept from setup)
+  is read-only while a system runs, except in an `.immediate()` system or an observer, where code that must read back
+  its own changes uses it. The `flecs-systems` skill has the details.
 - Keep per-Frame systems cheap: no needless allocation, no redundant queries, no `O(n²)` scans in the hot path.
 
 ### Scenes, levels and transforms
@@ -83,11 +87,11 @@ This file stands alone. Its ECS, platform, logging and style rules are adapted f
 
 ### Platform and dependencies
 
-- Keep every Raylib, miniaudio and ImGui call behind the Framework's seams (Framework ADR 0001), so game logic stays
+- Keep every SDL, WebGPU, miniaudio and ImGui call behind the Framework's seams (Framework ADR 0001), so game logic stays
   testable headless. Read `window::Canvas`, `FrameClock` and `AssetRoot`, and write `WindowSettings` and
   `input::CursorLock`; play sounds with `audio::PlaySound`, save with `save::Write`, draw debug panels with
-  `debug::GetDebugUi(world)`, and draw by giving entities components the `render::Renderer` reads. Only the Client's
-  `main` names the real backends.
+  `debug::GetDebugUi(world)`, and draw by giving entities components the `render::Renderer` reads. Only the Client
+  executable (`apps/client/`) names the real backends.
 - Game logic reads input through the Framework's input state, never raw key codes.
 - Use an Asset through its Asset Role pair (`e.add<render::UseMesh>(mesh)`), never a handle. A file's Asset goes with
   its last user; an image or mesh made in code is its maker's to destroy, or `assets::OwnedBy` an entity.
@@ -102,7 +106,7 @@ This file stands alone. Its ECS, platform, logging and style rules are adapted f
 
 ## Logging
 
-Code holding a world logs through `engine::ecs::Log(world)` (`it.world()` in a system), so with the Client's world and
+Code holding a world logs through `engine::ecs::Log(world)` (`it.stage()` in a system), so with the Client's world and
 its Integrated Server's in one process each line says which world wrote it. Only code with no world in reach (`main`,
 a free helper taking none) calls `spdlog::*` directly; don't add a `flecs::world` parameter just to log.
 

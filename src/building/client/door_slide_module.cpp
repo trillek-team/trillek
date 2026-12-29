@@ -61,9 +61,9 @@ DoorSlideModule::DoorSlideModule(flecs::world& world) {
 	world.module<DoorSlideModule>();
 
 	world.component<DoorPanelSlide>()
-		.member("open", &DoorPanelSlide::open)
-		.member("closed", &DoorPanelSlide::closed)
-		.member("openness", &DoorPanelSlide::openness);
+		.member(&DoorPanelSlide::open, "open")
+		.member(&DoorPanelSlide::closed, "closed")
+		.member(&DoorPanelSlide::openness, "openness");
 
 	// After TweenAdvance (registered first, in the same phase) so the openness set is this Tick's.
 	world.system<const DoorOpen>("SlideDoorPanels")

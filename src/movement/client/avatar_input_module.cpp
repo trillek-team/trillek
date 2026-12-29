@@ -75,7 +75,7 @@ AvatarInputModule::AvatarInputModule(flecs::world& world) {
 		// a read: a write annotation alone inserts no merge. The yaw offset it writes in place needs no command.
 		.read<Focus>(flecs::Wildcard)
 		.run([](flecs::iter& it) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto& input = world.get<InputState>();
 			const bool locked = world.get<engine::input::InputSample>().cursor_locked;
 			const glm::vec2 axes{Axis(input, KeyCode::D, KeyCode::A), Axis(input, KeyCode::W, KeyCode::S)};

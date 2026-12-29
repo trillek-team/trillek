@@ -178,7 +178,7 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 	world.module<ComputerServerModule>();
 
 	world.component<ComputerRuntime>();
-	world.component<ComputerFault>().member("reason", &ComputerFault::reason);
+	world.component<ComputerFault>().member(&ComputerFault::reason, "reason");
 	world.component<DeviceRuntime>();
 	world.component<DeviceTickSystem>();
 	world.component<PendingComputerRecord>();
@@ -193,7 +193,7 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 		.without<ComputerFault>()
 		.read<WiredTo>(flecs::Wildcard)
 		.each([devices](flecs::iter& it, const size_t i, const Computer& computer) {
-			Boot(it.world(), devices, it.entity(i), computer);
+			Boot(it.stage(), devices, it.entity(i), computer);
 		})
 		.add<engine::ecs::FixedStep>();
 
@@ -228,7 +228,7 @@ ComputerServerModule::ComputerServerModule(flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.write<ComputerRuntime>()
 		.run([computers, deviceTickSystems](flecs::iter& it) {
-			const flecs::world stage = it.world();
+			const flecs::world stage = it.stage();
 			// The Tick rate rather than it.delta_time(): CyclesForTick carries whole cycles exactly in 1/rate units.
 			const auto rate = static_cast<std::uint32_t>(stage.get<engine::fixed_step::FixedStepConfig>().tick_rate);
 			computers.iter(stage).each([rate](ComputerRuntime& runtime) {

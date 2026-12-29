@@ -54,7 +54,7 @@ void RegisterDoorServer(flecs::world& world) {
 				}
 			}
 			for (const auto& [id, list] : requests) {
-				SetDoorStates(flecs::entity{it.world(), id}, list);
+				SetDoorStates(flecs::entity{it.stage(), id}, list);
 			}
 		})
 		.add<computers::DeviceTickSystem>();

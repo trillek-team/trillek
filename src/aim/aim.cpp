@@ -111,8 +111,8 @@ AimModule::AimModule(flecs::world& world) {
 	world.module<AimModule>();
 
 	world.component<InteractionRange>()
-		.member("distance", &InteractionRange::distance)
-		.member("eyeHeight", &InteractionRange::eyeHeight);
+		.member(&InteractionRange::distance, "distance")
+		.member(&InteractionRange::eyeHeight, "eyeHeight");
 	engine::level::RegisterComponentLoader(
 		world,
 		"interaction_range",
