@@ -11,8 +11,8 @@ ScreenTextureModule::ScreenTextureModule(flecs::world& world) {
 	world.module<ScreenTextureModule>();
 
 	world.component<ScreenTexture>()
-		.member("image", &ScreenTexture::image)
-		.member("revision", &ScreenTexture::revision);
+		.member(&ScreenTexture::image, "image")
+		.member(&ScreenTexture::revision, "revision");
 
 	world.system<const ScreenOutput>("SwapInScreenTextures")
 		.with<Albedo>(flecs::Wildcard)
@@ -40,7 +40,7 @@ ScreenTextureModule::ScreenTextureModule(flecs::world& world) {
 				return;
 			}
 			// Through the stage this system runs on, not the one the entity was kept from.
-			engine::assets::UpdateImage(it.world().entity(texture.image), RasterizeScreen(output));
+			engine::assets::UpdateImage(it.stage().entity(texture.image), RasterizeScreen(output));
 			texture.revision = output.revision;
 		});
 }

@@ -79,6 +79,7 @@ public:
 	// What the harness noted on this Client's connection, and what it was told to do to it.
 	struct Record {
 		std::size_t largestUnreliable = 0;
+		std::size_t largestUnreliableSent = 0;
 		std::vector<SnapshotReceived> snapshots;
 		bool blockUnreliableSends = false;
 		bool holdReliableAfterWelcome = false;
@@ -94,6 +95,8 @@ public:
 	[[nodiscard]] ServerConnection& Connection() { return *connection; }
 	// The largest unreliable message the Server has sent this Client, in bytes.
 	[[nodiscard]] std::size_t LargestUnreliableReceived() const { return record->largestUnreliable; }
+	// The largest unreliable message this Client has sent, in bytes.
+	[[nodiscard]] std::size_t LargestUnreliableSent() const { return record->largestUnreliableSent; }
 	// Every Snapshot message the Server's sends delivered, in the order they arrived.
 	[[nodiscard]] const std::vector<SnapshotReceived>& SnapshotsReceived() const { return record->snapshots; }
 	// While set, nothing the Client sends on the unreliable lane reaches the Server: no Input Commands and no

@@ -190,25 +190,19 @@ aim::Box PartBox(const StructurePose& pose, const Cell& anchor, const Cell& orie
 
 std::string PartName(const Cell& anchor) { return std::format("p_{}_{}_{}", anchor.x, anchor.y, anchor.z); }
 
-void BuildStructure(const flecs::entity structure) {
+void BuildStructure(const flecs::entity stageStructure) {
+	// The real world applies each step in place, in order: a Part child's body is placed from the Structure's
+	// WorldTransform as the child's Transform is set, and a Client looks a Device's binding up by path straight after the
+	// Part list is applied.
+	const flecs::entity structure = WorldOf(stageStructure.world()).entity(stageStructure);
 	const auto* pose = structure.try_get<StructurePose>();
 	const auto* list = structure.try_get<PartList>();
 	if (pose == nullptr || list == nullptr) {
 		return;
 	}
 	const engine::profiling::Zone zone{"BuildStructure"};
-	// Each step in place, in order: a Part child's body is placed from the Structure's WorldTransform as the child's
-	// Transform is set, and a Client looks a Device's binding up by path straight after the Part list is applied.
-	flecs::world world = structure.world();
-	const bool deferred = world.is_deferred();
-	if (deferred) {
-		world.defer_suspend();
-	}
 	Build(structure, *pose, *list);
 	ApplyPartStates(structure);
-	if (deferred) {
-		world.defer_resume();
-	}
 }
 
 flecs::entity FindPart(const flecs::entity structure, const Cell& anchor) {
@@ -229,7 +223,7 @@ flecs::entity FindStructure(const flecs::world& stage, const netcode::NetworkId 
 			found = structure;
 		}
 	});
-	return found;
+	return found ? stage.entity(found) : found;
 }
 
 std::optional<PartEntry> FindEntry(const flecs::entity structure, const Cell& anchor) {
@@ -270,13 +264,13 @@ std::optional<aim::Box> PartBoxOf(const flecs::entity part) {
 
 void RegisterStructures(flecs::world& world) {
 	world.component<Structure>();
-	world.component<StructurePose>().member("origin", &StructurePose::origin).member("yaw", &StructurePose::yaw);
+	world.component<StructurePose>().member(&StructurePose::origin, "origin").member(&StructurePose::yaw, "yaw");
 	world.component<PartEntry>()
-		.member("type", &PartEntry::type)
-		.member("anchor", &PartEntry::anchor)
-		.member("orientation", &PartEntry::orientation);
+		.member(&PartEntry::type, "type")
+		.member(&PartEntry::anchor, "anchor")
+		.member(&PartEntry::orientation, "orientation");
 	engine::ecs::RegisterVector<PartEntry>(world);
-	world.component<PartList>().member("parts", &PartList::parts);
+	world.component<PartList>().member(&PartList::parts, "parts");
 	world.component<CellMap>();
 	netcode::MarkReplicated<StructurePose, netcode::Stream>(world);
 	netcode::MarkReplicated<PartList, netcode::Stream>(world);

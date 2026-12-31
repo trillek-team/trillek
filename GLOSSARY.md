@@ -9,7 +9,7 @@ Framework").
 ## Language
 
 **Framework**:
-The data-driven Flecs/Raylib game engine library that Trillek imports. Owned and versioned separately from Trillek.
+The data-driven Flecs/WebGPU game engine library that Trillek imports. Owned and versioned separately from Trillek.
 _Avoid_: engine, base engine
 
 **Game**:
@@ -125,9 +125,18 @@ The authorable local position, rotation (Euler radians) and scale of an entity r
 when it has none. Game code writes only `Transform`. _Avoid_: local transform, position component
 
 **WorldTransform**:
-The computed world-space position, orientation (a quaternion), scale and matrix, derived from `Transform` by the
-Framework or written by the physics backend for a dynamic body. A direct write is overwritten the next Frame. _Avoid_:
-world position, global transform
+The computed position, orientation (a quaternion), scale and matrix relative to a Client's Render Origin, derived
+from `Transform` by the Framework or written by the physics backend for a dynamic body. A direct write is overwritten
+the next Frame. _Avoid_: world position, global transform
+
+**Space Position**:
+An entity's position in open space, at solar-system range, held only by an entity with no parent, such as a
+Structure or an Avatar in open space. _Avoid_: address, world position, large position, global position
+
+**Render Origin**:
+The Space Position every `WorldTransform` on a Client is relative to, so what is drawn near the viewer stays in small
+floats: that of the viewer's Structure, or of the viewer in open space, followed each Frame. A Server has none.
+_Avoid_: floating origin, camera origin, world origin
 
 **Character Body**:
 An entity's physical presence as a walking character: a capsule that moves at the velocity it is given, falls under
@@ -238,6 +247,25 @@ aims at. Each Avatar has one, tuned in level data. _Avoid_: reach, interaction r
 **Structure**:
 Something Players build out of Parts joined together: a ship, a station or a base. Ship, station and base are plain
 words for kinds of Structure, not separate things. _Avoid_: construct, grid, vehicle, build
+
+**Reference Frame**:
+What an entity's position, movement and Gravity are relative to: the Structure it is in, so it moves with that
+Structure, or open space when it is in none. Things collide, and are aimed at, only within one Reference Frame. Always
+written in full, since a Frame is a pass of rendering. _Avoid_: frame (alone), space, spatial reference, frame of
+reference
+
+**Handoff**:
+An Avatar's move from one Reference Frame to another, such as stepping out of a Structure into open space, without a
+jump in its position or in how it moves beside the Structure. _Avoid_: transfer, reparent, frame switch
+
+**Drift**:
+The velocity an Avatar in open space keeps with no input: that of the Structure it left, at the point it left it, so it
+floats alongside. Its own movement adds to it, and only a Handoff changes it. _Avoid_: momentum, inertia, carried
+velocity
+
+**Backdrop**:
+The sparse stars and the sun drawn behind everything in open space. It never turns with a Structure, so it shows one
+turning, and nobody gets any nearer to it. _Avoid_: skybox, sky, background
 
 **Part**:
 One placeable piece of a Structure, such as a build block or a Device. _Avoid_: block, build block (as the general

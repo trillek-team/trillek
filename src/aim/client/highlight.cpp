@@ -63,7 +63,7 @@ void RegisterHighlights(flecs::world& world) {
 			// system's end, so restoring and tinting below never changes a table the query is walking.
 			while (it.next()) {
 			}
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			auto& entries = world.get_mut<Highlights>().entries;
 			std::vector<flecs::entity> dropped;
 			tinted.iter(world).each([&](const flecs::entity entity) {
@@ -75,7 +75,7 @@ void RegisterHighlights(flecs::world& world) {
 				Restore(entity);
 			}
 			for (const auto& [entity, color] : entries) {
-				Tint(entity, color);
+				Tint(world.entity(entity), color);
 			}
 			entries.clear();
 		});

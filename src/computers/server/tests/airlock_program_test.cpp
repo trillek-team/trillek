@@ -15,8 +15,9 @@
 #include <vcomputer.hpp>
 
 #include "computers/server/button_device.hpp"
-#include "computers/server/working_copy.hpp"
 #include "computers/server/door_controller_device.hpp"
+#include "computers/server/working_copy.hpp"
+#include "tests/temp_directory.hpp"
 
 namespace computer = trillek::computer;
 using trillek::computers::ButtonDevice;
@@ -31,25 +32,12 @@ constexpr unsigned kBaseTicksPerMs = computer::BaseClock / 1000;
 // the committed Boot ROM, and the `airlock` Disk written to a temp directory. Plays the ECS system's part after every
 // step: a Door controller's request is applied to the Door, and the Door's state goes back to its A. The never-both-open
 // rule is checked after every step of every run.
-// A directory under the system's temp that is gone when this is, which is after the Computer and Drive holding its
-// Disk are.
-struct TempDir {
-	std::filesystem::path path = std::filesystem::temp_directory_path() / "trillek_airlock_program_test";
-	TempDir() { std::filesystem::remove_all(path); }
-	~TempDir() {
-		std::error_code ignored;
-		std::filesystem::remove_all(path, ignored);
-	}
-	TempDir(const TempDir&) = delete;
-	TempDir& operator=(const TempDir&) = delete;
-};
-
 class AirlockProgram : public testing::Test {
 protected:
 	void SetUp() override {
 		const std::filesystem::path assets = TRILLEK_ASSET_DIR;
 		const auto written =
-			trillek::computers::WriteWorkingCopy(assets / "disks" / "airlock.bin", dir_.path / "airlock.vcd");
+			trillek::computers::WriteWorkingCopy(assets / "disks" / "airlock.bin", dir_.Path() / "airlock.vcd");
 		ASSERT_TRUE(written.has_value()) << written.error();
 
 		std::ifstream file(assets / "roms" / "boot.ffi", std::ios::binary);
@@ -66,7 +54,7 @@ protected:
 		}
 		drive_ = std::make_shared<computer::m5fdd::M5FDD>();
 		computer_.AddDevice(6, drive_);
-		auto media = std::make_shared<computer::Media>((dir_.path / "airlock.vcd").string());
+		auto media = std::make_shared<computer::Media>((dir_.Path() / "airlock.vcd").string());
 		ASSERT_TRUE(media->isValid());
 		drive_->insertFloppy(std::move(media));
 
@@ -122,7 +110,7 @@ protected:
 		return total;
 	}
 
-	TempDir dir_;
+	trillek::tests::TempDirectory dir_;
 	std::array<std::shared_ptr<DoorControllerDevice>, 2> doors_;
 	std::array<std::shared_ptr<ButtonDevice>, 4> buttons_;
 	std::shared_ptr<computer::m5fdd::M5FDD> drive_;

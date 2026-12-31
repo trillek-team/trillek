@@ -11,8 +11,7 @@ description: >
 Adapted from the Framework's `flecs-systems` skill. When the Framework is bumped, port what changed
 (`docs/guides/build-system.md`, "The Framework").
 
-Trillek pins Flecs **4.1.0** (`overrides` in `vcpkg.json`, matching the Framework); 4.2 drops APIs this skill relies
-on. The rules (what a component, system or scene must be) live in `CODING_STANDARDS.md`, "ECS". This skill is the how:
+Trillek is on Flecs **4.2.0** (from the `vcpkg.json` baseline, matching the Framework). The rules (what a component, system or scene must be) live in `CODING_STANDARDS.md`, "ECS". This skill is the how:
 the idioms for following them, and the gotchas that have crashed real runs. Check every gotcha that touches the code
 you're writing.
 
@@ -69,13 +68,13 @@ world.system<engine::spatial::Transform, const movement::ViewAngles>("TiltAvatar
   no terms) runs once per Frame and still loops `it.next()`.
 - **Template/parameter parity.** Every type in the template list, including a `.term_at<T>().src<T>()` singleton term,
   is a callback parameter, in order.
-- **Singletons.** Read them in the body with `it.world().get<T>()` / `get_mut<T>()`. To match one as a term, put it in
-  the template list and give that term `.src<T>()`. In 4.1.0 there is no `.singleton()` term method and no
-  `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
-  nothing useful.
+- **Singletons.** Read them in the body with `it.stage().get<T>()` / `get_mut<T>()`. To match one as a term, put it in
+  the template list and give that term `.src<T>()`. There is no `.singleton()` term method. A
+  component with the Singleton trait (`.add(flecs::Singleton)`) may only be set on its own entity, and a query matches
+  it without `.src<T>()`.
 - **Window data comes from singletons**: `engine::window::Canvas`, `FrameClock` and `AssetRoot`. The cursor lock is asked
   for in `engine::input::CursorLock` and read, a Frame later, from `engine::input::InputSample`. The debug UI is
-  `engine::debug::GetDebugUi(it.world())`, and a sound is `engine::audio::PlaySound(it.world(), handle)`. Fetch them from
+  `engine::debug::GetDebugUi(it.stage())`, and a sound is `engine::audio::PlaySound(it.stage(), handle)`. Fetch them from
   the world each time; never capture a backend pointer.
 - **An Asset Role is a pair**: query and test it with a wildcard (`.with<engine::render::UseMesh>(flecs::Wildcard)`), and
   read the Asset with `e.target<engine::render::UseMesh>()`. Prefab instances inherit it.
@@ -83,11 +82,34 @@ world.system<engine::spatial::Transform, const movement::ViewAngles>("TiltAvatar
   in the process, so the Client's world and its Integrated Server, or two test worlds, corrupt each other. A
   per-entity timer is a field; a global one is a singleton.
 - **Time is `it.delta_time()`**: the Frame dt in a Frame pipeline, the fixed dt in a FixedStep system.
-- **Structural changes inside a system are deferred.** `add` / `remove` / `set` on entities are commands merged at the
-  next sync point; writing a queried field in place is not. Declare a component you write without querying with
+- **Structural changes inside a system queue.** `add` / `remove` / `set` through `it.stage()` or `it.entity(i)` are
+  commands merged at the next sync point; writing a queried field in place is not. Declare a component you write without querying with
   `.write<T>()` so the sync point lands correctly.
 - **`multi_threaded(true)`** only for a system that writes its own query fields and nothing else: no structural
   commands, no ImGui (global context), no physics backend calls (shared temp allocator).
+
+### Worlds and stages
+
+The **real world** applies changes at once and is read-only while `progress()` runs a system. A **stage** queues
+changes until the next merge, always, inside `progress()` or not.
+
+| Expression                                                                       | Gives                                                                                                                                                   |
+|----------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `it.stage()`, `it.entity(i)`, an `each` callback's entity, and their `.world()`  | the stage                                                                                                                                               |
+| `it.world()`                                                                     | the real world: writable in an `.immediate()` system and in an observer, except one run by a system's `emit()`; read-only in any other system |
+| an entity from a captured query's own `.each`, or a world or entity kept from setup | the real world                                                                                                                                       |
+| `SceneBase::Load`                                                                | the real world, writable                                                                                                                                |
+| `SceneBase::Tick` / `Unload`, a UI callback's `widget.world()`                   | the stage                                                                                                                                               |
+
+- **Use `it.stage()` by default**, reads included. Use `it.world()` to create a system, observer or pipeline, for raw C
+  APIs that read world storage, and for changes the same code reads back (`ApplyReceivedReplication`,
+  `ReconcileOwnAvatar`).
+- **Iterate a captured query on the stage**: `query.iter(it.stage()).each(...)`.
+- **Re-home a kept entity** before changing it: `it.stage().entity(kept).destruct()`.
+- **A helper that takes either kind and must apply at once** re-homes to the real world itself:
+  `building::WorldOf(e.world()).entity(e)` (`BuildStructure`). Call it only from an observer, an immediate system or
+  outside `progress()`.
+- **An `.immediate()` system still queues** through `it.stage()` and `it.entity(i)`; only `it.world()` applies at once.
 
 ### Phases and pipeline tags
 
@@ -128,7 +150,7 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 	.each([](const flecs::iter& it, size_t, const KeyOverride& keyOverride) { ... });
 ```
 
-- **Read data on `OnSet`, never `OnAdd`** (Framework ADR 0007): outside a deferred merge, `set<T>(v)` fires `OnAdd`
+- **Read data on `OnSet`, never `OnAdd`** (Framework ADR 0007): on the real world, `set<T>(v)` fires `OnAdd`
   with `T` default-constructed, before `v` lands. `OnRemove` handles teardown.
 - **Tolerate component order.** Level JSON applies components alphabetically, so a sibling the observer reads may not
   exist yet; the sibling's own `OnSet` covers the late case.
@@ -140,11 +162,10 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 
 ## Scenes
 
-- **Register scenes in the Module constructor; activate after `world.import<Module>()` returns.** The constructor
-  sets the Module as scope, and `ActivateScene<T>()` runs `Load` at once, so activating inside it files the scene root
-  and its level under the Module.
-- **`Load()` runs undeferred** (Framework ADR 0007), so it can look up and `get_mut<>()` what it just made. A scene
-  doesn't call `defer_suspend()` itself.
+- **Register scenes in the Module constructor.** `ActivateScene<T>()` runs `Load` at once, at the root scope, so a
+  scene root never lands under a Module.
+- **`Load()` gets the real world** (Framework ADR 0007), so it can look up and `get_mut<>()` what it just made. `Tick()`
+  and `Unload()` get the stage.
 - **`Load()` creates one root** and parents everything, systems included, to it. **`Unload()` destroys the root**;
   hold no `flecs::entity` handle across Unload/Load, since a scene can activate again (`HangarScene` does, once per
   Session).
@@ -160,20 +181,27 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   asset directory (`src/levels/tests/level_test.cpp`).
 - **A Server and Clients** together are the Netcode Harness (`src/netcode/client/tests/netcode_harness.hpp`): one
   Server and any number of headless Client worlds in one process.
-- **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a
-  missed type shows as a `fatal: ... must be registered before use` line in the test's output.
+- **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`); a missed type shows as a
+  `fatal: ... must be registered before use` line in the test's output.
+- **Only Debug tests catch a write to the real world inside a system.** That assert is in the Flecs library, which vcpkg
+  builds without `FLECS_KEEP_ASSERT`, so Release and CI pass. After changing a system, build `desktop-test-debug` and run
+  `ctest --preset desktop-test-debug`.
 
 ## Gotchas
 
 Each of these has crashed, corrupted or broken the build of a real run.
 
-- **Change the world through the one a callback is handed** (`it.world()`, `widget.world()` in a UI callback). A world or
-  entity kept from setup, and an entity from a captured query, belong to the real world, which Flecs 4.2 makes read-only
-  while systems run. Re-home a kept entity first: `world.entity(kept).destruct()`.
-- **`it.world()` is a stage inside a system.** C++ wrappers resolve it, but raw C APIs that read world storage
-  (`ecs_get_entities`, ...) read garbage and assert. Pass `ecs_get_world(it.world().c_ptr())`.
-- **`defer_suspend()` asserts outside deferral.** Code that runs both inside a merge (an observer fired by a system's
-  command) and outside it guards it: `if (world.is_deferred()) { world.defer_suspend(); } ... defer_resume()`.
+- **A write to the real world inside a system asserts** in Debug (`!(world->flags & EcsWorldReadonly)`) and corrupts
+  storage in a build without asserts. Use `it.stage()`, and re-home kept entities (see "Worlds and stages").
+- **A stage passed to a raw C API that reads world storage** (`ecs_get_entities`, ...), or used to create a system,
+  observer or pipeline, asserts (`hdr->type == ecs_world_t_magic`). Pass `it.world()`; code handed either one resolves it
+  with `ecs_get_world(world.c_ptr())` (`building::WorldOf`).
+- **`emit()` in a system applies its observers' changes on the spot**, though the world is read-only there. Use
+  `.enqueue()`, which runs the observers at the merge.
+- **What an observer queues during a merge is applied before the rest of the batch**, right after the change that
+  triggered it. An observer can't wait for the end of the batch; leave that to a system that runs after the merge.
+- **A stage kept for later never applies on its own.** Work put off past the callback takes `*context->GetWorld()`, not a
+  copy of `widget.world()`.
 - **Reflected enums use the default `int` underlying type.** The serializer reads 4 bytes for every enum, even one
   declared `: uint8_t`, so a narrow enum serializes padding and the REST API reports garbage or "is not a valid
   constant".

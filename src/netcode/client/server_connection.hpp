@@ -65,7 +65,7 @@ public:
 
 	// Sends what the Frame queued in OutgoingCommands, once joined. Action Commands go on the reliable lane. Then one
 	// unreliable message carries the newest CommandConfig::redundancy Input Commands the Server hasn't said it
-	// applied, and the acknowledgement.
+	// applied, or as many of them as the transport's largest unreliable message holds, and the acknowledgement.
 	void Flush();
 
 	[[nodiscard]] JoinState State() const { return state; }

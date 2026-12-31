@@ -95,14 +95,14 @@ flecs::entity FindPartPrefab(const flecs::world& world, const std::string_view t
 void RegisterPartTypes(flecs::world& world) {
 	RegisterCell(world);
 	world.component<ConnectionPoint>()
-		.member("position", &ConnectionPoint::position)
-		.member("direction", &ConnectionPoint::direction);
+		.member(&ConnectionPoint::position, "position")
+		.member(&ConnectionPoint::direction, "direction");
 	engine::ecs::RegisterVector<ConnectionPoint>(world);
 	// Shared through the prefab: a Part type's data is the same for every Part of it.
 	world.component<PartType>()
-		.member("footprint", &PartType::footprint)
-		.member("connectionPoints", &PartType::connectionPoints)
-		.member("state", &PartType::state)
+		.member(&PartType::footprint, "footprint")
+		.member(&PartType::connectionPoints, "connectionPoints")
+		.member(&PartType::state, "state")
 		.add(flecs::OnInstantiate, flecs::Inherit);
 	// A no-op in a world without the Framework's LevelModule.
 	engine::level::RegisterComponentLoader(world, "part", LoadPartType);

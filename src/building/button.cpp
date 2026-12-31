@@ -48,7 +48,7 @@ std::optional<PressButton> ButtonUseFor(const flecs::entity aimedPart, const fle
 }
 
 void RegisterButtons(flecs::world& world) {
-	world.component<PressButton>().member("structure", &PressButton::structure).member("anchor", &PressButton::anchor);
+	world.component<PressButton>().member(&PressButton::structure, "structure").member(&PressButton::anchor, "anchor");
 	netcode::RegisterCommand<PressButton>(world, "press_button", netcode::CommandKind::Action);
 }
 

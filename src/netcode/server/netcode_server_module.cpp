@@ -32,13 +32,13 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 	world.import<NetcodeModule>();
 	world.module<NetcodeServerModule>();
 
-	world.component<JoinConfig>().member("maxPlayers", &JoinConfig::maxPlayers);
+	world.component<JoinConfig>().member(&JoinConfig::maxPlayers, "maxPlayers");
 	world.set<JoinConfig>({});
 	world.component<ReplicationConfig>()
-		.member("sendIntervalTicks", &ReplicationConfig::sendIntervalTicks)
-		.member("ringSize", &ReplicationConfig::ringSize)
-		.member("fullSyncIntervalTicks", &ReplicationConfig::fullSyncIntervalTicks)
-		.member("streamMessageCap", &ReplicationConfig::streamMessageCap);
+		.member(&ReplicationConfig::sendIntervalTicks, "sendIntervalTicks")
+		.member(&ReplicationConfig::ringSize, "ringSize")
+		.member(&ReplicationConfig::fullSyncIntervalTicks, "fullSyncIntervalTicks")
+		.member(&ReplicationConfig::streamMessageCap, "streamMessageCap");
 	world.set<ReplicationConfig>({});
 	world.component<PlayerCommands>();
 	world.component<ReplicationRef>();
@@ -64,7 +64,7 @@ NetcodeServerModule::NetcodeServerModule(flecs::world& world) {
 		.run([](flecs::iter& it) {
 			while (it.next()) {
 			}
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			for (const flecs::entity avatar : Players(world)) {
 				auto& queue = avatar.get_mut<PlayerCommands>().queue;
 				for (const auto& action : queue.TakeDueActions()) {

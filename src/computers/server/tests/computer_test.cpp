@@ -22,6 +22,7 @@
 #include "computers/server/computer_server_module.hpp"
 #include "engine/engine.hpp"
 #include "netcode/encoding.hpp"
+#include "tests/temp_directory.hpp"
 
 using trillek::computers::Button;
 using trillek::computers::ButtonDevice;
@@ -35,11 +36,12 @@ using trillek::computers::Keyboard;
 using trillek::computers::KeyboardInput;
 using trillek::computers::Keystroke;
 using trillek::computers::PendingComputerRecord;
-using trillek::computers::RecordComputer;
 using trillek::computers::RasterizeScreen;
+using trillek::computers::RecordComputer;
 using trillek::computers::Screen;
 using trillek::computers::ScreenOutput;
 using trillek::computers::WiredTo;
+using trillek::tests::TempDirectory;
 
 namespace {
 
@@ -231,7 +233,8 @@ TEST(ComputerFaults, a_missing_rom_faults_that_computer_and_the_other_keeps_runn
 }
 
 TEST(ComputerFaults, a_rom_over_32_kib_faults_that_computer_and_the_other_keeps_running) {
-	const auto assetDir = std::filesystem::temp_directory_path() / "trillek_computer_test_assets";
+	const TempDirectory temp;
+	const auto& assetDir = temp.Path();
 	std::filesystem::create_directories(assetDir / "roms");
 	std::filesystem::copy_file(
 		std::filesystem::path{TRILLEK_ASSET_DIR} / "roms/hello.ffi",
@@ -254,7 +257,6 @@ TEST(ComputerFaults, a_rom_over_32_kib_faults_that_computer_and_the_other_keeps_
 	ASSERT_TRUE(broken.has<ComputerFault>());
 	EXPECT_NE(broken.get<ComputerFault>().reason.find("32769 bytes"), std::string::npos);
 	ExpectHelloWorld(screen);
-	std::filesystem::remove_all(assetDir);
 }
 
 TEST(ComputerCycles, cycles_for_tick_runs_a_million_base_cycles_per_sixty_ticks) {
@@ -448,9 +450,8 @@ std::vector<std::uint8_t> CountRom(const std::uint32_t step) {
 	return bytes;
 }
 
-// An asset directory holding count.ffi counting by `step`, and Trillek's type1.ffi.
-std::filesystem::path CountAssets(const std::uint32_t step) {
-	const auto assetDir = std::filesystem::temp_directory_path() / "trillek_computer_record_test_assets";
+// Makes `assetDir` an asset directory holding count.ffi counting by `step`, and Trillek's type1.ffi.
+void WriteCountAssets(const std::filesystem::path& assetDir, const std::uint32_t step) {
 	std::filesystem::create_directories(assetDir / "roms");
 	std::filesystem::copy_file(
 		std::filesystem::path{TRILLEK_ASSET_DIR} / "roms/type1.ffi",
@@ -460,7 +461,6 @@ std::filesystem::path CountAssets(const std::uint32_t step) {
 	const auto rom = CountRom(step);
 	std::ofstream file(assetDir / "roms/count.ffi", std::ios::binary | std::ios::trunc);
 	file.write(reinterpret_cast<const char*>(rom.data()), static_cast<std::streamsize>(rom.size()));
-	return assetDir;
 }
 
 // The counter count.ffi keeps, read from a record's RAM.
@@ -477,8 +477,9 @@ std::uint32_t CounterIn(const nlohmann::json& record) {
 } // namespace
 
 TEST(ComputerRestore, a_restored_tr3200_has_the_saved_registers_and_ram_and_keeps_counting) {
-	const auto assetDir = CountAssets(1);
-	ComputerWorld running(assetDir.string());
+	const TempDirectory assets;
+	WriteCountAssets(assets.Path(), 1);
+	ComputerWorld running(assets.Path().string());
 	const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
 	running.Run(30);
 	const auto saved = RecordComputer(original);
@@ -486,7 +487,7 @@ TEST(ComputerRestore, a_restored_tr3200_has_the_saved_registers_and_ram_and_keep
 	const std::uint32_t savedCount = CounterIn(*saved);
 	ASSERT_GT(savedCount, 0U) << "the program counted before the save";
 
-	ComputerWorld restarted(assetDir.string());
+	ComputerWorld restarted(assets.Path().string());
 	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi");
 	restored.set<PendingComputerRecord>({*saved});
 	// A Computer boots in one Tick and first runs in the next, so after one Tick it holds exactly what was saved.
@@ -507,18 +508,19 @@ TEST(ComputerRestore, a_restored_tr3200_has_the_saved_registers_and_ram_and_keep
 }
 
 TEST(ComputerRestore, a_changed_rom_cold_boots_with_a_warning) {
-	auto assetDir = CountAssets(1);
+	const TempDirectory assets;
+	WriteCountAssets(assets.Path(), 1);
 	nlohmann::json saved;
 	{
-		ComputerWorld running(assetDir.string());
+		ComputerWorld running(assets.Path().string());
 		const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
 		running.Run(30);
 		saved = *RecordComputer(original);
 	}
 	const std::uint32_t savedCount = CounterIn(saved);
-	assetDir = CountAssets(2);
+	WriteCountAssets(assets.Path(), 2);
 
-	ComputerWorld restarted(assetDir.string());
+	ComputerWorld restarted(assets.Path().string());
 	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi").set_name("counter");
 	restored.set<PendingComputerRecord>({saved});
 	restarted.Run(1);
@@ -532,12 +534,13 @@ TEST(ComputerRestore, a_changed_rom_cold_boots_with_a_warning) {
 // type1.asm echoes each typed character at its cursor; the cursor lives in RAM, the Screen's text buffer address in the
 // Screen's own registers, so both have to come back for the typing to carry on where it was.
 TEST(ComputerRestore, a_restored_computer_carries_on_with_its_screen_and_keyboard) {
-	const auto assetDir = CountAssets(1);
+	const TempDirectory assets;
+	WriteCountAssets(assets.Path(), 1);
 	auto type = [](ComputerWorld& w, const flecs::entity keyboard, const Keystroke keystroke) {
 		keyboard.get_mut<KeyboardInput>().pending = {keystroke};
 		w.Run(10);
 	};
-	ComputerWorld running(assetDir.string());
+	ComputerWorld running(assets.Path().string());
 	const auto original = running.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
 	(void)running.MakeScreen(original, 5);
 	const auto originalKeyboard = running.world.entity().add<Keyboard>().set<DeviceSlot>({1}).add<WiredTo>(original);
@@ -546,7 +549,7 @@ TEST(ComputerRestore, a_restored_computer_carries_on_with_its_screen_and_keyboar
 	type(running, originalKeyboard, Keystroke{.scancode = 'I', .keycode = 'I', .modifiers = 0x1});
 	const auto saved = *RecordComputer(original);
 
-	ComputerWorld restarted(assetDir.string());
+	ComputerWorld restarted(assets.Path().string());
 	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/type1.ffi");
 	restored.set<PendingComputerRecord>({saved});
 	const auto screen = restarted.MakeScreen(restored, 5);
@@ -586,8 +589,9 @@ TEST(ButtonDeviceTest, writing_zero_clears_a_and_a_press_with_a_message_set_rais
 }
 
 TEST(ComputerRestore, a_buttons_count_and_message_survive_a_save_and_restart) {
-	const auto assetDir = CountAssets(1);
-	ComputerWorld running(assetDir.string());
+	const TempDirectory assets;
+	WriteCountAssets(assets.Path(), 1);
+	ComputerWorld running(assets.Path().string());
 	const auto original = running.MakeComputer(Cpu::tr3200, "roms/count.ffi");
 	const auto originalButton = running.world.entity().add<Button>().set<DeviceSlot>({3}).add<WiredTo>(original);
 	running.Run(2);
@@ -599,7 +603,7 @@ TEST(ComputerRestore, a_buttons_count_and_message_survive_a_save_and_restart) {
 	const auto saved = RecordComputer(original);
 	ASSERT_TRUE(saved.has_value());
 
-	ComputerWorld restarted(assetDir.string());
+	ComputerWorld restarted(assets.Path().string());
 	const auto restored = restarted.MakeComputer(Cpu::tr3200, "roms/count.ffi");
 	restored.set<PendingComputerRecord>({*saved});
 	const auto button = restarted.world.entity().add<Button>().set<DeviceSlot>({3}).add<WiredTo>(restored);

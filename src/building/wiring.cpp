@@ -381,19 +381,19 @@ void RegisterWiring(flecs::world& world) {
 			const std::int32_t value = slot->has_value() ? static_cast<std::int32_t>(**slot) : -1;
 			return s->value(flecs::I32, &value);
 		});
-	world.component<WireEntry>().member("a", &WireEntry::a).member("b", &WireEntry::b).member("slot", &WireEntry::slot);
+	world.component<WireEntry>().member(&WireEntry::a, "a").member(&WireEntry::b, "b").member(&WireEntry::slot, "slot");
 	engine::ecs::RegisterVector<WireEntry>(world);
-	world.component<WireList>().member("wires", &WireList::wires);
+	world.component<WireList>().member(&WireList::wires, "wires");
 	netcode::MarkReplicated<WireList, netcode::Stream>(world);
 	netcode::MarkStreamList<WireList, WireEntry, &WireList::wires>(world);
 
-	world.component<WireEnd>().member("structure", &WireEnd::structure).member("anchor", &WireEnd::anchor);
-	world.component<PlaceWire>().member("a", &PlaceWire::a).member("b", &PlaceWire::b).member("slot", &PlaceWire::slot);
+	world.component<WireEnd>().member(&WireEnd::structure, "structure").member(&WireEnd::anchor, "anchor");
+	world.component<PlaceWire>().member(&PlaceWire::a, "a").member(&PlaceWire::b, "b").member(&PlaceWire::slot, "slot");
 	world.component<MoveDeviceSlot>()
-		.member("structure", &MoveDeviceSlot::structure)
-		.member("anchor", &MoveDeviceSlot::anchor)
-		.member("slot", &MoveDeviceSlot::slot);
-	world.component<RemoveWire>().member("a", &RemoveWire::a).member("b", &RemoveWire::b);
+		.member(&MoveDeviceSlot::structure, "structure")
+		.member(&MoveDeviceSlot::anchor, "anchor")
+		.member(&MoveDeviceSlot::slot, "slot");
+	world.component<RemoveWire>().member(&RemoveWire::a, "a").member(&RemoveWire::b, "b");
 	netcode::RegisterCommand<PlaceWire>(world, "place_wire", netcode::CommandKind::Action);
 	netcode::RegisterCommand<RemoveWire>(world, "remove_wire", netcode::CommandKind::Action);
 	netcode::RegisterCommand<MoveDeviceSlot>(world, "move_device_slot", netcode::CommandKind::Action);

@@ -513,19 +513,19 @@ BuildModeModule::BuildModeModule(flecs::world& world) {
 	world.module<BuildModeModule>();
 
 	world.component<Hold>()
-		.member("active", &Hold::active)
-		.member("ofRoot", &Hold::ofRoot)
-		.member("part", &Hold::part)
-		.member("ground", &Hold::ground)
-		.member("rootNudge", &Hold::rootNudge);
+		.member(&Hold::active, "active")
+		.member(&Hold::ofRoot, "ofRoot")
+		.member(&Hold::part, "part")
+		.member(&Hold::ground, "ground")
+		.member(&Hold::rootNudge, "rootNudge");
 	world.component<BuildMode>()
-		.member("active", &BuildMode::active)
-		.member("selected", &BuildMode::selected)
-		.member("heightOffset", &BuildMode::heightOffset)
-		.member("yawSteps", &BuildMode::yawSteps)
-		.member("attach", &BuildMode::attach)
-		.member("spin", &BuildMode::spin)
-		.member("hold", &BuildMode::hold);
+		.member(&BuildMode::active, "active")
+		.member(&BuildMode::selected, "selected")
+		.member(&BuildMode::heightOffset, "heightOffset")
+		.member(&BuildMode::yawSteps, "yawSteps")
+		.member(&BuildMode::attach, "attach")
+		.member(&BuildMode::spin, "spin")
+		.member(&BuildMode::hold, "hold");
 	world.set<BuildMode>({});
 	// After BuildMode, which Remove mode and Wire mode leave Build mode through, and before this module's own systems,
 	// so they read their keys first.

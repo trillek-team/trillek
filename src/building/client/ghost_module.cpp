@@ -205,11 +205,13 @@ GhostModule::GhostModule(flecs::world& world) {
 	world.set<GhostSent>({});
 
 	// The Ghost's entities go with the Avatar they belong to, or when its Ghost is taken down.
-	world.observer<const GhostDraw>("DestroyGhostEntities").event(flecs::OnRemove).each([](const GhostDraw& draw) {
-		if (draw.root.is_alive()) {
-			draw.root.destruct();
-		}
-	});
+	world.observer<const GhostDraw>("DestroyGhostEntities")
+		.event(flecs::OnRemove)
+		.each([](flecs::iter& it, size_t, const GhostDraw& draw) {
+			if (draw.root.is_alive()) {
+				it.stage().entity(draw.root).destruct();
+			}
+		});
 
 	world.system("UpdateOwnGhost")
 		.kind(flecs::PostLoad)

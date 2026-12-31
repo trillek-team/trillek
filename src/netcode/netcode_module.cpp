@@ -10,7 +10,7 @@ namespace trillek::netcode {
 NetcodeModule::NetcodeModule(flecs::world& world) {
 	world.module<NetcodeModule>();
 
-	world.component<NetworkId>().member("value", &NetworkId::value);
+	world.component<NetworkId>().member(&NetworkId::value, "value");
 	// Exclusive: a component travels one way.
 	world.component<Replicated>().add(flecs::Exclusive);
 	world.component<Snapshot>();
@@ -22,8 +22,8 @@ NetcodeModule::NetcodeModule(flecs::world& world) {
 	RegisterByteBuffer(world);
 
 	world.component<CommandConfig>()
-		.member("redundancy", &CommandConfig::redundancy)
-		.member("queueCapacity", &CommandConfig::queueCapacity);
+		.member(&CommandConfig::redundancy, "redundancy")
+		.member(&CommandConfig::queueCapacity, "queueCapacity");
 	world.set<CommandConfig>({});
 	world.component<CommandRegistry>();
 	world.set<CommandRegistry>({});

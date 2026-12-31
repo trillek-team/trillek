@@ -97,12 +97,12 @@ ComputerModule::ComputerModule(flecs::world& world) {
 
 	world.component<Cpu>().constant("tr3200", Cpu::tr3200).constant("dcpu16n", Cpu::dcpu16n);
 	world.component<Computer>()
-		.member("cpu", &Computer::cpu)
-		.member("rom", &Computer::rom)
-		.member("ram_size", &Computer::ramSize);
-	world.component<DeviceSlot>().member("slot", &DeviceSlot::slot);
+		.member(&Computer::cpu, "cpu")
+		.member(&Computer::rom, "rom")
+		.member(&Computer::ramSize, "ram_size");
+	world.component<DeviceSlot>().member(&DeviceSlot::slot, "slot");
 	world.component<WiredTo>().add(flecs::Relationship).add(flecs::Exclusive);
-	world.component<WiredToSibling>().member("name", &WiredToSibling::name);
+	world.component<WiredToSibling>().member(&WiredToSibling::name, "name");
 
 	// A no-op in a world without the Framework's LevelModule, so tests need no level setup.
 	RegisterLevelLoaders(world);
@@ -114,7 +114,7 @@ ComputerModule::ComputerModule(flecs::world& world) {
 		.kind(flecs::OnLoad)
 		.write<WiredTo>(flecs::Wildcard)
 		.each([](flecs::iter& it, const size_t i, const WiredToSibling& wired) {
-			WireToSibling(it.world(), it.entity(i), wired);
+			WireToSibling(it.stage(), it.entity(i), wired);
 		})
 		.add<engine::ecs::FixedStep>();
 

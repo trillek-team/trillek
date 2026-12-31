@@ -103,7 +103,7 @@ RemoveModeModule::RemoveModeModule(flecs::world& world) {
 	world.import<aim::AimClientModule>();
 	world.module<RemoveModeModule>();
 
-	world.component<RemoveMode>().member("active", &RemoveMode::active);
+	world.component<RemoveMode>().member(&RemoveMode::active, "active");
 	world.set<RemoveMode>({});
 
 	world.system("UpdateRemoveMode")

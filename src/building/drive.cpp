@@ -74,7 +74,7 @@ const std::vector<std::string>& ShippedDisksOf(const flecs::world& world) {
 	if (!engine::ecs::HasSingleton<engine::window::AssetRoot>(world)) {
 		return kNone;
 	}
-	auto& list = world.ensure<ShippedDiskList>();
+	auto& list = world.get_mut<ShippedDiskList>();
 	if (!list.listed) {
 		list.disks = ShippedDisks(engine::assets::ResolveAsset(world, "disks"));
 		list.listed = true;
@@ -142,10 +142,11 @@ void RegisterDrives(flecs::world& world) {
 	RegisterPartStateKind(world, std::string(kDriveState), DriveStateKind([](flecs::entity, std::string_view) {}));
 
 	world.component<ShippedDiskList>();
+	world.set<ShippedDiskList>({}); // here, since ShippedDisksOf runs in systems, where the real world can't add it
 	world.component<SetDriveDisk>()
-		.member("structure", &SetDriveDisk::structure)
-		.member("anchor", &SetDriveDisk::anchor)
-		.member("disk", &SetDriveDisk::disk);
+		.member(&SetDriveDisk::structure, "structure")
+		.member(&SetDriveDisk::anchor, "anchor")
+		.member(&SetDriveDisk::disk, "disk");
 	netcode::RegisterCommand<SetDriveDisk>(world, "set_drive_disk", netcode::CommandKind::Action);
 }
 

@@ -683,7 +683,11 @@ TEST_F(Hud, the_wire_state_text_follows_wire_mode_and_the_picked_end) {
 	ClickOffHud(client);
 	Step(10);
 	flecs::entity structure;
-	client.World().each(client.World().id<building::Structure>(), [&](const flecs::entity e) { structure = e; });
+	client.World().each(client.World().id<building::Structure>(), [&](const flecs::entity e) {
+		if (!e.has(flecs::Prefab)) {
+			structure = e;
+		}
+	});
 	ASSERT_TRUE(structure) << "the setup places a Root Part";
 
 	Tap(client, KeyCode::V);

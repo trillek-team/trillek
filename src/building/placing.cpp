@@ -393,16 +393,16 @@ void RegisterPlacing(flecs::world& world) {
 		.constant("Left", Face::Left)
 		.constant("Front", Face::Front)
 		.constant("Back", Face::Back);
-	world.component<PlaceRoot>().member("position", &PlaceRoot::position).member("yaw", &PlaceRoot::yaw);
+	world.component<PlaceRoot>().member(&PlaceRoot::position, "position").member(&PlaceRoot::yaw, "yaw");
 	world.component<PlacePart>()
-		.member("structure", &PlacePart::structure)
-		.member("anchor", &PlacePart::anchor)
-		.member("face", &PlacePart::face)
-		.member("type", &PlacePart::type)
-		.member("orientation", &PlacePart::orientation)
-		.member("connectionPoint", &PlacePart::connectionPoint)
-		.member("offset", &PlacePart::offset);
-	world.component<RemovePart>().member("structure", &RemovePart::structure).member("anchor", &RemovePart::anchor);
+		.member(&PlacePart::structure, "structure")
+		.member(&PlacePart::anchor, "anchor")
+		.member(&PlacePart::face, "face")
+		.member(&PlacePart::type, "type")
+		.member(&PlacePart::orientation, "orientation")
+		.member(&PlacePart::connectionPoint, "connectionPoint")
+		.member(&PlacePart::offset, "offset");
+	world.component<RemovePart>().member(&RemovePart::structure, "structure").member(&RemovePart::anchor, "anchor");
 	netcode::RegisterCommand<PlaceRoot>(world, "place_root", netcode::CommandKind::Action);
 	netcode::RegisterCommand<PlacePart>(world, "place_part", netcode::CommandKind::Action);
 	netcode::RegisterCommand<RemovePart>(world, "remove_part", netcode::CommandKind::Action);

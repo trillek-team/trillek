@@ -121,18 +121,17 @@ std::optional<std::string> EncodeListChange(
 class EntryValue {
 public:
 	EntryValue(const flecs::world& world, const flecs::id_t type) :
-			world(world), type(type), value(ecs_value_new(world.c_ptr(), type)) {}
-	~EntryValue() { ecs_value_free(world.c_ptr(), type, value); }
+			world(world), value(ecs_value_new(world.c_ptr(), type)) {}
+	~EntryValue() { ecs_value_fini(world.c_ptr(), &value); }
 
 	EntryValue(const EntryValue&) = delete;
 	EntryValue& operator=(const EntryValue&) = delete;
 
-	[[nodiscard]] void* Get() const { return value; }
+	[[nodiscard]] void* Get() const { return value.ptr; }
 
 private:
 	const flecs::world& world;
-	flecs::id_t type;
-	void* value;
+	ecs_value_t value;
 };
 
 std::expected<void, std::string>

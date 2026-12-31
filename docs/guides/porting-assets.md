@@ -12,12 +12,12 @@ once, commit the result in its final form, keep no conversion script, and give t
    Blender's `Material` or `Cube.001`. Keep the asset under `assets/models/` (or the matching folder for its type).
 3. **Validate** each `.glb` with the Khronos validator until it reports 0 errors. Explain any warning you keep in the
    PR.
-4. **Load it in Raylib 5.5**, the loader the Framework uses, and check the counts the ticket gives (meshes, materials,
+4. **Load it with the Framework's importer** and check the counts the ticket gives (meshes, materials,
    bones, animation frames, triangles).
-5. **Look at it** with backface culling on: Raylib for what the game will show, and Blender for a lit, spec-compliant
+5. **Look at it** with backface culling on: the Client for what the game will show, and Blender for a lit, spec-compliant
    second opinion on skinned models. Save the screenshots for the PR.
 
-The step is done when the validator is clean, Raylib loads the asset with the expected counts and no new warnings, and
+The step is done when the validator is clean, the importer loads the asset with the expected counts and no new warnings, and
 the screenshots show it upright, textured, facing +Z (the Avatar body faces -Z, see below), and (if skinned) animating without twisted joints.
 
 ## Ported assets that needed no conversion
@@ -48,23 +48,16 @@ the screenshots show it upright, textured, facing +Z (the Avatar body faces -Z, 
   at -Z) and folds its colors into one atlas, since the Framework draws a mesh with one texture. A screen's mesh is its
   own file with UVs the hub never had. `tools/hub/README.md` has the details.
 
-## Raylib 5.5 glTF constraints
+## glTF constraints
 
-These come from `rmodels.c` (vcpkg's build tree, `raylib/src/5.5-*/src/rmodels.c`), not the glTF spec, and they decide
-whether a skinned model animates correctly:
+The Framework reads glTF with its own importer; the comment at the top of `src/engine/assets/gltf_importer.hpp` in its
+source lists what it supports, ignores with a warning, and refuses. What matters when converting:
 
-- Inverse bind matrices are ignored. The bind pose is the joint nodes' rest TRS, so the rest TRS must equal the mesh
-  bind pose. Still write correct IBMs for other viewers.
-- Every node above the root joint must be identity, and no node may have a scale. Bake scale into vertices and
-  translations.
-- Joints must be parent-first, one skin per file, at most 4 influences per vertex.
-- Write `JOINTS_0` as `UNSIGNED_BYTE`, indices as `UNSIGNED_SHORT`, and textures as PNG (JPEG is compiled out).
-- Animation is resampled every 17 ms, so `frameCount = int(duration * 1000 / 17) + 1`. A missing channel falls back
-  to the node's rest TRS, so translation and rotation channels are enough.
-- Only `baseColorTexture` is loaded. Set `metallicFactor: 0`, or spec-compliant viewers render the model as dark
-  metal.
-- Raylib meshes have no names, so code finds a submesh by material index. A part that needs its own texture (like the
-  vidstand screen) is easier as its own file.
+- A file that needs Draco, meshopt or KTX2 fails to load. Embed textures as PNG or JPEG.
+- One skin per file. A skinned node's own transform doesn't move its vertices, as glTF specifies, so bake it in.
+- Morph targets, `TEXCOORD_1` and `KHR_texture_transform` are ignored.
+- glTF's default `metallicFactor` is 1. Set `metallicFactor: 0` on anything that isn't metal.
+- A part that needs its own texture (like the vidstand screen) is easier as its own file.
 
 ## Tooling recipes
 
@@ -85,17 +78,12 @@ const v = require('gltf-validator'), fs = require('fs'), path = require('path');
 `IMAGE_FEATURES_UNSUPPORTED` on a PNG usually means Photoshop colour chunks (`gAMA`, `cHRM`, `iCCP`). Dropping those
 chunks when you embed the image clears it and leaves the pixels alone.
 
-**Raylib load check.** A small C program built with `clang` against the build's own Raylib, so it matches the game:
+**Load check.** Call `engine::assets::ImportGltfModel(path)` and `ImportGltfClips(path)` (`engine/assets/gltf_importer.hpp`)
+from a throwaway test: they need no world, window or GPU. Print the error, the `warnings`, and the counts of parts,
+materials, joints and clips.
 
-```bash
-V=build/desktop-test/vcpkg_installed/x64-windows
-clang check.c -I$V/include -L$V/lib -lraylib -o check.exe && cp $V/bin/raylib.dll $V/bin/glfw3.dll .
-```
-
-In it, call `SetTraceLogLevel(LOG_WARNING)` and `SetConfigFlags(FLAG_WINDOW_HIDDEN)` before `InitWindow`. Then load
-with `LoadModel` and `LoadModelAnimations` and print the counts. For screenshots, draw into a `RenderTexture2D`,
-then `LoadImageFromTexture`, `ImageFlipVertical` and `ExportImage`. Pose with `UpdateModelAnimation(model, anim,
-frame)` at several frames across the loop.
+**Client screenshot.** Put the model in a level, run the Client and capture it with `tools/screenshot.ps1`
+(`docs/guides/debugging-toolbelt.md`).
 
 **Blender render.** With Blender 4.5 or later, run it headless with
 `blender -b --factory-startup --python shots.py -- <out-dir>`. In the script:

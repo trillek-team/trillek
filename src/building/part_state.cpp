@@ -84,11 +84,8 @@ void ApplyPartStates(const flecs::entity structure) {
 		return;
 	}
 
-	flecs::world world = structure.world();
-	const bool deferred = world.is_deferred();
-	if (deferred) {
-		world.defer_suspend();
-	}
+	// The real world, so each payload is in place before the next is applied.
+	const flecs::world world = WorldOf(structure.world());
 	for (const auto& [id, payload] : changed) {
 		if (!world.is_alive(id)) {
 			continue;
@@ -107,19 +104,16 @@ void ApplyPartStates(const flecs::entity structure) {
 		}
 		kind->apply(part, payload);
 	}
-	if (deferred) {
-		world.defer_resume();
-	}
 }
 
 void RegisterPartStates(flecs::world& world) {
 	world.component<PartStateKinds>();
 	world.set<PartStateKinds>({});
 	world.component<PartStateEntry>()
-		.member("anchor", &PartStateEntry::anchor)
-		.member("payload", &PartStateEntry::payload);
+		.member(&PartStateEntry::anchor, "anchor")
+		.member(&PartStateEntry::payload, "payload");
 	engine::ecs::RegisterVector<PartStateEntry>(world);
-	world.component<PartStates>().member("entries", &PartStates::entries);
+	world.component<PartStates>().member(&PartStates::entries, "entries");
 	netcode::MarkReplicated<PartStates, netcode::Stream>(world);
 	netcode::MarkStreamList<PartStates, PartStateEntry, &PartStates::entries>(world);
 

@@ -7,9 +7,9 @@ namespace trillek::computers {
 void RegisterKeyboard(flecs::world& world) {
 	world.component<Keyboard>();
 	world.component<Keystroke>()
-		.member("scancode", &Keystroke::scancode)
-		.member("keycode", &Keystroke::keycode)
-		.member("modifiers", &Keystroke::modifiers);
+		.member(&Keystroke::scancode, "scancode")
+		.member(&Keystroke::keycode, "keycode")
+		.member(&Keystroke::modifiers, "modifiers");
 	// Shown as its length, which is all the Explorer needs to see keystrokes arrive and drain.
 	world.component<KeyboardInput>()
 		.opaque(flecs::U32)

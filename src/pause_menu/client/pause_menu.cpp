@@ -180,7 +180,7 @@ PauseMenuModule::PauseMenuModule(flecs::world& world) {
 			// No query terms: next() yields once, and must be called to finish the iteration.
 			while (it.next()) {
 			}
-			TogglePauseMenu(it.world());
+			TogglePauseMenu(it.stage());
 		})
 		.add<engine::ecs::FrameSample>();
 }
